@@ -19,6 +19,32 @@ pv() {
         "${PV_EXTRA[@]}" "$@"
 }
 
+sha_of() {
+    sha256sum "$1" | cut -d ' ' -f 1
+}
+
+# record_sha_of LOG: the decision record's sha256 that `exclusions show` printed in LOG (J12: the
+# hash check_scope and the H2 pre-registration carry).
+record_sha_of() {
+    sed -n 's/^record: .* sha256 \([0-9a-f]*\)$/\1/p' "$1"
+}
+
+# fq ARGS: scripts/h200/freeze_query.py of this checkout (the freeze and the final looks).
+fq() {
+    env PYTHONPATH="$REPO_ROOT/src" "$PY" "$REPO_ROOT/scripts/h200/freeze_query.py" "$@"
+}
+
+# copy_once FILE TARGET: FILE copied to TARGET unless TARGET already holds it; a different TARGET
+# stops the step (a frozen directory adopts its artifacts once and never mixes them).
+copy_once() {
+    if [[ -f "$2" ]]; then
+        cmp -s "$1" "$2" || stop "$2 differs from $1: a frozen artifact is never replaced"
+        return
+    fi
+    cp "$1" "$2.tmp"
+    mv "$2.tmp" "$2"
+}
+
 doctor_value() {
     sed -n "s/^$1: //p" <<<"$DOCTOR" | sed 's/ (.*)$//'
 }
@@ -127,6 +153,18 @@ call() {
     local tolerated="$1"
     shift 2
     run_logged "$tolerated" -- pv "$@"
+}
+
+# evaluation_of LOG: the evaluation.json calibrate evaluate printed in LOG; a skipped real dataset
+# stops the step (a look judges every set it names).
+evaluation_of() {
+    local evaluation
+    if grep -q '^real dataset .* skipped' "$1"; then
+        stop "a real dataset was skipped (see $1)"
+    fi
+    evaluation="$(sed -n '/^evaluation: /{s///p;q}' "$1")"
+    [[ -n "$evaluation" && -f "$evaluation" ]] || stop "no evaluation in $1"
+    printf '%s\n' "$evaluation"
 }
 
 # The run directory the last call printed.
