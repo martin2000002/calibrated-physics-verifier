@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import os
-import shutil
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
 from cli_runner import CliResult, CliRunner
+from repo_configs import copy_repo_configs
+from settings_factory import SettingsFactory
 
 from physverify.cli.main import run
+from physverify.config.loader import load_settings
+from physverify.config.models import Settings
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-REPO_CONFIGS = REPO_ROOT / "configs"
 
 
 @pytest.fixture(scope="session")
@@ -29,11 +31,7 @@ def lock_path(tmp_path: Path) -> Path:
 @pytest.fixture
 def config_dir(tmp_path: Path, lock_path: Path) -> Path:
     """The committed configs plus a local.toml whose heavy lock lives in ``tmp_path``."""
-    target = tmp_path / "repo" / "configs"
-    target.mkdir(parents=True)
-    for source in REPO_CONFIGS.glob("*.toml"):
-        if not source.name.startswith("local"):
-            shutil.copy(source, target / source.name)
+    target = copy_repo_configs(tmp_path / "repo" / "configs")
     (target / "local.toml").write_text(f'[runtime]\nheavy_lock = "{lock_path}"\n', encoding="utf-8")
     return target
 
@@ -41,6 +39,33 @@ def config_dir(tmp_path: Path, lock_path: Path) -> Path:
 @pytest.fixture
 def environ(tmp_path: Path) -> dict[str, str]:
     return {"HOME": str(tmp_path / "home"), "PATH": os.environ.get("PATH", "")}
+
+
+@pytest.fixture
+def settings_environ(environ: dict[str, str]) -> dict[str, str]:
+    """The environment ``make_settings`` loads with; a package overrides it to move its data."""
+    return environ
+
+
+@pytest.fixture
+def settings_overrides() -> tuple[str, ...]:
+    """Overrides ``make_settings`` applies before the caller's; a package overrides it."""
+    return ()
+
+
+@pytest.fixture
+def make_settings(
+    config_dir: Path, settings_environ: dict[str, str], settings_overrides: tuple[str, ...]
+) -> SettingsFactory:
+    def build(*overrides: str, profile: str | None = None) -> Settings:
+        return load_settings(
+            config_dir,
+            environ=settings_environ,
+            profile=profile,
+            overrides=(*settings_overrides, *overrides),
+        )
+
+    return build
 
 
 @pytest.fixture

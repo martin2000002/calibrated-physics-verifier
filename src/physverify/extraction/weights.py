@@ -1,27 +1,28 @@
-"""Pinned checkpoints: where they live, whether they are present, and verified downloads
-(ADR 0005, 3.5). huggingface_hub is imported only inside the network downloader."""
+"""Pinned checkpoints: where they live, whether they are present, and verified downloads.
+huggingface_hub is imported only inside the network downloader."""
 
 from __future__ import annotations
 
-import hashlib
+import os
 import shutil
 import subprocess
 import sys
 import urllib.parse
-import urllib.request
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Protocol
 
 from physverify.config.models import PathsSettings
+from physverify.core.digests import file_sha256
+from physverify.core.download import fetch_url
 from physverify.core.errors import ConfigError
 from physverify.extraction._base import StageProvider, WeightKind, WeightSpec
 
 ALLOW_PATTERNS = ("*.json", "*.safetensors", "*.txt", "*.model")
 DEFAULT_HF_FILE = "model.safetensors"
 HF_REPO_PARTS = 2
-CHUNK_BYTES = 1 << 20
+HUB_ENV = ("HF_HOME", "HF_HUB_CACHE")
 
 
 class Downloader(Protocol):
@@ -47,11 +48,7 @@ class NetworkDownloader:
         )
 
     def http_file(self, url: str, dest: Path) -> None:
-        partial = dest.with_name(dest.name + ".part")
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(url) as response, partial.open("wb") as out:  # noqa: S310
-            shutil.copyfileobj(response, out, CHUNK_BYTES)
-        partial.replace(dest)
+        fetch_url(url, dest)
 
     def git_checkout(self, url: str, revision: str, dest: Path) -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -116,14 +113,6 @@ def missing_weights(
     return tuple(spec for spec in specs if not is_present(spec, paths))
 
 
-def sha256_of(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(CHUNK_BYTES), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def _discard(path: Path) -> None:
     target = path.resolve()
     path.unlink(missing_ok=True)
@@ -134,7 +123,7 @@ def _discard(path: Path) -> None:
 def _verify_file(spec: WeightSpec, path: Path) -> Path:
     if not path.is_file():
         raise ConfigError(f"{spec.ref}: {path} was not downloaded")
-    actual = sha256_of(path)
+    actual = file_sha256(path)
     if actual != spec.sha256:
         _discard(path)
         raise ConfigError(f"{spec.ref}: sha256 {actual} != pinned {spec.sha256}; file removed")
@@ -188,3 +177,28 @@ def hub_offline() -> Iterator[None]:
         yield
     finally:
         constants.HF_HUB_OFFLINE = previous
+
+
+@contextmanager
+def hub_cache_env(paths: PathsSettings) -> Iterator[None]:
+    """Resolve every Hugging Face Hub lookup in ``paths.hf_home`` while a model loads.
+
+    A checkpoint loaded from its snapshot directory can still name another repository (EdgeTAM's
+    backbone config), which the hub resolves in its process-wide cache, read from the
+    environment at import time; the environment and that constant are restored on exit."""
+    from huggingface_hub import constants
+
+    values = (str(paths.hf_home), str(hub_cache(paths)))
+    previous_env = {name: os.environ.get(name) for name in HUB_ENV}
+    previous_cache = constants.HF_HUB_CACHE
+    os.environ.update(zip(HUB_ENV, values, strict=True))
+    constants.HF_HUB_CACHE = values[1]
+    try:
+        yield
+    finally:
+        constants.HF_HUB_CACHE = previous_cache
+        for name, value in previous_env.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value

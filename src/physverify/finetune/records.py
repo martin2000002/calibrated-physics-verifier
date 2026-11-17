@@ -1,4 +1,4 @@
-"""Records of the preference cycle (ADR 0012, 3.2): frozen pydantic models, one JSON line each.
+"""Records of the preference cycle: frozen pydantic models, one JSON line each.
 
 A score lies in [0, 1], higher is more consistent; an abstention is ``score = None``, never 0 or 1.
 NaN is never stored: an unknown sigma is ``None``.
@@ -10,29 +10,25 @@ import math
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 
-from physverify.datasets.local_video import QueryList
+from physverify.core.atomic import write_bytes_atomic
+from physverify.core.local_manifest import QueryList
+from physverify.core.models import FrozenModel
 from physverify.finetune.settings import PromptSplit
-from physverify.synth.store import atomic_write_bytes
 
 BASE_TAG = "base"
 DEMO_TAG = "demo"
 VAL_TAG = "val"
 UNSEEN_TAG = "unseen_template"
 TEMPLATE_TAG_PREFIX = "template:"
-CLIP_HASH_CHARS = 12
-
-
-class _Record(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
 
 
 def finite_or_none(value: float | None) -> float | None:
     return None if value is None or not math.isfinite(value) else float(value)
 
 
-class PromptRecord(_Record):
+class PromptRecord(FrozenModel):
     prompt_id: str
     text: str
     queries: QueryList
@@ -43,10 +39,11 @@ class PromptRecord(_Record):
     tags: list[str] = Field(default_factory=list)
 
 
-class CandidateRecord(_Record):
+class CandidateRecord(FrozenModel):
     """``candidate_id`` names the candidate inside its model tag; ``clip_id`` names its video for
-    extraction and verification, so a candidate of another tag or generation configuration never
-    shares a cache entry with it (campaigns with identical settings do)."""
+    extraction and verification (scheme and cache limits in ``layout``). The clip id never
+    depends on ``config_hash``, so a new scorer stamp rescores from the extraction cache. Which
+    configuration a score belongs to is ``CandidateScore.candidate_config_hash``."""
 
     candidate_id: str
     prompt_id: str
@@ -63,10 +60,12 @@ class CandidateRecord(_Record):
 
     @property
     def clip_id(self) -> str:
-        return f"{self.candidate_id}__{self.config_hash[:CLIP_HASH_CHARS]}"
+        if self.model_tag == BASE_TAG:
+            return self.candidate_id
+        return f"{self.model_tag}__{self.candidate_id}"
 
 
-class CheckSummary(_Record):
+class CheckSummary(FrozenModel):
     """One table row of the verifier for a candidate (``verification.runner.TableRow``)."""
 
     status: str
@@ -81,8 +80,8 @@ class CheckSummary(_Record):
         return finite_or_none(value)
 
 
-class ScorerStamp(_Record):
-    """Which verifier produced a record; every score, pair and report carries these (D7)."""
+class ScorerStamp(FrozenModel):
+    """Which verifier produced a record; every score, pair and report carries these."""
 
     scorer: str
     scorer_version: str
@@ -152,10 +151,14 @@ class PairsReport(ScorerStamp):
         return self.yield_per_scored_prompt
 
 
+def records_text(records: Iterable[BaseModel]) -> str:
+    """JSON lines, as ``write_records`` writes them."""
+    return "".join(record.model_dump_json() + "\n" for record in records)
+
+
 def write_records(path: Path, records: Iterable[BaseModel]) -> None:
     """JSON lines, written atomically."""
-    text = "".join(record.model_dump_json() + "\n" for record in records)
-    atomic_write_bytes(path, text.encode("utf-8"))
+    write_bytes_atomic(path, records_text(records).encode("utf-8"))
 
 
 def read_records[M: BaseModel](path: Path, model: type[M]) -> list[M]:
@@ -164,7 +167,7 @@ def read_records[M: BaseModel](path: Path, model: type[M]) -> list[M]:
 
 
 def write_record(path: Path, record: BaseModel) -> None:
-    atomic_write_bytes(path, record.model_dump_json(indent=2).encode("utf-8"))
+    write_bytes_atomic(path, record.model_dump_json(indent=2).encode("utf-8"))
 
 
 def read_record[M: BaseModel](path: Path, model: type[M]) -> M:

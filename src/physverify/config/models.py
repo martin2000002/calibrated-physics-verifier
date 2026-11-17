@@ -6,7 +6,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any
 
 from pydantic import (
     BaseModel,
@@ -18,12 +18,23 @@ from pydantic import (
     model_validator,
 )
 
+from physverify.config.errors import describe_errors
 from physverify.core.errors import ConfigError
+from physverify.core.models import FrozenModel
 from physverify.schema.io import stable_hash
 
-M = TypeVar("M", bound=BaseModel)
+DEVICE_PATTERN = re.compile(r"^(?:cpu|(?P<cuda>cuda(?::\d+)?))$")
 
-DEVICE_PATTERN = re.compile(r"^(cpu|cuda(:\d+)?)$")
+
+def is_device(value: str) -> bool:
+    return DEVICE_PATTERN.match(value) is not None
+
+
+def is_cuda_device(value: str) -> bool:
+    """``cuda`` or ``cuda:N``; ``cpu`` and malformed names are not."""
+    match = DEVICE_PATTERN.match(value)
+    return match is not None and match.group("cuda") is not None
+
 
 _DERIVED_DIRS = {
     "raw_dir": "raw",
@@ -42,8 +53,14 @@ PROFILE_CONTEXT = "profile"
 """Validation-context key of the active extraction profile, which names its error profile."""
 
 
-class FrozenModel(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+def validated[T: BaseModel](
+    model: type[T], data: object, section: str, context: Mapping[str, object] | None = None
+) -> T:
+    """``model`` validated from ``data``; a failure names the configuration ``section``."""
+    try:
+        return model.model_validate(data, context=context)
+    except ValidationError as exc:
+        raise ConfigError(f"[{section}] is invalid:\n{describe_errors(section, exc)}") from exc
 
 
 class PathsSettings(FrozenModel):
@@ -85,7 +102,7 @@ class PathsSettings(FrozenModel):
 
     def anchored(self, root: Path, home: Path) -> PathsSettings:
         """Copy with ``~`` expanded to ``home`` and relative paths made absolute under ``root``."""
-        values = {name: _anchor(value, root, home) for name, value in self}
+        values = {name: anchor(value, root, home) for name, value in self}
         return PathsSettings(**values)
 
 
@@ -96,7 +113,7 @@ def error_profile_file(profile: str | None) -> str:
     return ERROR_PROFILE_FILE.format(profile=profile)
 
 
-def _anchor(path: Path, root: Path, home: Path) -> Path:
+def anchor(path: Path, root: Path, home: Path) -> Path:
     parts = path.parts
     if parts and parts[0] == "~":
         return home.joinpath(*parts[1:])
@@ -105,6 +122,9 @@ def _anchor(path: Path, root: Path, home: Path) -> Path:
 
 class RuntimeSettings(FrozenModel):
     threads: int = Field(default=4, ge=1)
+    workers: int = Field(default=1, ge=1, exclude=True)
+    """Processes for clip-independent work (``physverify.runtime.parallel``). Outputs do not
+    depend on it, so it stays out of the dump and of ``config_hash``."""
     device: str = "cpu"
     heavy_lock: str = ""
     lock_timeout_s: float | None = Field(default=None, ge=0)
@@ -114,7 +134,7 @@ class RuntimeSettings(FrozenModel):
 
     @model_validator(mode="after")
     def _check_device(self) -> RuntimeSettings:
-        if not DEVICE_PATTERN.match(self.device):
+        if not is_device(self.device):
             raise ValueError(f"device must be cpu, cuda or cuda:N, got {self.device!r}")
         return self
 
@@ -125,6 +145,9 @@ class SizePrior(FrozenModel):
 
     mean_m: float = Field(gt=0)
     rel_spread: float = Field(ge=0)
+
+
+SIZE_PRIORS_SECTION = "size_priors"
 
 
 class SizePriorTable(RootModel[dict[str, SizePrior]]):
@@ -143,12 +166,9 @@ class Settings:
     sections: Mapping[str, Any]
     sources: tuple[str, ...]
 
-    def section(self, name: str, model: type[M]) -> M:
+    def section[M: BaseModel](self, name: str, model: type[M]) -> M:
         """Validate one configuration section with the subsystem's own model."""
-        try:
-            return model.model_validate(self.sections.get(name, {}))
-        except ValidationError as exc:
-            raise ConfigError(f"[{name}] is invalid:\n{exc}") from exc
+        return validated(model, self.sections.get(name, {}), name)
 
     def config_hash(self) -> str:
         return stable_hash(

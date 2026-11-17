@@ -1,4 +1,4 @@
-"""Level-1 samples turned into the ErrorProfile read by light providers (ADR 0005 §5)."""
+"""Level-1 samples turned into the ErrorProfile read by light providers."""
 
 from __future__ import annotations
 
@@ -9,13 +9,25 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from physverify.core.atomic import write_atomic
 from physverify.core.errors import ConfigError
-from physverify.diagnosis.atomic_io import write_atomic
-from physverify.diagnosis.cases import sample_stats
+from physverify.diagnosis.measurement_cases import sample_stats
 from physverify.schema.error_profile import (
+    ACC_REL,
+    CENTROID_PX_REL,
+    CENTROID_REL,
+    DEPTH_REL,
+    FOCAL_REL,
+    GAP_REL,
     MAX_RESIDUALS,
+    ORIENTATION_RAD,
     PARAMS_HASH_CONDITION,
     PROFILE_CONDITION,
+    SCALE_REL,
+    SIZE_REL,
+    SUPPORT_GAP_REL,
+    VEL_REL,
+    VEL_REL_FLIGHT,
     ErrorEntry,
     ErrorProfile,
 )
@@ -23,7 +35,7 @@ from physverify.schema.error_profile import (
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from physverify.diagnosis.cases import FloatArray, MetricOutcome
+    from physverify.diagnosis.measurement_cases import FloatArray, MetricOutcome
     from physverify.schema.stages import Stage
 
 PROFILE_UNIT = "1"
@@ -31,12 +43,16 @@ UPSTREAM_CONDITION = "ground_truth"
 
 PROFILE_QUANTITIES: Mapping[str, tuple[str, ...]] = MappingProxyType(
     {
-        "track/mask": ("centroid_px_rel",),
-        "depth/object_rel": ("depth_rel",),
-        "lift/position": ("centroid_rel", "size_rel"),
-        "scale/relative": ("scale_rel",),
-        "kinematics/derivatives": ("vel_rel", "acc_rel"),
-        "contacts/events": ("gap_rel",),
+        "track/mask": (CENTROID_PX_REL,),
+        "camera/fov": (FOCAL_REL,),
+        "depth/metric": (FOCAL_REL, SCALE_REL),
+        "depth/object_rel": (DEPTH_REL,),
+        "lift/position": (CENTROID_REL, SIZE_REL),
+        "lift/support_gap": (SUPPORT_GAP_REL,),
+        "lift/orientation": (ORIENTATION_RAD,),
+        "scale/relative": (SCALE_REL,),
+        "kinematics/derivatives": (VEL_REL, VEL_REL_FLIGHT, ACC_REL),
+        "contacts/events": (GAP_REL,),
     }
 )
 """metric_key -> sample names that become profile entries."""

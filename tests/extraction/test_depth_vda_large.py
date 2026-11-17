@@ -1,5 +1,5 @@
-"""it3: depth/vda_large is vda_small with the ViT-L encoder and checkpoint; vda_small keeps its
-version, its model and its cache keys (judgement, G-depth requirements)."""
+"""depth/vda_large is vda_small with the ViT-L encoder and checkpoint; vda_small keeps its
+version, its model and its cache keys, so existing caches stay valid."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from test_depth_vda_metric import fake_loads
 from physverify.extraction._base import WeightKind
 from physverify.extraction.cache import stage_key
 from physverify.extraction.plan import StagePlan
-from physverify.extraction.providers.depth_vda import (
+from physverify.extraction.providers._vda import (
     CHECKPOINT,
     CODE,
     SMALL_ENCODER,
@@ -26,7 +26,7 @@ from physverify.schema.error_profile import EntryFilter
 from physverify.schema.perception import DepthKind, DepthMap
 from physverify.schema.stages import Stage
 
-KEYS_BEFORE_IT3 = {
+SMALL_MODEL_KEYS = {
     (280, "cpu"): "70f6c003ff50af82ae87a48aa6a2c81030761e6a0c859278fc99fd8dba78cf1c",
     (280, "cuda"): "8a1c35b03c5393f34ee9b155aed58dfdeeb34075bbd750b7e1bd2b0652630491",
     (518, "cpu"): "cef8fcd5f4036349655f0830c50e481d21148400a4fded20d1877346cd85412d",
@@ -52,8 +52,8 @@ def test_the_large_model_requests_its_encoder_and_checkpoint(
 
 def test_the_encoders_are_those_of_the_pinned_checkout() -> None:
     """run.py of Video-Depth-Anything 4f5ae23, model_configs (lines 45-49)."""
-    before_it3 = {"encoder": "vits", "features": 64, "out_channels": [48, 96, 192, 384]}
-    assert SMALL_ENCODER.kwargs() == before_it3
+    pinned_small = {"encoder": "vits", "features": 64, "out_channels": [48, 96, 192, 384]}
+    assert SMALL_ENCODER.kwargs() == pinned_small
     vitl = {"encoder": "vitl", "features": 256, "out_channels": [256, 512, 1024, 1024]}
     assert LARGE_ENCODER.kwargs() == vitl
 
@@ -69,7 +69,7 @@ def test_the_large_checkpoint_is_pinned_by_revision_and_sha256() -> None:
     assert LARGE_CHECKPOINT != CHECKPOINT
 
 
-@pytest.mark.parametrize(("size", "device"), sorted(KEYS_BEFORE_IT3))
+@pytest.mark.parametrize(("size", "device"), sorted(SMALL_MODEL_KEYS))
 def test_vda_small_keeps_its_keys(fixture_clip: SyntheticClip, size: int, device: str) -> None:
     assert VideoDepthAnythingSmall.version == "1"
     step = StagePlan(
@@ -86,5 +86,6 @@ def test_vda_small_keeps_its_keys(fixture_clip: SyntheticClip, size: int, device
         gt_version=None,
         error_profile=None,
         device=device,
+        dataset=None,
     )
-    assert key == KEYS_BEFORE_IT3[(size, device)]
+    assert key == SMALL_MODEL_KEYS[(size, device)]

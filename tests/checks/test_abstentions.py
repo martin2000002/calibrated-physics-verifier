@@ -1,36 +1,46 @@
-"""ADR 0006 §3.5: every (check, reason) pair is reachable and no check emits another reason."""
+"""Every (check, reason) pair is reachable and no check emits another reason."""
 
 from __future__ import annotations
 
+import ast
 import math
 from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import check_scenarios as sc
 import numpy as np
 import pytest
 
-from physverify.checks import r2_equilibrium
+import physverify.checks as checks_package
+from physverify.app.plugins import PLUGIN_KINDS
+from physverify.checks import r2_static_equilibrium
 from physverify.checks._base import Check, CheckInputs
-from physverify.cli.context import PLUGIN_KINDS
 from physverify.physics.equilibrium import EquilibriumSolution
 from physverify.schema.checks import AbstainReason, CheckResult, InputLevel, Verdict
-from physverify.schema.constants import ENV_ID
-from physverify.schema.contacts import ContactKind, ContactRecord, ManifoldKind
+from physverify.schema.contacts import ManifoldKind
 from physverify.schema.scale import ScaleSource
 from physverify.schema.states import PrimitiveKind
 from physverify.verification.inputs import ClipInputs
 from physverify.verification.policies.raw import RawPolicy
 from physverify.verification.policies.threshold import ThresholdPolicy
 from physverify.verification.runner import VerificationRunner
+from physverify.verification.thresholding import ThresholdTable
 
 R = AbstainReason
 RUNNER = frozenset({R.MISSING_INPUT})
 ALLOWED: dict[str, frozenset[AbstainReason]] = {
     "R1": frozenset({R.OCCLUDED, R.MISSING_INPUT}),
     "R2": frozenset(
-        {R.MISSING_INPUT, R.CONTACT_GEOMETRY_UNKNOWN, R.OUT_OF_SCOPE, R.ILL_CONDITIONED}
+        {
+            R.MISSING_INPUT,
+            R.UNKNOWN_UNCERTAINTY,
+            R.NO_SUPPORT_PATH,
+            R.CONTACT_GEOMETRY_UNKNOWN,
+            R.OUT_OF_SCOPE,
+            R.ILL_CONDITIONED,
+        }
     ),
     "R3a": frozenset({R.TOO_FEW_FRAMES, R.ILL_CONDITIONED, R.OUT_OF_SCOPE}),
     "R3b": frozenset({R.ILL_CONDITIONED, R.OUT_OF_SCOPE, R.TOO_FEW_FRAMES}),
@@ -75,27 +85,22 @@ def point_contact(case: sc.Case) -> sc.Case:
     return replace(case, contacts=replace(case.contacts, records=records))
 
 
-def ground_record(t_start: float, t_end: float) -> ContactRecord:
-    return ContactRecord(
-        object_a="ball_i",
-        object_b=ENV_ID,
-        t_start=t_start,
-        t_end=t_end,
-        kind=ContactKind.IMPACT,
-        normal=np.array([0.0, 0.0, 1.0]),
-        points=np.array([[-0.1, 0.0, 0.9]]),
-        manifold=ManifoldKind.POINT,
-        confidence=1.0,
-        source="test",
-    )
-
-
 def hidden_ball_b() -> sc.Case:
     case = sc.with_values(sc.overlapping_spheres(), "visible", "ball_b", ALL_FRAMES, False)
     return sc.with_values(case, "occlusion", "ball_b", ALL_FRAMES, 0.95)
 
 
-Builder = Callable[[], sc.Case]
+Builder = Callable[[], sc.Case | CheckInputs]
+
+
+def perceived(case: sc.Case) -> CheckInputs:
+    return case.inputs(InputLevel.PERCEIVED)
+
+
+def inputs_of(built: sc.Case | CheckInputs) -> CheckInputs:
+    return built if isinstance(built, CheckInputs) else built.inputs()
+
+
 REACHABLE: list[tuple[str, AbstainReason, Builder]] = [
     ("R1", R.OCCLUDED, hidden_ball_b),
     (
@@ -108,13 +113,19 @@ REACHABLE: list[tuple[str, AbstainReason, Builder]] = [
         R.MISSING_INPUT,
         lambda: with_states(sc.stack(), gravity_dir=np.full(3, np.nan), gravity_dir_sigma=np.nan),
     ),
+    (
+        "R2",
+        R.UNKNOWN_UNCERTAINTY,
+        lambda: with_states(sc.stack(), gravity_dir_sigma=np.nan),
+    ),
+    ("R2", R.NO_SUPPORT_PATH, lambda: perceived(sc.floating_box())),
     ("R2", R.CONTACT_GEOMETRY_UNKNOWN, lambda: point_contact(sc.stack())),
     ("R2", R.OUT_OF_SCOPE, lambda: with_states(sc.stack(), labels=np.array(["box", "hand"]))),
     ("R3a", R.TOO_FEW_FRAMES, lambda: sc.bounce(impact_frame=1.4)),
     ("R3a", R.ILL_CONDITIONED, lambda: sc.bounce(speed=0.05)),
     ("R3a", R.OUT_OF_SCOPE, lambda: sc.bounce(kind=PrimitiveKind.BOX)),
     ("R3b", R.ILL_CONDITIONED, lambda: sc.collision(skew_deg=40.0)),
-    ("R3b", R.OUT_OF_SCOPE, lambda: sc.with_records(sc.collision(), ground_record(15.0, 15.0))),
+    ("R3b", R.OUT_OF_SCOPE, lambda: sc.with_records(sc.collision(), sc.ground_impact(15.0, 15.0))),
     ("R3b", R.TOO_FEW_FRAMES, lambda: sc.collision(impact_frame=1.4)),
     (
         "R4_missing",
@@ -175,7 +186,7 @@ def test_the_table_covers_the_nine_checks() -> None:
 @pytest.mark.parametrize("entry", REACHABLE, ids=[ids(e) for e in REACHABLE])
 def test_each_reason_is_reachable(entry: tuple[str, AbstainReason, Builder]) -> None:
     check_id, reason, build = entry
-    assert reason in reasons(check_id, build().inputs())
+    assert reason in reasons(check_id, inputs_of(build()))
 
 
 def test_r2_reaches_ill_conditioned_when_the_program_fails(
@@ -185,13 +196,13 @@ def test_r2_reaches_ill_conditioned_when_the_program_fails(
         nan = np.full(2, math.nan)
         return EquilibriumSolution(math.nan, nan, nan, 4, "numerical difficulties")
 
-    monkeypatch.setattr(r2_equilibrium, "solve_equilibrium", failing)
+    monkeypatch.setattr(r2_static_equilibrium, "solve_equilibrium", failing)
     assert R.ILL_CONDITIONED in reasons("R2", sc.stack().inputs())
 
 
 @pytest.fixture(scope="module")
 def corpus() -> list[CheckInputs]:
-    return [build().inputs() for build in [*CLEAN, *(b for _, _, b in REACHABLE)]]
+    return [inputs_of(build()) for build in [*CLEAN, *(b for _, _, b in REACHABLE)]]
 
 
 @pytest.mark.parametrize("check_id", sorted(ALLOWED))
@@ -212,7 +223,8 @@ class OneClip:
 
 def runner_reasons(item: ClipInputs) -> dict[str, set[AbstainReason]]:
     checks = [make(check_id) for check_id in sorted(ALLOWED)]
-    report = VerificationRunner(checks, RawPolicy(), {}).run(OneClip(item), [item.clip])
+    runner = VerificationRunner(checks, RawPolicy(), ThresholdTable.provisional({}))
+    report = runner.run(OneClip(item), [item.clip])
     found: dict[str, set[AbstainReason]] = {}
     for result in report.results:
         if result.abstain_reason is not None:
@@ -244,8 +256,21 @@ def test_the_policy_reasons_are_reachable() -> None:
             input_level=InputLevel.ORACLE,
         )
 
-    thresholds = {"status": "provisional", "source": "test", "checks": {"R1": {"tau": 0.1}}}
+    thresholds = ThresholdTable.provisional({"R1": 0.1})
     policy = ThresholdPolicy()
     assert policy.decide(result(math.nan), thresholds).abstain_reason is R.UNKNOWN_UNCERTAINTY
     crosses = policy.decide(result(0.01), thresholds).abstain_reason
     assert crosses is R.INTERVAL_CROSSES_THRESHOLD
+
+
+def test_only_r3b_image_relspeed_emits_not_applicable() -> None:
+    root = Path(checks_package.__file__).parent
+    emitters = sorted(
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*.py")
+        if any(
+            isinstance(node, ast.Attribute) and node.attr == R.NOT_APPLICABLE.name
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        )
+    )
+    assert emitters == ["variants/r3b_image_relspeed.py"]

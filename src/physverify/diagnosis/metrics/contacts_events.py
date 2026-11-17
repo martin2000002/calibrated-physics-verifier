@@ -10,24 +10,25 @@ from typing import ClassVar
 
 import numpy as np
 
-from physverify.diagnosis.cases import (
+from physverify.diagnosis.measurement_cases import (
     FloatArray,
     MetricCase,
     MetricOutcome,
     bare_compute,
     stage_output,
 )
-from physverify.diagnosis.metrics._states import object_length
+from physverify.diagnosis.metrics._contacts import NOT_A_CANDIDATE, same_pair
+from physverify.diagnosis.metrics._geometry import angle_deg
+from physverify.diagnosis.metrics._state_pairing import object_length
 from physverify.diagnosis.settings import MetricSettings
 from physverify.extraction.matching import hungarian
 from physverify.schema.clip import ClipManifest
 from physverify.schema.constants import ENV_ID
 from physverify.schema.contacts import ContactRecord, ContactTable
+from physverify.schema.error_profile import GAP_REL
 from physverify.schema.outputs import StageOutput
 from physverify.schema.stages import Stage
 from physverify.schema.states import ObjectStateTable
-
-NOT_A_CANDIDATE = -1.0
 
 
 def interval_iou(a: ContactRecord, b: ContactRecord) -> float:
@@ -36,10 +37,6 @@ def interval_iou(a: ContactRecord, b: ContactRecord) -> float:
     inter = max(0.0, min(a.t_end, b.t_end) - max(a.t_start, b.t_start) + 1.0)
     union = (a.t_end - a.t_start + 1.0) + (b.t_end - b.t_start + 1.0) - inter
     return inter / union
-
-
-def same_pair(a: ContactRecord, b: ContactRecord) -> bool:
-    return {a.object_a, a.object_b} == {b.object_a, b.object_b}
 
 
 def tiou_matrix(pred: tuple[ContactRecord, ...], truth: tuple[ContactRecord, ...]) -> FloatArray:
@@ -56,11 +53,6 @@ def truth_normal_as_pred(pred: ContactRecord, truth: ContactRecord) -> FloatArra
     """The truth normal points from b to a; flipped when the pair order is inverted."""
     normal: FloatArray = truth.normal if pred.object_a == truth.object_a else -truth.normal
     return normal
-
-
-def angle_deg(u: FloatArray, v: FloatArray) -> float:
-    """Angle via atan2(|u x v|, u . v): exact near 0, where arccos loses half the digits."""
-    return math.degrees(math.atan2(float(np.linalg.norm(np.cross(u, v))), float(np.dot(u, v))))
 
 
 def object_lengths(states: ObjectStateTable) -> dict[str, float]:
@@ -85,7 +77,7 @@ def geometry_errors(pred: ContactRecord, truth: ContactRecord, length: float) ->
     out["point_rel"] = float(np.linalg.norm(offset)) / length
     if pred.point_distances is not None and truth.point_distances is not None:
         gap = float(np.median(pred.point_distances) - np.median(truth.point_distances))
-        out["gap_rel"] = gap / length
+        out[GAP_REL] = gap / length
     return out
 
 
@@ -110,7 +102,7 @@ class ContactEventMetric:
         matches = hungarian(tiou_matrix(pred.records, truth.records), case.options.contact_min_tiou)
         states = stage_output(case.context, Stage.LIFT, ObjectStateTable)
         lengths = object_lengths(states) if states is not None else {}
-        columns: dict[str, list[float]] = {"normal_err_deg": [], "gap_rel": [], "point_rel": []}
+        columns: dict[str, list[float]] = {"normal_err_deg": [], GAP_REL: [], "point_rel": []}
         same_kind = 0
         for i, j in matches:
             p, g = pred.records[i], truth.records[j]

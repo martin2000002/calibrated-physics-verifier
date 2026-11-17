@@ -1,42 +1,26 @@
-"""depth/absrel: alignment by depth kind and per-frame AbsRel (ADR 0007 §7)."""
+"""depth/absrel: alignment by depth kind and per-frame AbsRel."""
 
 from __future__ import annotations
 
-from types import MappingProxyType
-
 import numpy as np
 import pytest
+from metric_cases import METRIC_OPTIONS as OPTIONS
+from metric_cases import depth_on, metric_case, native_sampling
 from numpy.typing import NDArray
 from synthetic_clip import manifest
 
-from physverify.diagnosis.cases import MetricCase, MetricOutcome
+from physverify.diagnosis.measurement_cases import MetricOutcome
 from physverify.diagnosis.metrics.depth_absrel import AbsRelMetric
 from physverify.diagnosis.settings import MetricSettings
 from physverify.schema.clip import FrameSampling
 from physverify.schema.perception import DepthKind, DepthMap
 
-OPTIONS = MetricSettings(
-    boundary_tol_frac=0.008,
-    depth_alignment="clip",
-    depth_eps_frac=1e-3,
-    contact_min_tiou=0.3,
-    impact_half_window_s=0.125,
-)
 FRAMES, HEIGHT, WIDTH = 2, 6, 8
 FLOAT32_TOL = 1e-6
 
 
 def sampling() -> FrameSampling:
-    return FrameSampling(
-        frame_indices=np.arange(FRAMES, dtype=np.int64),
-        width=WIDTH,
-        height=HEIGHT,
-        native_width=WIDTH,
-        native_height=HEIGHT,
-        seconds_per_frame=1.0 / 24.0,
-        step=1,
-        max_side=None,
-    )
+    return native_sampling(FRAMES, WIDTH, HEIGHT)
 
 
 def true_z() -> NDArray[np.float64]:
@@ -48,24 +32,11 @@ def true_z() -> NDArray[np.float64]:
 def depth_map(
     values: NDArray[np.float64], kind: DepthKind, valid: NDArray[np.bool_] | None = None
 ) -> DepthMap:
-    return DepthMap(
-        sampling=sampling(),
-        depth=values.astype(np.float32),
-        kind=kind,
-        valid=np.ones(values.shape, dtype=bool) if valid is None else valid,
-    )
+    return depth_on(values, sampling(), kind, valid)
 
 
 def measure(pred: DepthMap, truth: DepthMap, options: MetricSettings = OPTIONS) -> MetricOutcome:
-    case = MetricCase(
-        clip=manifest(),
-        pred=pred,
-        truth=truth,
-        context=MappingProxyType({}),
-        gt=None,
-        options=options,
-        plan=None,
-    )
+    case = metric_case(pred, truth, options=options)
     return AbsRelMetric(options).samples(case)
 
 
@@ -85,13 +56,9 @@ def test_relative_depth_is_aligned_by_the_median_ratio() -> None:
     np.testing.assert_allclose(outcome.samples["depth_absrel"], np.zeros(FRAMES), atol=FLOAT32_TOL)
 
 
-def test_metric_depth_against_metric_truth_is_not_rescaled() -> None:
-    outcome = measure(depth_map(1.1 * true_z(), DepthKind.METRIC_Z), metric_truth())
-    np.testing.assert_allclose(outcome.samples["depth_absrel"], np.full(FRAMES, 0.1), atol=1e-6)
-
-
-def test_metric_depth_against_relative_truth_is_rescaled() -> None:
-    truth = depth_map(true_z(), DepthKind.RELATIVE_DEPTH)
+@pytest.mark.parametrize("truth_kind", [DepthKind.METRIC_Z, DepthKind.RELATIVE_DEPTH])
+def test_metric_depth_is_rescaled_against_any_truth(truth_kind: DepthKind) -> None:
+    truth = depth_map(true_z(), truth_kind)
     outcome = measure(depth_map(1.1 * true_z(), DepthKind.METRIC_Z), truth)
     np.testing.assert_allclose(outcome.samples["depth_absrel"], np.zeros(FRAMES), atol=FLOAT32_TOL)
 

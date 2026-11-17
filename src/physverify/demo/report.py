@@ -1,4 +1,4 @@
-"""Per-video verifier report: what the demo shows next to the overlay (ADR 0013, D1).
+"""Per-video verifier report: what the demo shows next to the overlay.
 
 The check rows are the verifier's own table rows (``CandidateScore.per_check``) plus, per check,
 the abstain reasons, threshold and frame span of its results and whether the active rule decided
@@ -8,36 +8,44 @@ calibrated is labelled as such everywhere: its S is not a calibrated verdict.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
-from physverify.diagnosis.atomic_io import write_text_atomic
+from physverify.core.atomic import write_text_atomic
+from physverify.core.markdown import SIG3_FINITE, table
+from physverify.core.models import FrozenModel
 from physverify.finetune.records import CheckSummary, PromptRecord, finite_or_none
 from physverify.finetune.scorers._base import AggregateScore, AggregateScorer
 from physverify.schema.checks import CheckResult
 from physverify.verification.decisive import decisive
+from physverify.verification.thresholding import CALIBRATED, PROVISIONAL
 
 REPORT_JSON: Final = "report.json"
 REPORT_MD: Final = "report.md"
-CALIBRATED: Final = "calibrated"
-PROVISIONAL: Final = "provisional"
 PROVISIONAL_BANNER: Final = "PROVISIONAL RULE: not a calibrated verdict"
 NO_VERDICT: Final = "NO_EVENT"
+CHECK_COLUMNS: Final = (
+    "check",
+    "verdict",
+    "status",
+    "magnitude",
+    "sigma",
+    "threshold",
+    "abstain reasons",
+    "frames",
+    "decided by rule",
+    "rule term",
+)
 TERM_MEANING: Final = {
     True: "p_c, estimated violation probability",
     False: "s_j = 1 / (1 + m/tau), provisional factor",
 }
 
 
-class _Model(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-
-class RuleInfo(_Model):
+class RuleInfo(FrozenModel):
     """The rule behind S. ``note`` says why a provisional rule stands in for the calibrated one."""
 
     scorer: str
@@ -50,7 +58,7 @@ class RuleInfo(_Model):
         return CALIBRATED if self.calibrated else PROVISIONAL
 
 
-class CheckRow(_Model):
+class CheckRow(FrozenModel):
     check_id: str
     status: str
     verdict: str
@@ -75,7 +83,7 @@ class CheckRow(_Model):
         )
 
 
-class ClipBlock(_Model):
+class ClipBlock(FrozenModel):
     score: float | None
     sigma: float | None
     coverage: float
@@ -87,7 +95,7 @@ class ClipBlock(_Model):
     objects_ok: bool | None
 
 
-class VideoReport(_Model):
+class VideoReport(FrozenModel):
     prompt: PromptRecord
     model_tag: str
     candidate_id: str
@@ -100,7 +108,7 @@ class VideoReport(_Model):
     timings: dict[str, float] = Field(default_factory=dict)
 
 
-class CandidateRef(_Model):
+class CandidateRef(FrozenModel):
     """Where a report's candidate lives; ``motion`` and ``objects_ok`` are rule-independent."""
 
     model_tag: str
@@ -200,8 +208,7 @@ def summaries_of(report: VideoReport) -> dict[str, CheckSummary]:
     return {row.check_id: row.summary() for row in report.checks}
 
 
-def _num(value: float | None, digits: int = 3) -> str:
-    return "-" if value is None or not math.isfinite(value) else f"{value:.{digits}g}"
+_num = SIG3_FINITE
 
 
 def score_text(clip: ClipBlock) -> str:
@@ -215,10 +222,10 @@ def _span(span: tuple[int, int] | None) -> str:
     return "-" if span is None else f"{span[0]}-{span[1]}"
 
 
-def _row_line(row: CheckRow) -> str:
+def _row_cells(row: CheckRow) -> list[str]:
     reasons = ", ".join(row.abstain_reasons) or "-"
     decided = "yes" if row.rule_decided else "no"
-    cells = [
+    return [
         row.check_id,
         row.verdict,
         row.status,
@@ -230,7 +237,6 @@ def _row_line(row: CheckRow) -> str:
         decided,
         _num(row.rule_term),
     ]
-    return "| " + " | ".join(cells) + " |"
 
 
 def _header(report: VideoReport) -> list[str]:
@@ -246,31 +252,33 @@ def _clip_lines(report: VideoReport) -> list[str]:
     clip = report.clip
     rule = report.rule
     return [
-        f"- Prompt ({report.prompt.prompt_id}, family {report.prompt.family}): "
-        f"{report.prompt.text}",
+        (
+            f"- Prompt ({report.prompt.prompt_id}, family {report.prompt.family}): "
+            f"{report.prompt.text}"
+        ),
         f"- Video: `{report.video_path}`",
         f"- Rule: {rule.scorer}, status **{rule.status}**, label `{rule.label}`",
-        f"- {score_text(clip)}; coverage {clip.coverage:.2f}; "
-        f"{clip.n_decided} checks decided, {clip.n_failed} failed",
-        f"- Motion index {_num(clip.motion)}; expected objects found: "
-        f"{'-' if clip.objects_ok is None else clip.objects_ok}",
-        "- Magnitudes from perceived inputs are estimates; sigma is their propagated error "
-        "('-' when not yet measured).",
+        (
+            f"- {score_text(clip)}; coverage {clip.coverage:.2f}; "
+            f"{clip.n_decided} checks decided, {clip.n_failed} failed"
+        ),
+        (
+            f"- Motion index {_num(clip.motion)}; expected objects found: "
+            f"{'-' if clip.objects_ok is None else clip.objects_ok}"
+        ),
+        (
+            "- Magnitudes from perceived inputs are estimates; sigma is their propagated error "
+            "('-' when not yet measured)."
+        ),
         "",
     ]
 
 
 def _table(report: VideoReport) -> list[str]:
-    head = (
-        "| check | verdict | status | magnitude | sigma | threshold | abstain reasons "
-        "| frames | decided by rule | rule term |"
-    )
     return [
         "## Checks",
         "",
-        head,
-        "|" + "---|" * 10,
-        *(_row_line(row) for row in report.checks),
+        *table(CHECK_COLUMNS, [_row_cells(row) for row in report.checks]),
         "",
         f"Rule term: {TERM_MEANING[report.rule.calibrated]}.",
         "",

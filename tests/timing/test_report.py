@@ -10,6 +10,7 @@ from typing import Any, cast
 import pytest
 
 from physverify.config.models import Settings
+from physverify.core.errors import TimingError
 from physverify.schema.clip import ClipManifest
 from physverify.timing._base import TimingContext
 from physverify.timing.harness import IN_PROGRESS, TimingHarness
@@ -21,29 +22,25 @@ from physverify.timing.records import (
     TargetOutcome,
     TargetResult,
     TargetStatus,
-    TimingError,
 )
-from physverify.timing.report import (
+from physverify.timing.report import SUMMARY, TOTAL_LABEL, rebuild, render_summary
+from physverify.timing.results_io import (
     FAILURES,
     RESULTS,
     SAMPLE_COLUMNS,
     SAMPLES,
     STAT_COLUMNS,
     STATS,
-    SUMMARY,
-    TOTAL_LABEL,
     CsvSampleSink,
     ResultsWriter,
     load_failures,
     load_results,
     load_samples,
-    rebuild,
-    render_summary,
     write_results,
 )
-from physverify.timing.services import TimingServices
 from physverify.timing.settings import TargetRunSettings
 from physverify.timing.stats import stat_row, stat_rows
+from physverify.timing.target_services import TimingServices
 
 MAX_IQR_REL = 0.10
 TOTAL = ("fake.wall_s", "fake.load_s")

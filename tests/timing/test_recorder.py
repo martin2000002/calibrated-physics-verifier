@@ -1,9 +1,9 @@
-"""Stage spans from A5's observer hook, CUDA memory without importing torch, measure names."""
+"""Stage spans from the extractor's observer hook, CUDA memory without importing torch, measure
+names."""
 
 from __future__ import annotations
 
 import math
-import subprocess
 import sys
 from collections.abc import Callable
 from types import SimpleNamespace
@@ -11,7 +11,9 @@ from typing import Any
 
 import numpy as np
 import pytest
+from child_python import run_python
 
+from physverify.core.errors import TimingError
 from physverify.extraction._base import StageEvent
 from physverify.schema.stages import Stage
 from physverify.timing.recorder import (
@@ -21,18 +23,11 @@ from physverify.timing.recorder import (
     TorchCudaMemory,
     memory_for,
 )
-from physverify.timing.records import (
-    MIB,
-    TimingError,
-    check_measures,
-    generate_measure,
-    measure_name,
-    unit_of,
-)
-from physverify.timing.services import cuda_sync
+from physverify.timing.records import MIB, check_measures, generate_measure, measure_name, unit_of
+from physverify.timing.target_services import cuda_sync
 
 HEAVY_MODULES = ("torch", "transformers", "diffusers", "kubric", "bpy")
-TIMING_MODULES = ("settings", "records", "hooks", "services", "envinfo", "recorder")
+TIMING_MODULES = ("settings", "records", "hooks", "target_services", "environment", "recorder")
 
 
 def event(
@@ -203,17 +198,12 @@ def test_timing_modules_never_import_heavy_libraries() -> None:
         f"import sys; {imports}; "
         "from physverify.timing.recorder import TorchCudaMemory; "
         "m = TorchCudaMemory(); m.reset(); assert m.peak_mb() is None; "
-        "from physverify.timing.services import cuda_sync, cuda_empty_cache; "
+        "from physverify.timing.target_services import cuda_sync, cuda_empty_cache; "
         "cuda_sync('cuda'); cuda_empty_cache(); "
         f"print(sorted(set({HEAVY_MODULES!r}) & set(sys.modules)))"
     )
 
-    done = subprocess.run(
-        [sys.executable, "-c", code], capture_output=True, text=True, timeout=120, check=False
-    )
-
-    assert done.returncode == 0, done.stderr
-    assert done.stdout.strip() == "[]"
+    assert run_python("-c", code).strip() == "[]"
 
 
 @pytest.mark.parametrize(

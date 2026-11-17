@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import json
-import subprocess
-import sys
 
-from physverify.cli.context import PLUGIN_KINDS
+from child_python import run_python
+
+from physverify.app.plugins import PLUGIN_KINDS
 
 EXPECTED = {
     "wan21_generate": True,
@@ -24,14 +24,11 @@ def test_the_registry_holds_the_four_targets() -> None:
 def test_building_the_timing_registry_imports_no_heavy_module() -> None:
     script = (
         "import json, sys\n"
-        "from physverify.cli.context import PLUGIN_KINDS\n"
+        "from physverify.app.plugins import PLUGIN_KINDS\n"
         "names = sorted(PLUGIN_KINDS['timing_targets']())\n"
         f"heavy = [m for m in {HEAVY_MODULES!r} if m in sys.modules]\n"
         "print(json.dumps({'names': names, 'heavy': heavy}))\n"
     )
-    done = subprocess.run(
-        [sys.executable, "-c", script], capture_output=True, text=True, check=True
-    )
-    report = json.loads(done.stdout)
+    report = json.loads(run_python("-c", script))
     assert report["heavy"] == []
     assert report["names"] == sorted(EXPECTED)

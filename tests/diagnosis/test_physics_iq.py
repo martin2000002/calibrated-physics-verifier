@@ -1,4 +1,4 @@
-"""Physics-IQ (ADR 0007 §4.2): bucket listing, resumable verified download, local clips."""
+"""Physics-IQ: bucket listing, resumable verified download, local clips."""
 
 from __future__ import annotations
 
@@ -6,26 +6,27 @@ import base64
 import hashlib
 import io
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, BinaryIO
 
 import cv2
 import numpy as np
 import pytest
+from settings_factory import SettingsFactory
 
 from physverify.config.models import Settings
-from physverify.core.errors import MissingInputError, UsageError
-from physverify.datasets._download import (
+from physverify.core.download import (
     MANIFEST_FILE,
     ChecksumError,
     RemoteFile,
     fetch_file,
-    load_annotations,
     part_path,
     read_manifest,
 )
-from physverify.datasets.physics_iq import (
+from physverify.core.errors import MissingInputError, UsageError
+from physverify.datasets._layout import load_annotations
+from physverify.datasets._physics_iq import (
     MASKS,
     TESTING,
     PhysicsIQDataset,
@@ -42,8 +43,6 @@ SIZE = (32, 24)
 N_FRAMES = 12
 MAX_FRAMES = 8
 REPO_ANNOTATIONS = Path(__file__).resolve().parents[2] / "annotations"
-
-SettingsFactory = Callable[..., Settings]
 
 
 def md5_of(data: bytes) -> str:
@@ -137,9 +136,6 @@ def local_objects(section: PhysicsIQSettings, data: bytes) -> dict[str, bytes]:
     }
 
 
-# --- Names and selection ----------------------------------------------------------------------
-
-
 def test_parse_name_reads_every_field() -> None:
     parsed = parse_name(object_name("ball-and-block-fall", MASKS, index=7, fps=30, take=2))
     assert parsed is not None
@@ -190,9 +186,6 @@ def test_listing_follows_page_tokens() -> None:
     assert [p.get("pageToken") for p in bucket.listings] == [None, "3", "6"]
 
 
-# --- Verified, resumable download -------------------------------------------------------------
-
-
 def test_a_cut_download_resumes_from_the_part_file(tmp_path: Path) -> None:
     data = bytes(range(256)) * 4
     name = object_name("ball-ramp")
@@ -238,9 +231,6 @@ def test_an_intact_file_is_not_downloaded_again(tmp_path: Path) -> None:
     outcome = fetch_file(bucket, remote(name, data), tmp_path, retries=0, sleep=no_sleep)
     assert outcome.cached and outcome.transferred == 0
     assert bucket.calls == 0
-
-
-# --- Dataset ----------------------------------------------------------------------------------
 
 
 def fetched(
@@ -333,7 +323,7 @@ def test_annotations_by_clip_id_then_by_scenario(
 
 
 def test_clips_before_fetch_point_to_the_fetch_command(settings: Settings) -> None:
-    with pytest.raises(MissingInputError, match="data fetch physics_iq"):
+    with pytest.raises(MissingInputError, match="download fetch physics_iq"):
         PhysicsIQDataset(settings).clips("local")
 
 

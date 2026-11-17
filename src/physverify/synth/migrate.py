@@ -1,6 +1,6 @@
-"""Migrating a stored dataset without bumping its version: to ``velocity_convention`` (WP-G 1.C,
-``velocity-<convention>``) or through the ground-truth fixes of ``plan.GT_MIGRATIONS`` (WP-H
-``floor-crossing``, WP-I ``pair-collision``), each run only as the first one the plan still
+"""Migrating a stored dataset without bumping its version: to ``velocity_convention``
+(``velocity-<convention>``) or through the ground-truth fixes of ``plan.GT_MIGRATIONS``
+(``floor-crossing``, ``pair-collision``), each run only as the first one the plan still
 lacks. Every migration re-runs APPLY with this checkout, so it leaves the plan at ``GT_REVISION``
 and its manifest lists the fixes it ``covers``.
 
@@ -22,8 +22,10 @@ from pathlib import Path
 from typing import Any
 
 from physverify.core.errors import ConfigError, MissingInputError, UsageError
+from physverify.runtime.runs import current_commit
 from physverify.synth.generate import load_plan
-from physverify.synth.gt_export import DATASET_NAME, write_index
+from physverify.synth.gt.export import DATASET_NAME, write_index
+from physverify.synth.jobs import DatasetJob
 from physverify.synth.perturb import apply_variants
 from physverify.synth.plan import GT_MIGRATIONS, GT_REVISION, DatasetPlan
 from physverify.synth.settings import DatasetSettings
@@ -93,7 +95,7 @@ def rerender_clip_ids(manifest: Path) -> list[str]:
     data = read_json(manifest)
     if COMPLETED_KEY not in data:
         raise MissingInputError(
-            f"{manifest} has no {COMPLETED_KEY}: run `dataset migrate` to the end first"
+            f"{manifest} has no {COMPLETED_KEY}: run `synth migrate` to the end first"
         )
     return [str(c) for c in data[RERENDER_KEY]]
 
@@ -133,7 +135,7 @@ def check_plan_hash(plan: DatasetPlan, ds: DatasetSettings, name: str) -> None:
     if plan.config_hash in known:
         return
     velocity = velocity_migration(ds)
-    hint = "" if name == velocity else f"; run `physverify dataset migrate --name {velocity}` first"
+    hint = "" if name == velocity else f"; run `physverify synth migrate --name {velocity}` first"
     raise ConfigError(
         f"dataset {plan.version} was planned with other settings than the current ones "
         f"(beyond velocity_convention): migration refused{hint}"
@@ -268,20 +270,21 @@ def reapply(
     return _report(path, len(report.applied), manifest)
 
 
-def migrate_velocity(
-    store: DatasetStore,
-    plugins: Mapping[str, Any],
-    ds: DatasetSettings,
-    commit: str,
-    now: Clock = lambda: dt.datetime.now(dt.UTC),
-) -> MigrationReport:
-    """``reapply`` under ``ds.velocity_convention`` (WP-G 1.C)."""
-    return reapply(store, plugins, ds, commit, velocity_migration(ds), now)
-
-
 def _report(path: Path, applied: int, manifest: Mapping[str, Any]) -> MigrationReport:
     return MigrationReport(path, applied, tuple(manifest[RERENDER_KEY]), manifest["status_changes"])
 
 
 def _stamp(now: Clock) -> str:
     return now().astimezone(dt.UTC).isoformat(timespec="seconds")
+
+
+def run_migrate(job: DatasetJob, name: str, commit: str | None) -> None:
+    settings = job.context.settings
+    report = reapply(
+        job.store, job.plugins, job.ds, commit or current_commit(settings.repo_root), name
+    )
+    job.echo(
+        f"migrate {name}: {report.applied} applied, {len(report.rerender)} renders discarded, "
+        f"{len(report.status_changes)} status changes; manifest {report.manifest}"
+    )
+    job.echo("next: `physverify synth build --subset <name>` for every built subset")

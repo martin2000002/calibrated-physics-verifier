@@ -1,5 +1,6 @@
-"""R5b gravity value: the fitted free-fall acceleration in meters per second squared against
-g0, for spheres only (D11) and only with an independent scale (D6). ADR 0006 section 3.4."""
+"""R5b gravity value: the fitted free-fall acceleration in meters per second squared against g0, for
+spheres only (the same restriction as the synthetic label) and only with a scale that does not come
+from the fall itself (a scale fitted on g would make the test circular)."""
 
 from __future__ import annotations
 
@@ -10,18 +11,15 @@ from typing import Any, ClassVar
 import numpy as np
 from pydantic import BaseModel, Field
 
-from physverify.checks._base import CheckInputs
-from physverify.checks._common import FallParams, abstain, find_falls, unscored
-from physverify.physics.measures.r5_gravity import gravity_rel_error
-from physverify.physics.tracks import (
-    MIN_FIT_ROWS,
-    Flight,
-    fit_flight,
-    flights_span,
-)
+from physverify.checks._base import CheckInputs, abstain, unscored
+from physverify.checks._falls import find_falls
+from physverify.checks._params import FallParams
+from physverify.physics.flights import Flight, fit_flight, flights_span
+from physverify.physics.measures.gravity_fit import gravity_rel_error
+from physverify.physics.row_time import reference_seconds, rows_in
+from physverify.physics.tracks import MIN_FIT_ROWS
 from physverify.schema.checks import AbstainReason, CheckResult
 from physverify.schema.constants import STANDARD_GRAVITY
-from physverify.schema.contacts import ContactTable
 from physverify.schema.scale import EffectiveScale, ScaleSource
 from physverify.schema.states import ObjectStateTable, PrimitiveKind
 
@@ -29,16 +27,18 @@ SUBJECT: tuple[str, ...] = ()
 
 
 class GravityValueParams(FallParams):
-    min_flight_frames: int = Field(default=4, ge=MIN_FIT_ROWS)
+    min_flight_s: float = Field(default=reference_seconds(4), gt=0.0)
     primitives: tuple[PrimitiveKind, ...] = (PrimitiveKind.SPHERE,)
 
 
 class GravityValueCheck:
     """R5b [g_rel_error]: median over the clip's flights of | |a| mpu - g0 | / g0, with |a| from
-    the parabola fitted against table time, so it does not depend on the row step (D14.2)."""
+    the parabola fitted against table time, so it does not depend on the row step."""
 
     check_id: ClassVar[str] = "R5b"
+    version: ClassVar[str] = "1"
     requires: ClassVar[frozenset[str]] = frozenset({"contacts"})
+    time_dependent: ClassVar[bool] = True
     magnitude_unit: ClassVar[str] = "g_rel_error"
     Params: ClassVar[type[BaseModel]] = GravityValueParams
 
@@ -49,7 +49,7 @@ class GravityValueCheck:
         if inputs.contacts is None:
             raise ValueError(f"{self.check_id} requires contacts")
         states = inputs.states
-        flights = self._flights(states, inputs.contacts)
+        flights = self._flights(inputs)
         if not flights:
             return []
         span = flights_span(states.frame_index, flights)
@@ -66,21 +66,24 @@ class GravityValueCheck:
                 else AbstainReason.SCALE_FROM_GRAVITY
             )
             return [abstain(type(self), inputs, SUBJECT, reason, span, details)]
-        long = [f for f in flights if f.present >= self.params.min_flight_frames]
+        min_rows = rows_in(self.params.min_flight_s, inputs.row_seconds, MIN_FIT_ROWS)
+        long = [f for f in flights if f.present >= min_rows]
         if not long:
-            details["min_flight_frames"] = self.params.min_flight_frames
+            details["min_flight_rows"] = min_rows
             reason = AbstainReason.TOO_FEW_FRAMES
             return [abstain(type(self), inputs, SUBJECT, reason, span, details)]
         return [self._scored(inputs, long, scale, details)]
 
-    def _flights(self, states: ObjectStateTable, contacts: ContactTable) -> list[Flight]:
+    def _flights(self, inputs: CheckInputs) -> list[Flight]:
+        return [flight for i in self._subjects(inputs.states) for flight in self._falls(inputs, i)]
+
+    def _subjects(self, states: ObjectStateTable) -> list[int]:
         kinds = {kind.value for kind in self.params.primitives}
-        return [
-            flight
-            for i in range(states.n_objects)
-            if str(states.primitive[i]) in kinds
-            for flight in find_falls(states, contacts, i, self.params)
-        ]
+        return [i for i in range(states.n_objects) if str(states.primitive[i]) in kinds]
+
+    def _falls(self, inputs: CheckInputs, index: int) -> list[Flight]:
+        assert inputs.contacts is not None
+        return find_falls(inputs.states, inputs.contacts, index, self.params)
 
     def _scored(
         self,
@@ -93,7 +96,7 @@ class GravityValueCheck:
         mpu = scale.meters_per_unit
         accels = [fit_flight(states, f).a for f in flights]
         errors = [gravity_rel_error(float(np.linalg.norm(a)), mpu) for a in accels]
-        middle = _middle(errors)
+        middle = median_indices(errors)
         magnitude = float(np.mean([errors[m] for m in middle]))
         sigma = _sigma(states, [flights[m] for m in middle], [accels[m] for m in middle], scale)
         span = flights_span(states.frame_index, flights)
@@ -101,7 +104,7 @@ class GravityValueCheck:
         return unscored(type(self), inputs, SUBJECT, magnitude, sigma, span, details)
 
 
-def _middle(values: Sequence[float]) -> list[int]:
+def median_indices(values: Sequence[float]) -> list[int]:
     """Indices whose mean is the median: one for an odd count, the two central for an even."""
     order = sorted(range(len(values)), key=lambda n: values[n])
     half = len(order) // 2
@@ -114,17 +117,25 @@ def _sigma(
     accels: Sequence[Any],
     scale: EffectiveScale,
 ) -> float:
-    """First order on the mean of the central flights' errors e_f = |x_f - 1|, x_f = |a_f| mpu/g0:
-    the position terms are independent per flight, the scale term (dx/x = ds/s) is shared.
-    With one flight it is x sqrt((sigma_|a| / |a|)^2 + rel_sigma^2) (ADR 0006, R5b)."""
-    weight = 1.0 / len(flights)
+    """``mean_error_sigma`` with x_f = |a_f| mpu / g0 and the variance of x_f from sigma_|a|.
+    With one flight it is x sqrt((sigma_|a| / |a|)^2 + rel_sigma^2)."""
     per_unit = scale.meters_per_unit / STANDARD_GRAVITY
     ratios = [per_unit * float(np.linalg.norm(a)) for a in accels]
-    position = sum(
+    variances = [
         (per_unit * _accel_norm_sigma(states, f, a)) ** 2
         for f, a in zip(flights, accels, strict=True)
-    )
-    shared = sum(math.copysign(x, x - 1.0) for x in ratios) * scale.rel_sigma
+    ]
+    return mean_error_sigma(variances, ratios, scale.rel_sigma)
+
+
+def mean_error_sigma(
+    variances: Sequence[float], ratios: Sequence[float], rel_sigma: float
+) -> float:
+    """First order on the mean of the central flights' errors e_f = |x_f - 1|: the position
+    variances of x_f are independent per flight, the scale term (dx/x = ds/s) is shared."""
+    weight = 1.0 / len(ratios)
+    position = sum(variances)
+    shared = sum(math.copysign(x, x - 1.0) for x in ratios) * rel_sigma
     return weight * math.sqrt(position + shared**2)
 
 

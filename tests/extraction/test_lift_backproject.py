@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -12,9 +13,7 @@ from support import entry, make_context, profile_of, run_provider
 from synthetic_clip import SyntheticClip
 
 from physverify.extraction._base import GROUND_TRUTH
-from physverify.extraction.matching import align_ground_truth
-from physverify.extraction.providers._gravity_pose import LEVEL_CAMERA_GRAVITY
-from physverify.extraction.providers._lifting import (
+from physverify.extraction.backprojection import (
     LiftErrors,
     ObjectSummary,
     closed_form_sigma,
@@ -24,13 +23,23 @@ from physverify.extraction.providers._lifting import (
     object_position,
     resolve_disparity_shift,
 )
-from physverify.extraction.providers.camera_assumed_fov import AssumedFovCamera
+from physverify.extraction.gravity_pose import LEVEL_CAMERA_GRAVITY
+from physverify.extraction.mask_border import border_cut
+from physverify.extraction.matching import align_ground_truth
+from physverify.extraction.providers._assumed_fov import AssumedFovCamera
+from physverify.extraction.providers._visibility import nearer_cover
 from physverify.extraction.providers.lift_backproject import BackprojectLift
 from physverify.physics.geometry import characteristic_lengths
 from physverify.schema.clip import FrameSampling
 from physverify.schema.error_profile import ErrorEntry, ErrorProfile
 from physverify.schema.outputs import StageOutput
-from physverify.schema.perception import DepthKind, DepthMap, MaskTrack
+from physverify.schema.perception import (
+    CameraModel,
+    DepthKind,
+    DepthMap,
+    IntrinsicsSource,
+    MaskTrack,
+)
 from physverify.schema.stages import STAGE_ORDER, Stage
 from physverify.schema.states import LengthUnit, ObjectStateTable
 
@@ -207,6 +216,23 @@ def test_auto_gravity_without_pose_assumes_a_level_camera(fixture_clip: Syntheti
     assert bool(np.isnan(by_dataset.gravity_dir).all())
 
 
+@pytest.mark.parametrize(("own_sigma_deg", "expected_deg"), [(1.5, 1.5), (math.nan, 7.0)])
+def test_an_estimated_pose_uses_its_own_gravity_sigma_else_the_configured_one(
+    fixture_clip: SyntheticClip, own_sigma_deg: float, expected_deg: float
+) -> None:
+    upstream = truth_inputs(fixture_clip)
+    truth = upstream[Stage.CAMERA]
+    assert isinstance(truth, CameraModel)
+    estimated = replace(truth, source=IntrinsicsSource.ESTIMATED, gravity_sigma_deg=own_sigma_deg)
+    table = lift(
+        fixture_clip,
+        {**upstream, Stage.CAMERA: estimated},
+        plan={Stage.CAMERA: "from_depth"},
+        pose_sigma_deg=7.0,
+    )
+    assert table.gravity_dir_sigma == pytest.approx(math.radians(expected_deg))
+
+
 def test_without_a_profile_perceived_inputs_leave_sigma_unknown(
     fixture_clip: SyntheticClip,
 ) -> None:
@@ -297,12 +323,53 @@ def test_an_unknown_focal_error_is_unknown_in_both_sigma_modes(
         centre=np.array([0.4, -0.2, 3.0]), extents=np.full(3, 0.3), r_eq_px=12.0, n_pixels=450
     )
     intrinsics = np.array([[120.0, 0.0, 64.0], [0.0, 120.0, 64.0], [0.0, 0.0, 1.0]])
-    position = object_position(summary.centre, summary.extents, 0.5)
+    offset = 0.5 * float(summary.extents[2])
+    position = object_position(summary.centre, offset)
     closed = closed_form_sigma(position, summary.extents, summary.r_eq_px, intrinsics, errors)
     rng = np.random.default_rng(0)
-    sampled = monte_carlo_sigma(summary, intrinsics, 0.5, errors, rng, 2000)
+    sampled = monte_carlo_sigma(summary, summary.extents, offset, intrinsics, errors, rng, 2000)
     for cf, mc in zip(closed, sampled, strict=True):
         assert bool(np.isnan(mc[np.isnan(cf)]).all())
     unknown = math.isnan(phi) or not with_profile
     for sigma in (closed[0][:2], closed[1], sampled[0][:2], sampled[1]):
         assert bool(np.isnan(sigma).all()) is unknown
+
+
+def square_at(track: MaskTrack, side: int, gap: int) -> MaskTrack:
+    """Object 0's mask replaced by a still square of ``side`` px, ``gap`` px from the left
+    border (0: cut by it), vertically centred."""
+    masks = track.masks.copy()
+    height = masks.shape[2]
+    top = (height - side) // 2
+    masks[:, 0] = False
+    masks[:, 0, top : top + side, gap : gap + side] = True
+    return replace(track, masks=masks)
+
+
+@pytest.mark.parametrize("side", [12, 24, 40])
+@pytest.mark.parametrize(("gap", "cut"), [(0, True), (6, False)])
+def test_a_mask_cut_by_the_image_border_is_flagged_on_its_rows(
+    fixture_clip: SyntheticClip, side: int, gap: int, cut: bool
+) -> None:
+    upstream = truth_inputs(fixture_clip)
+    track = upstream[Stage.TRACK]
+    assert isinstance(track, MaskTrack)
+    upstream[Stage.TRACK] = square_at(track, side, gap)
+    table = lift(fixture_clip, upstream)
+    assert table.border_cut is not None
+    assert bool(table.visible[:, 0].all())
+    assert bool((table.border_cut[:, 0] == cut).all())
+    np.testing.assert_array_equal(table.border_cut[:, 1:], border_cut(track.masks[:, 1:], 2))
+
+
+def test_the_nearer_cover_reads_the_masks_and_the_back_projected_depth(
+    fixture_clip: SyntheticClip,
+) -> None:
+    upstream = truth_inputs(fixture_clip)
+    track = upstream[Stage.TRACK]
+    assert isinstance(track, MaskTrack)
+    table = lift(fixture_clip, upstream)
+    assert table.nearer_cover is not None
+    expected = nearer_cover(track.masks, table.position[..., 2], table.visible)
+    np.testing.assert_array_equal(table.nearer_cover, expected)
+    assert bool(np.isfinite(table.nearer_cover[table.visible]).all())

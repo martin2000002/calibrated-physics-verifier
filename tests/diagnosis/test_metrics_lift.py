@@ -1,28 +1,21 @@
-"""lift/position: errors after the conditional scale fit, in object lengths (ADR 0007 §7)."""
+"""lift/position: errors after the conditional scale fit, in object lengths."""
 
 from __future__ import annotations
 
 import dataclasses
-from types import MappingProxyType
 
 import numpy as np
 import pytest
+from metric_cases import METRIC_OPTIONS as OPTIONS
+from metric_cases import metric_case
 from numpy.typing import NDArray
 from synthetic_clip import manifest
 
-from physverify.diagnosis.cases import MetricCase, MetricOutcome
-from physverify.diagnosis.metrics._states import object_length
+from physverify.diagnosis.measurement_cases import MetricOutcome
+from physverify.diagnosis.metrics._state_pairing import object_length
 from physverify.diagnosis.metrics.lift_position import LiftPositionMetric
-from physverify.diagnosis.settings import MetricSettings
 from physverify.schema.states import CoordFrame, LengthUnit, ObjectStateTable
 
-OPTIONS = MetricSettings(
-    boundary_tol_frac=0.008,
-    depth_alignment="clip",
-    depth_eps_frac=1e-3,
-    contact_min_tiou=0.3,
-    impact_half_window_s=0.125,
-)
 FRAMES = 6
 S0 = 2.5
 LENGTH = 0.2
@@ -72,15 +65,7 @@ def lifted(
 
 
 def measure(pred: ObjectStateTable, truth_table: ObjectStateTable) -> MetricOutcome:
-    case = MetricCase(
-        clip=manifest(),
-        pred=pred,
-        truth=truth_table,
-        context=MappingProxyType({}),
-        gt=None,
-        options=OPTIONS,
-        plan=None,
-    )
+    case = metric_case(pred, truth_table)
     return LiftPositionMetric(OPTIONS).samples(case)
 
 
@@ -95,7 +80,7 @@ def test_exact_lift_has_no_error_after_the_scale_fit() -> None:
 def test_perpendicular_offset_in_object_lengths() -> None:
     depth, offset = 5.0, 0.3
     fixed = np.tile([0.0, 0.0, depth], (FRAMES, 1, 1))
-    outcome = measure(lifted(fixed + [offset, 0.0, 0.0]), truth(fixed))
+    outcome = measure(lifted(fixed + np.array([offset, 0.0, 0.0])), truth(fixed))
     fitted = depth**2 / (depth**2 + offset**2)
     centroid = outcome.samples["centroid_rel"].reshape(FRAMES, 3)
     np.testing.assert_allclose(centroid[:, 0], fitted * offset / LENGTH, atol=TOL)
@@ -121,7 +106,7 @@ def test_coverage_counts_truth_samples_the_lift_missed() -> None:
 def test_position_z_uses_the_declared_sigma() -> None:
     depth, offset, sigma = 5.0, 0.3, 0.05
     fixed = np.tile([0.0, 0.0, depth], (FRAMES, 1, 1))
-    outcome = measure(lifted(fixed + [offset, 0.0, 0.0], sigma=sigma), truth(fixed))
+    outcome = measure(lifted(fixed + np.array([offset, 0.0, 0.0]), sigma=sigma), truth(fixed))
     fitted = depth**2 / (depth**2 + offset**2)
     s = S0 * fitted
     expected_x = (offset / S0) / sigma

@@ -16,6 +16,7 @@ from pathlib import Path
 from types import TracebackType
 
 from physverify.core.errors import LockBusyError
+from physverify.core.output import Echo
 
 LOCK_HELD_ENV = "PHYSVERIFY_LOCK_HELD"
 PROC_LOCKS = Path("/proc/locks")
@@ -53,7 +54,7 @@ class HeavyLock:
         path: Path,
         timeout_s: float | None,
         argv: Sequence[str],
-        notify: Callable[[str], None],
+        notify: Echo,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         poll_s: float = 1.0,
@@ -88,7 +89,11 @@ class HeavyLock:
             os.close(fd)
             raise
         self._fd = fd
-        self._write_holder()
+        try:
+            self._write_holder()
+        except BaseException:
+            self.release()
+            raise
 
     def _wait(self, fd: int) -> None:
         deadline = None if self.timeout_s is None else self._clock() + self.timeout_s
@@ -113,10 +118,12 @@ class HeavyLock:
     def release(self) -> None:
         if self._fd is None:
             return
-        holder_path(self.path).unlink(missing_ok=True)
-        fcntl.flock(self._fd, fcntl.LOCK_UN)
-        os.close(self._fd)
-        self._fd = None
+        fd, self._fd = self._fd, None
+        try:
+            holder_path(self.path).unlink(missing_ok=True)
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
 
 
 def _try_lock(fd: int) -> bool:

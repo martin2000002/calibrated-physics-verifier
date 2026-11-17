@@ -1,4 +1,4 @@
-"""Row-aware helpers for the checks: a table row is not a native frame (ADR 0006, D14).
+"""Row-aware helpers for the checks: a table row is not a native frame.
 
 A state table may be strided, so row k sits at native frame ``frame_index[k]`` and consecutive
 rows are ``s = row_step(frame_index)`` native frames apart. Contact times are fractional native
@@ -8,14 +8,14 @@ frames; every window below widens them by the quantization margin ``q = s - 1``.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Literal
 
 import numpy as np
 from numpy.typing import NDArray
 
-from physverify.physics.finite_diff import second_difference, third_difference
+from physverify.physics.finite_diff import third_difference
 from physverify.physics.geometry import (
     Plane,
     Pose,
@@ -27,7 +27,6 @@ from physverify.physics.geometry import (
     pose_from_quaternion,
 )
 from physverify.physics.kinematics import UNIFORM_STEP_RTOL, visible_runs
-from physverify.physics.measures.r5_gravity import FallFit, fall_fit
 from physverify.physics.uncertainty import robust_scale
 from physverify.schema.constants import ENV_ID
 from physverify.schema.contacts import ContactKind, ContactRecord, ContactTable
@@ -45,6 +44,8 @@ OCCLUDED_AT = 0.9
 MIN_NOISE_STENCILS = 8
 QUANTIZATION = math.sqrt(12.0)
 """A uniform error over one pixel has a standard deviation of 1 / sqrt(12) pixels."""
+PIXEL_QUANTIZATION_SIGMA = 1.0 / QUANTIZATION
+"""Standard deviation, in pixels, of an image coordinate rounded to whole pixels."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -130,7 +131,7 @@ def row_step(frame_index: IntArray) -> int:
 
 
 def check_time_axis(t: FloatArray, frame_index: IntArray, seconds_per_frame: float) -> None:
-    """Raise unless every row time equals its native frame times the frame period (D14.2)."""
+    """Raise unless every row time equals its native frame times the frame period."""
     if not (math.isfinite(seconds_per_frame) and seconds_per_frame > 0):
         raise ValueError(f"seconds_per_frame must be finite and > 0, got {seconds_per_frame}")
     times = np.asarray(t, dtype=np.float64)
@@ -175,9 +176,10 @@ def impact_stencil_mask(object_id: str, contacts: ContactTable, frame_index: Int
 
     Row k is excluded when the closed interval [fi[k-1], fi[k+2]] meets [t_start - q, t_end + q].
     A bound on a sampled frame is treated as quantized: the event lies strictly within one step
-    beyond it (perceived contacts snap to frames). Fractional ground-truth bounds keep A4's
-    floor(t_start) - 1 <= k <= ceil(t_end) at the native rate; integer bounds exclude one more
-    row on each side. Rows past the ends use virtual neighbours one or two steps outside.
+    beyond it (perceived contacts snap to frames). Fractional ground-truth bounds keep the
+    synthetic labels' floor(t_start) - 1 <= k <= ceil(t_end) at the native rate; integer bounds
+    exclude one more row on each side. Rows past the ends use virtual neighbours one or two steps
+    outside.
     """
     fi = np.asarray(frame_index, dtype=np.int64)
     excluded = np.zeros(fi.shape, dtype=np.bool_)
@@ -193,31 +195,34 @@ def impact_stencil_mask(object_id: str, contacts: ContactTable, frame_index: Int
     return excluded
 
 
+def impact_rows(states: ObjectStateTable, contacts: ContactTable, index: int) -> BoolArray:
+    """``impact_stencil_mask`` of object ``index``."""
+    return impact_stencil_mask(str(states.object_ids[index]), contacts, states.frame_index)
+
+
 def noise_stencils(
-    states: ObjectStateTable, contacts: ContactTable, index: int
+    states: ObjectStateTable, index: int, excluded_rows: BoolArray
 ) -> tuple[FloatArray, BoolArray]:
-    """Third differences D3[j] of the object's positions (stencil rows j..j+3) and the stencils
-    usable as noise: finite and not spanning an impact. D3[j] is row k = j + 1 of
-    ``impact_stencil_mask``, whose stencil is rows k-1..k+2."""
+    """Third differences d3[j] of the object's positions (stencil rows j..j+3) and the stencils
+    usable as noise: finite and not at an excluded row. d3[j] is row k = j + 1 of a row mask such
+    as ``impact_stencil_mask``, whose stencil is rows k-1..k+2."""
     d3 = third_difference(states.position[:, index])
     if not d3.shape[0]:
         return d3, np.zeros(0, dtype=np.bool_)
-    object_id = str(states.object_ids[index])
-    impacts = impact_stencil_mask(object_id, contacts, states.frame_index)[1:-2]
-    usable = np.all(np.isfinite(d3), axis=-1) & ~impacts
+    usable = np.all(np.isfinite(d3), axis=-1) & ~excluded_rows[1:-2]
     return d3, np.asarray(usable, dtype=np.bool_)
 
 
 def track_noise(
-    states: ObjectStateTable, contacts: ContactTable, index: int, min_stencils: int
+    states: ObjectStateTable, index: int, excluded_rows: BoolArray, min_stencils: int
 ) -> FloatArray | None:
-    """Per-axis white-noise sigma of the positions, robust_scale(D3) / sqrt(20); None with fewer
-    than ``min_stencils`` usable stencils.
+    """Per-axis white-noise sigma of the positions, robust_scale(d3) / sqrt(20), over the stencils
+    of ``noise_stencils``; None with fewer than ``min_stencils`` of them.
 
-    Var(D3) = (1 + 9 + 9 + 1) sigma^2 for independent noise, and D3 vanishes under any constant
+    Var(d3) = (1 + 9 + 9 + 1) sigma^2 for independent noise, and d3 vanishes under any constant
     acceleration, so the estimate does not depend on g. A drift slow enough to be quadratic over
     the stencil is invisible to it."""
-    d3, usable = noise_stencils(states, contacts, index)
+    d3, usable = noise_stencils(states, index, excluded_rows)
     if int(usable.sum()) < min_stencils:
         return None
     return np.array([robust_scale(d3[usable, axis]) for axis in range(d3.shape[1])]) / math.sqrt(
@@ -293,72 +298,6 @@ def rest_mask(states: ObjectStateTable, index: int, rest_speed: float) -> BoolAr
         return np.asarray(speed <= rest_speed * body_length(states, index), dtype=np.bool_)
 
 
-def split_at_jumps(
-    states: ObjectStateTable, index: int, seg: tuple[int, int], gate: float
-) -> list[tuple[int, int]]:
-    """Cut the row segment where ||a_k|| > gate * median ||a|| (D12).
-
-    A jump between rows j-1 and j inflates both a_{j-1} and a_j, so each run of flagged rows is
-    cut at its middle and the two rows land on opposite sides.
-    """
-    lo, hi = seg
-    accel = second_difference(states.position[lo:hi, index], states.t[lo:hi])
-    norms = np.linalg.norm(accel, axis=-1)
-    finite = np.isfinite(norms)
-    if not bool(finite.any()):
-        return [seg]
-    flagged = finite & (norms > gate * float(np.median(norms[finite])))
-    cuts = [lo + run.start + (run.stop - run.start + 1) // 2 for run in visible_runs(flagged)]
-    bounds = [lo, *cuts, hi]
-    return [(a, b) for a, b in zip(bounds[:-1], bounds[1:], strict=True) if b > a]
-
-
-@dataclass(frozen=True, eq=False)
-class Flight:
-    """Rows [lo, hi) of object ``index`` in free flight; ``rows`` have a known position."""
-
-    index: int
-    lo: int
-    hi: int
-    rows: IntArray
-
-    @property
-    def present(self) -> int:
-        return int(self.rows.size)
-
-
-def find_flights(
-    states: ObjectStateTable,
-    contacts: ContactTable,
-    index: int,
-    rest_speed: float,
-    jump_gate: float,
-) -> list[Flight]:
-    """Flights of object ``index`` with at least MIN_FIT_ROWS rows present, in time order."""
-    object_id = str(states.object_ids[index])
-    free = flight_mask(object_id, contacts, states.frame_index)
-    free &= ~rest_mask(states, index, rest_speed)
-    known = np.all(np.isfinite(states.position[:, index]), axis=-1)
-    pieces = [
-        piece
-        for seg in segments(free, MIN_FIT_ROWS)
-        for piece in split_at_jumps(states, index, seg, jump_gate)
-    ]
-    flights = [Flight(index, lo, hi, lo + np.flatnonzero(known[lo:hi])) for lo, hi in pieces]
-    return [f for f in flights if f.present >= MIN_FIT_ROWS]
-
-
-def fit_flight(states: ObjectStateTable, flight: Flight, offset: Any = 0.0) -> FallFit:
-    """Parabola over the flight's rows against table time; ``offset`` perturbs the positions."""
-    positions = states.position[flight.rows, flight.index] + offset
-    return fall_fit(states.t[flight.rows], positions)
-
-
-def flights_span(frame_index: IntArray, flights: Sequence[Flight]) -> tuple[int, int]:
-    """Native frames from the first row of the earliest flight to the last of the latest."""
-    return native_span(frame_index, min(f.lo for f in flights), max(f.hi - 1 for f in flights))
-
-
 def place_body(states: ObjectStateTable, row: int, index: int, yaw_axis: Vec) -> PlacedBody | None:
     """Solid of object ``index`` at ``row``; None when it is hidden or its extents are unknown."""
     position, size = states.position[row, index], states.size[row, index]
@@ -380,13 +319,20 @@ def place_body(states: ObjectStateTable, row: int, index: int, yaw_axis: Vec) ->
     return PlacedBody(Solid(sphere, Pose(position, np.eye(3))), assumed=True, point_only=True)
 
 
-def support_plane(object_id: str, contacts: ContactTable) -> Plane | None:
-    """Environment surface under the object's ENV contacts; None without ENV records.
+def support_plane(
+    object_id: str, contacts: ContactTable, kinds: frozenset[ContactKind] | None = None
+) -> Plane | None:
+    """Environment surface under the object's ENV contacts of ``kinds`` (any kind when None);
+    None without such records.
 
     ENV is always ``object_b``, so each record normal already points from the environment to
     the object. Points lie midway between the surfaces, hence offset = median(n.p - d/2).
     """
-    env = [r for r in records_of(object_id, contacts) if r.object_b == ENV_ID]
+    env = [
+        r
+        for r in records_of(object_id, contacts)
+        if r.object_b == ENV_ID and (kinds is None or r.kind in kinds)
+    ]
     if not env:
         return None
     normal = np.median(np.stack([r.normal for r in env]), axis=0)

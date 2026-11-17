@@ -13,9 +13,11 @@ import check_scenarios as sc
 import numpy as np
 import pytest
 from synthetic_clip import SyntheticFixtureDataset
+from wiring import resolve_plan
 
+from physverify.app.plugins import PLUGIN_KINDS
+from physverify.app.plugins import build as plugin_registry
 from physverify.checks._base import Check
-from physverify.cli.context import PLUGIN_KINDS
 from physverify.config.loader import load_settings
 from physverify.config.models import Settings
 from physverify.core.errors import MissingInputError
@@ -23,8 +25,8 @@ from physverify.datasets._base import DatasetSource
 from physverify.extraction._base import GROUND_TRUTH
 from physverify.extraction.cache import StageCache
 from physverify.extraction.matching import take_frames
-from physverify.extraction.pipeline import LazyLock, PipelineDeps, ProcRssProbe
-from physverify.extraction.plan import resolve_plan
+from physverify.extraction.pipeline import PipelineDeps
+from physverify.extraction.pipeline_resources import LazyLock, ProcRssProbe
 from physverify.schema.checks import AbstainReason, InputLevel
 from physverify.schema.clip import ClipManifest
 from physverify.schema.outputs import StageOutput
@@ -46,6 +48,7 @@ from physverify.verification.inputs import (
 )
 from physverify.verification.policies.raw import RawPolicy
 from physverify.verification.runner import RowStatus, VerificationRunner
+from physverify.verification.thresholding import ThresholdTable
 
 
 def raw(case: sc.Case, scale: ScaleEstimate | None = None) -> RawInputs:
@@ -90,7 +93,7 @@ def test_the_oracle_scale_is_exact_and_bound_to_the_table() -> None:
 
 def test_a_scale_fitted_on_another_table_is_refused() -> None:
     wrong = ScaleEstimate(1.0, 0.0, ScaleSource.GROUND_TRUTH, "gt:another_clip")
-    with pytest.raises(InputsError, match="^scale_binding"):
+    with pytest.raises(InputsError, match=r"^scale_binding"):
         build_inputs(raw(sc.parabola(clip_id="p"), wrong))
 
 
@@ -100,7 +103,7 @@ def test_without_scale_the_inputs_have_no_scale() -> None:
 
 
 def strided_on_rows(case: sc.Case) -> sc.Case:
-    """Frames 0, 2, 4... but ``t`` counted per row: the D14.2 mismatch."""
+    """Frames 0, 2, 4... but ``t`` counted per row: the frame/time mismatch."""
     states = sc.strided(case, 2, quantize=False).states
     return replace(case, states=replace(states, t=np.arange(len(states.t)) * sc.DT))
 
@@ -113,12 +116,12 @@ def non_uniform(case: sc.Case) -> sc.Case:
 @pytest.mark.parametrize("broken", [strided_on_rows, non_uniform], ids=["t_per_row", "gap"])
 def test_a_bad_time_axis_abstains_on_every_check(broken: Any) -> None:
     case = broken(sc.parabola(clip_id="t"))
-    with pytest.raises(InputsError, match="^time_axis"):
+    with pytest.raises(InputsError, match=r"^time_axis"):
         build_inputs(raw(case))
     item = OracleSource(ScenarioDataset([case])).load([case.clip])
-    report = VerificationRunner([blank_check(i) for i in range(9)], RawPolicy(), {}).run(
-        ListSource(list(item)), [case.clip]
-    )
+    report = VerificationRunner(
+        [blank_check(i) for i in range(9)], RawPolicy(), ThresholdTable.provisional({})
+    ).run(ListSource(list(item)), [case.clip])
     assert [row.status for row in report.table] == [RowStatus.ABSTAINED] * 9
     assert {r.abstain_reason for r in report.results} == {AbstainReason.MISSING_INPUT}
     assert all(str(r.details["error"]).startswith("time_axis") for r in report.results)
@@ -188,7 +191,7 @@ class FakeLoader:
 
 
 def perceived(case: sc.Case, outputs: Mapping[Stage, StageOutput]) -> ClipInputs:
-    names = {stage: "fake" for stage in STAGE_ORDER}
+    names = dict.fromkeys(STAGE_ORDER, "fake")
     loader = FakeLoader({case.clip.clip_id: StageOutputs(outputs, names)})
     source = PerceivedSource(ScenarioDataset([case]), loader, InputLevel.MIXED)
     (item,) = source.load([case.clip])
@@ -229,9 +232,9 @@ def test_a_loader_error_becomes_the_clip_error() -> None:
 
 def test_clip_inputs_hold_inputs_or_an_error() -> None:
     case = sc.parabola(clip_id="c")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="exactly one of inputs and error"):
         ClipInputs(case.clip, None, None, InputLevel.ORACLE)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="without inputs needs its level"):
         ClipInputs(case.clip, None, "error")
 
 
@@ -258,6 +261,7 @@ def loader_for(
         error_profile=None,
         observer=None,
         rss=ProcRssProbe(),
+        registry=plugin_registry,
     )
     plan = resolve_plan(settings, PLUGIN_KINDS["providers"](), dataset=dataset, gt_stages=gt_stages)
     return PipelineOutputLoader(plan, deps), lock

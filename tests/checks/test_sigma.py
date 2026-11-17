@@ -9,10 +9,10 @@ from dataclasses import replace
 import check_scenarios as sc
 import numpy as np
 import pytest
+from reference.r4_jump_v1 import ContinuityCheck
 
+from physverify.app.plugins import PLUGIN_KINDS
 from physverify.checks._base import Check, CheckInputs
-from physverify.checks.r4_integrity import ContinuityCheck
-from physverify.cli.context import PLUGIN_KINDS
 from physverify.schema.checks import CheckResult
 from physverify.schema.constants import STANDARD_GRAVITY
 
@@ -28,7 +28,7 @@ DRAW_PARAMS: dict[str, dict[str, int]] = {"R3a": {"mc_draws": 2}}
 
 
 V1_CHECKS: Mapping[str, type[Check]] = {"R4_jump_v1": ContinuityCheck}
-"""Checks out of the registry, kept for the v1 arm (plan-it4 J4): their closed forms stay tested."""
+"""Checks out of the registry, kept for the v1 arm: their closed forms stay tested."""
 
 
 def make(check_id: str, **overrides: int) -> Check:

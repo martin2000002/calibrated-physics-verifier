@@ -55,10 +55,10 @@ def closest_points(job: dict[str, Any]) -> None:
             for a, b in object_pairs(present):
                 other = floor if b is None else bodies[b]
                 name_b = ENV_ID if b is None else ids[b]
-                for point in pb.getClosestPoints(
+                points = pb.getClosestPoints(
                     bodies[a], other, float(job["tol"]), physicsClientId=client
-                ):
-                    rows.append((t, ids[a], name_b, *_point(point)))
+                )
+                rows.extend((t, ids[a], name_b, *_point(point)) for point in points)
     save_arrays(Path(job["out_path"]), closest_arrays(rows))
 
 
@@ -88,7 +88,7 @@ def _point(point: Sequence[Any]) -> tuple[Any, ...]:
 
 
 def closest_arrays(rows: Sequence[Sequence[Any]]) -> dict[str, np.ndarray]:
-    """Columns read by ``synth.contacts_gt.ClosestSamples``; the normal on b points from b to a."""
+    """Columns read by ``synth.gt.contacts.ClosestSamples``; the normal on b points from b to a."""
 
     def vectors(column: int) -> np.ndarray:
         return np.asarray([r[column] for r in rows], dtype=np.float64).reshape(len(rows), 3)

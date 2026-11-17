@@ -1,7 +1,7 @@
-"""Per-clip cost of A7's verification: loading the perceived inputs, the checks and the policy.
+"""Per-clip cost of the check suite: loading the perceived inputs, the checks and the policy.
 
-A7 is reached only through ``importlib`` (ADR 0006, section 3.7-3.8), so building the registry or
-type-checking this module never needs A7's code; without its runner the target is skipped.
+The check suite is imported only when the target builds it, so building the registry does not
+load the runner.
 ``verify.wall_s`` is one span over the input load and the runner (checks plus policy);
 ``verify.load_s`` and the per-check ``verify.<check_id>.wall_s`` are its components, the latter
 timed again right after the span on the same in-memory inputs.
@@ -10,19 +10,19 @@ timed again right after the span on the same in-memory inputs.
 from __future__ import annotations
 
 import contextlib
-import importlib
-import importlib.util
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, ClassVar, Final, Protocol
+from typing import ClassVar, Final, Protocol
 
-from physverify.checks._base import Check, CheckInputs
+from physverify.checks._base import Check, missing_inputs
 from physverify.config.models import Settings
-from physverify.datasets._base import DatasetSource
+from physverify.core.errors import TimingError
+from physverify.datasets._base import DatasetSource, dataset_from
 from physverify.extraction._base import StageObserver
 from physverify.extraction.pipeline import ExtractionPipeline, PipelineDeps
 from physverify.extraction.plan import ResolvedPlan
+from physverify.extraction.routes import PlanResolver
 from physverify.schema.checks import InputLevel
 from physverify.schema.clip import ClipManifest
 from physverify.timing._base import TimingContext
@@ -32,81 +32,61 @@ from physverify.timing.records import (
     VERIFY_CPU_S,
     VERIFY_LOAD_S,
     VERIFY_WALL_S,
-    TimingError,
     measure_name,
 )
-from physverify.timing.services import TimingServices, dataset_source
-from physverify.timing.targets.extract_pipeline import (
+from physverify.timing.target_services import TimingServices
+from physverify.timing.targets._extract_pipeline import (
     PipelineFactory,
     PlanFactory,
     perception_plan,
     pipeline_deps,
 )
 from physverify.verification._base import VerdictPolicy
+from physverify.verification.check_routes import input_plans, perceived_routed_source
+from physverify.verification.inputs import ClipInputs, InputSource
 
 PREFIX: Final = "verify"
-RUNNER_MODULE: Final = "physverify.verification.runner"
-INPUTS_MODULE: Final = "physverify.verification.inputs"
 _NOT_SLUG: Final = re.compile(r"[^a-z0-9_]")
 
 
-class LoadedInputs(Protocol):
-    """A7's ``ClipInputs``."""
-
-    @property
-    def clip(self) -> ClipManifest: ...
-
-    @property
-    def inputs(self) -> CheckInputs | None: ...
-
-    @property
-    def error(self) -> str | None: ...
-
-
-class InputSource(Protocol):
-    def load(self, clips: Sequence[ClipManifest]) -> Iterable[LoadedInputs]: ...
-
-
 class Runner(Protocol):
-    def run(self, source: Any, clips: Sequence[ClipManifest]) -> object: ...
+    def run(self, source: InputSource, clips: Sequence[ClipManifest]) -> object: ...
 
 
-SourceFactory = Callable[[DatasetSource, ResolvedPlan, PipelineDeps], InputSource]
+SourceFactory = Callable[[Settings, DatasetSource, PlanResolver, PipelineDeps], InputSource]
 
 
 @dataclass(frozen=True)
 class Verifier:
-    """What A7 builds once per run: the checks, the runner over them, and the perceived source."""
+    """What the check suite builds once per run: the checks, their runner, the perceived source."""
 
     checks: tuple[Check, ...]
     runner: Runner
     source: SourceFactory
 
 
-A7Factory = Callable[
+SuiteFactory = Callable[
     [Settings, Mapping[str, type[Check]], Mapping[str, type[VerdictPolicy]]], Verifier
 ]
 
 
-def load_a7(
+def load_suite(
     settings: Settings,
     checks: Mapping[str, type[Check]],
     policies: Mapping[str, type[VerdictPolicy]],
 ) -> Verifier:
-    runner_api: Any = importlib.import_module(RUNNER_MODULE)
-    inputs_api: Any = importlib.import_module(INPUTS_MODULE)
-    config = settings.section(runner_api.VERIFICATION_SECTION, runner_api.VerificationSettings)
-    overrides = settings.section(runner_api.CHECKS_SECTION, runner_api.ChecksSettings)
-    built = tuple(runner_api.build_checks(checks, overrides))
-    policy = runner_api.build_policy(policies, config)
-    thresholds = runner_api.load_thresholds(settings.paths.thresholds, config.thresholds)
+    from physverify.verification.runner import configured_suite
 
-    def perceived(dataset: DatasetSource, plan: ResolvedPlan, deps: PipelineDeps) -> InputSource:
-        loader = inputs_api.PipelineOutputLoader(plan, deps)
-        source: InputSource = inputs_api.PerceivedSource(dataset, loader, InputLevel.PERCEIVED)
-        return source
+    suite = configured_suite(settings, checks, policies)
 
-    return Verifier(built, runner_api.VerificationRunner(built, policy, thresholds), perceived)
+    def perceived(
+        settings: Settings, dataset: DatasetSource, resolve: PlanResolver, deps: PipelineDeps
+    ) -> InputSource:
+        return perceived_routed_source(
+            settings, dataset, resolve, checks, deps, InputLevel.PERCEIVED
+        )
+
+    return Verifier(suite.checks, suite.runner(), perceived)
 
 
 def check_measure(check_id: str) -> str:
@@ -114,27 +94,22 @@ def check_measure(check_id: str) -> str:
     return measure_name(PREFIX, _NOT_SLUG.sub("_", check_id.lower()), "wall_s")
 
 
-def a7_missing(find_spec: Callable[[str], object | None]) -> str | None:
-    missing = [name for name in (RUNNER_MODULE, INPUTS_MODULE) if find_spec(name) is None]
-    return f"A7 verification runner not installed ({', '.join(missing)})" if missing else None
-
-
 @dataclass(frozen=True)
 class PreloadedSource:
-    """An A7 ``InputSource`` over inputs already in memory, so the runner times no loading."""
+    """A check-suite ``InputSource`` over in-memory inputs, so the runner times no loading."""
 
-    loaded: tuple[LoadedInputs, ...]
+    loaded: tuple[ClipInputs, ...]
 
-    def load(self, clips: Sequence[ClipManifest]) -> Iterator[LoadedInputs]:
+    def load(self, clips: Sequence[ClipManifest]) -> Iterator[ClipInputs]:
         wanted = {clip.clip_id for clip in clips}
         return (item for item in self.loaded if item.clip.clip_id in wanted)
 
 
-def only_inputs(clip: ClipManifest, loaded: Sequence[LoadedInputs]) -> CheckInputs:
+def only_inputs(clip: ClipManifest, loaded: Sequence[ClipInputs]) -> ClipInputs:
     for item in loaded:
         if item.error:
             raise TimingError(f"{clip.clip_id}: verification inputs failed: {item.error}")
-    found = [item.inputs for item in loaded if item.inputs is not None]
+    found = [item for item in loaded if item.inputs is not None]
     if len(found) != 1:
         raise TimingError(f"{clip.clip_id}: expected one set of inputs, got {len(found)}")
     return found[0]
@@ -148,22 +123,17 @@ class VerifyChecks(TargetHooks):
         self,
         services: TimingServices,
         *,
-        a7_factory: A7Factory = load_a7,
-        find_spec: Callable[[str], object | None] = importlib.util.find_spec,
+        suite_factory: SuiteFactory = load_suite,
         pipeline_factory: PipelineFactory = ExtractionPipeline,
         plan_factory: PlanFactory = perception_plan,
     ) -> None:
         self._services = services
-        self._a7_factory = a7_factory
-        self._find_spec = find_spec
+        self._suite_factory = suite_factory
         self._pipeline_factory = pipeline_factory
         self._plan_factory = plan_factory
         self._verifier: Verifier | None = None
         self._check_ids: tuple[str, ...] = ()
         self._prepare_failures: tuple[str, ...] = ()
-
-    def unavailable(self, ctx: TimingContext) -> str | None:
-        return a7_missing(self._find_spec)
 
     def prepare(self, clips: Sequence[ClipManifest], ctx: TimingContext) -> Mapping[str, float]:
         """Fills the persistent extraction cache (untimed; cached cells are not recomputed) and
@@ -185,15 +155,15 @@ class VerifyChecks(TargetHooks):
 
     def run(self, clip: ClipManifest, ctx: TimingContext) -> Mapping[str, float]:
         verifier = self._verifier = self._verifier or self._build(ctx)
-        source = self._source(verifier, clip, ctx)
+        source = self._input_source(verifier, clip, ctx)
         clock, cpu_clock = self._services.clock, self._services.cpu_clock
         started, cpu_started = clock(), cpu_clock()
         loaded = tuple(source.load([clip]))
         loaded_at = clock()
-        inputs = only_inputs(clip, loaded)
+        item = only_inputs(clip, loaded)
         verifier.runner.run(PreloadedSource(loaded), [clip])
         ended, cpu_ended = clock(), cpu_clock()
-        per_check = self._time_checks(verifier.checks, inputs)
+        per_check = self._time_checks(verifier.checks, item)
         return {
             VERIFY_WALL_S: ended - started,
             VERIFY_LOAD_S: loaded_at - started,
@@ -204,15 +174,22 @@ class VerifyChecks(TargetHooks):
 
     def _build(self, ctx: TimingContext) -> Verifier:
         services = self._services
-        verifier = self._a7_factory(ctx.settings, services.checks, services.policies)
+        verifier = self._suite_factory(ctx.settings, services.checks, services.policies)
         self._check_ids = tuple(type(check).check_id for check in verifier.checks)
         return verifier
 
-    def _source(self, verifier: Verifier, clip: ClipManifest, ctx: TimingContext) -> InputSource:
-        dataset = dataset_source(self._services, ctx.settings, clip.dataset)
-        plan = self._plan_factory(ctx.settings, self._services.providers, clip.dataset)
-        deps = self._deps(ctx, None)
-        return verifier.source(dataset, plan, deps)
+    def _input_source(
+        self, verifier: Verifier, clip: ClipManifest, ctx: TimingContext
+    ) -> InputSource:
+        dataset = dataset_from(self._services.datasets, clip.dataset, ctx.settings)
+        resolve = self._resolver(clip.dataset)
+        return verifier.source(ctx.settings, dataset, resolve, self._deps(ctx, None))
+
+    def _resolver(self, dataset: str) -> PlanResolver:
+        def resolve(settings: Settings) -> ResolvedPlan:
+            return self._plan_factory(settings, self._services, dataset)
+
+        return resolve
 
     def _deps(self, ctx: TimingContext, observer: StageObserver | None) -> PipelineDeps:
         """Over the persistent cache that ``extract run`` also uses."""
@@ -222,20 +199,23 @@ class VerifyChecks(TargetHooks):
         failures: list[str] = []
         for dataset_name in dict.fromkeys(clip.dataset for clip in clips):
             group = [clip for clip in clips if clip.dataset == dataset_name]
-            plan = self._plan_factory(ctx.settings, self._services.providers, dataset_name)
-            dataset = dataset_source(self._services, ctx.settings, dataset_name)
-            pipeline = self._pipeline_factory(plan, self._deps(ctx, ctx.observer))
-            report = pipeline.run(dataset, group)
-            failures += [f"{f.clip_id} {f.stage.value}: {f.error}" for f in report.failures]
+            dataset = dataset_from(self._services.datasets, dataset_name, ctx.settings)
+            resolve = self._resolver(dataset_name)
+            for plan in input_plans(ctx.settings, resolve, self._services.checks):
+                pipeline = self._pipeline_factory(plan, self._deps(ctx, ctx.observer))
+                report = pipeline.run(dataset, group)
+                failures += [f"{f.clip_id} {f.stage.value}: {f.error}" for f in report.failures]
         return failures
 
-    def _time_checks(self, checks: Sequence[Check], inputs: CheckInputs) -> dict[str, float]:
-        """Mirrors the runner: a check with missing inputs is skipped, and a check that raises still
-        counts the time it took (the runner records it as an error and goes on)."""
+    def _time_checks(self, checks: Sequence[Check], item: ClipInputs) -> dict[str, float]:
+        """Mirrors the runner: each check reads its routed inputs, a check with missing inputs is
+        skipped, and a check that raises still counts the time it took (the runner records it as
+        an error and goes on)."""
         clock = self._services.clock
         spent: dict[str, float] = {}
         for check in checks:
-            if any(getattr(inputs, name) is None for name in check.requires):
+            inputs = item.for_check(type(check).check_id).inputs
+            if inputs is None or missing_inputs(check, inputs):
                 continue
             started = clock()
             with contextlib.suppress(Exception):

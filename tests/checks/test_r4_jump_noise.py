@@ -1,5 +1,5 @@
-"""it4 change A: R4_jump v2, the jump in units of the object's own noise (plan-it4 T1-T7, T9;
-judgement J2, J6, J8, J9). Analytic scenes seen by a pinhole of ``sc.FOCAL_PX`` pixels."""
+"""R4_jump v2, the jump in units of the object's own noise. Analytic scenes seen by a pinhole of
+``sc.FOCAL_PX`` pixels."""
 
 from __future__ import annotations
 
@@ -11,16 +11,19 @@ import check_scenarios as sc
 import numpy as np
 import pytest
 
+from physverify.app.plugins import PLUGIN_KINDS
 from physverify.checks._base import Check, CheckInputs
-from physverify.checks.r4_jump_noise import NoiseContinuityCheck, NoiseJumpParams
-from physverify.cli.context import PLUGIN_KINDS
+from physverify.checks.r4_track_jump import NoiseContinuityCheck, NoiseJumpParams
+from physverify.checks.variants._rigid_jump import RigidJumpCheck
 from physverify.physics.finite_diff import third_difference
-from physverify.physics.measures.r4_jump_noise import jump_over_noise, noise_jumps
+from physverify.physics.measures.track_jump import jump_over_noise, noise_jumps
+from physverify.physics.stencil_tail import reference_max, stencils_in
 from physverify.physics.tracks import QUANTIZATION, impact_stencil_mask
 from physverify.schema.checks import AbstainReason, CheckResult, Verdict
 from physverify.verification.inputs import ClipInputs
 from physverify.verification.policies.raw import RawPolicy
 from physverify.verification.runner import VerificationRunner
+from physverify.verification.thresholding import ThresholdTable
 
 DEPTH = 4.0
 """Camera depth of the rolling ball and the teleport scenes (sc.CAMERA_ORIGIN at y = -4)."""
@@ -52,10 +55,10 @@ def noisy_rest(sigma: float, seed: int, frames: int = 24) -> CheckInputs:
     return with_positions(case.inputs(), case.states.position + noise, sigma)
 
 
-# --- T1: white noise, invariances ---------------------------------------------------------------
+# White noise, invariances.
 
 
-def test_t1_white_noise_peaks_like_the_maximum_of_chi3_norms() -> None:
+def test_white_noise_peaks_like_the_maximum_of_chi3_norms() -> None:
     """Median of m over 2000 noisy tracks (sigma-hat measured on each) against the median of the
     same maximum with the true sigma, within 5 %."""
     sigma, draws = 0.02, 2000
@@ -93,7 +96,7 @@ def with_gravity(inputs: CheckInputs, g: np.ndarray) -> CheckInputs:
 
 
 @pytest.mark.parametrize("factor", [0.01, 100.0])
-def test_t1_the_value_does_not_depend_on_the_scale(factor: float) -> None:
+def test_the_value_does_not_depend_on_the_scale(factor: float) -> None:
     noisy = with_positions(sc.teleport().inputs(), noisy_rest(0.01, 3, 32).states.position, 0.01)
     noisy = replace(noisy, states=replace(noisy.states, position=noisy.states.position))
     base = one(noisy)
@@ -103,7 +106,7 @@ def test_t1_the_value_does_not_depend_on_the_scale(factor: float) -> None:
 
 
 @pytest.mark.parametrize("direction", [(0.0, 9.81, 0.0), (3.0, -2.0, 7.0)])
-def test_t1_the_value_does_not_depend_on_gravity(direction: tuple[float, float, float]) -> None:
+def test_the_value_does_not_depend_on_gravity(direction: tuple[float, float, float]) -> None:
     inputs = with_positions(
         sc.teleport().inputs(),
         sc.teleport().states.position + np.random.default_rng(4).normal(0.0, 0.01, (32, 1, 3)),
@@ -114,7 +117,7 @@ def test_t1_the_value_does_not_depend_on_gravity(direction: tuple[float, float, 
     assert pulled.magnitude == pytest.approx(base.magnitude, rel=1e-6)
 
 
-# --- T2, T3: a step -------------------------------------------------------------------------
+# A step.
 
 
 def stepped(inputs: CheckInputs, row: int, offset: np.ndarray) -> CheckInputs:
@@ -123,7 +126,7 @@ def stepped(inputs: CheckInputs, row: int, offset: np.ndarray) -> CheckInputs:
     return replace(inputs, states=replace(inputs.states, position=position))
 
 
-def test_t2_a_step_is_twice_its_size_over_the_noise_of_its_stencil() -> None:
+def test_a_step_is_twice_its_size_over_the_noise_of_its_stencil() -> None:
     sigma, row = 0.01, 11
     step = 100 * sigma
     result = one(stepped(noisy_rest(sigma, 5), row, np.array([step, 0.0, 0.0])))
@@ -135,19 +138,63 @@ def test_t2_a_step_is_twice_its_size_over_the_noise_of_its_stencil() -> None:
     assert abs(result.magnitude - expected) <= 4.0
 
 
-def test_t3_exact_positions_use_the_pixel_floor_on_every_axis() -> None:
+def test_exact_positions_use_the_pixel_floor_on_every_axis() -> None:
     case = sc.rolling_ball()
     step = 5 * DEPTH / sc.FOCAL_PX
     result = one(stepped(case.inputs(), 15, np.array([step, 0.0, 0.0])))
     assert result.details["noise_source"] == "exact"
     assert result.details["floored_axes"] == 3
-    assert result.magnitude == pytest.approx(10 * math.sqrt(12) / math.sqrt(20), rel=1e-9)
+    raw = 10 * math.sqrt(12) / math.sqrt(20)
+    assert result.details["raw_jump_over_noise"] == pytest.approx(raw, rel=1e-9)
+    stencils = stencils_in(case.states.n_frames)
+    assert result.details["stencils"] == stencils
+    assert result.magnitude == pytest.approx(reference_max(raw, stencils, 21), rel=1e-9)
     assert result.sigma == 0.0
     sigma_hat = np.array(result.details["sigma_over_length"]) * 2 * sc.BALL_RADIUS
     assert sigma_hat == pytest.approx(np.full(3, FLOOR), rel=1e-12)
 
 
-# --- T4, T4b: too few stencils (judgement J2) -------------------------------------------------
+@pytest.mark.parametrize("ratio", [0.6, 1.7])
+def test_the_pixel_floor_follows_the_focal_of_the_camera_not_an_assumed_one(ratio: float) -> None:
+    """camera/from_depth carries MoGe-2's focal in K (test_camera_from_depth.py); the floor reads
+    that K, so a depth model's focal sets it."""
+    case = sc.rolling_ball()
+    focal = ratio * sc.FOCAL_PX
+    inputs = replace(case.inputs(), camera=sc.pinhole(case.clip, focal))
+    result = one(stepped(inputs, 15, np.array([5 * DEPTH / focal, 0.0, 0.0])))
+    assert result.details["noise_source"] == "exact"
+    sigma_hat = np.array(result.details["sigma_over_length"]) * 2 * sc.BALL_RADIUS
+    assert sigma_hat == pytest.approx(np.full(3, DEPTH / (focal * QUANTIZATION)), rel=1e-12)
+
+
+# Clips of 24 rows (21 stencils, the reference) keep the values written before the restatement.
+
+RECORDED_24_ROWS = {"rest": 2.960489126366044, "step": 17.547984672414515}
+"""Written by commit d0dd940 for the two 24-row scenes below."""
+
+
+def recorded_scenes() -> dict[str, CheckInputs]:
+    rest = noisy_rest(0.01, 5)
+    return {"rest": rest, "step": stepped(rest, 11, np.array([0.3, 0.0, 0.0]))}
+
+
+@pytest.mark.parametrize("cls", [NoiseContinuityCheck, RigidJumpCheck])
+def test_24_row_magnitudes_are_byte_identical(cls: type[NoiseContinuityCheck]) -> None:
+    for name, inputs in recorded_scenes().items():
+        (result,) = cls(cls.Params()).evaluate(inputs)
+        assert result.details["stencils"] == 21
+        assert result.magnitude == RECORDED_24_ROWS[name]
+
+
+@pytest.mark.parametrize("frames", [10, 48])
+def test_other_lengths_are_restated_at_the_reference(frames: int) -> None:
+    result = one(noisy_rest(0.01, 2, frames=frames))
+    raw = result.details["raw_jump_over_noise"]
+    assert result.details["stencils"] == frames - 3
+    assert result.magnitude == pytest.approx(reference_max(raw, frames - 3, 21), rel=1e-12)
+
+
+# Too few stencils.
 
 
 def short_track(sigma: float) -> CheckInputs:
@@ -155,7 +202,7 @@ def short_track(sigma: float) -> CheckInputs:
     return noisy_rest(sigma, 6, frames=10)
 
 
-def test_t4_too_few_stencils_abstain_without_the_declared_branch() -> None:
+def test_too_few_stencils_abstain_without_the_declared_branch() -> None:
     result = one(short_track(0.01), few_stencils="abstain")
     assert result.abstain_reason is AbstainReason.TOO_FEW_FRAMES
     assert result.details["usable_stencils"] == 7
@@ -169,7 +216,9 @@ def test_t4b_too_few_stencils_take_the_declared_sigma() -> None:
     sigma_hat = np.array(result.details["sigma_over_length"]) * 2 * sc.BALL_RADIUS
     assert sigma_hat == pytest.approx(np.full(3, 0.01), rel=1e-12)
     expected = jump_over_noise(inputs.states.position[:, 0], np.full(3, 0.01))
-    assert result.magnitude == pytest.approx(expected, rel=1e-12)
+    assert result.details["raw_jump_over_noise"] == pytest.approx(expected, rel=1e-12)
+    assert result.magnitude == pytest.approx(reference_max(expected, 7, 21), rel=1e-12)
+    assert result.magnitude > expected
     assert result.sigma == 1.0
 
 
@@ -189,25 +238,26 @@ def test_t4b_without_any_sigma_too_few_stencils_abstain() -> None:
     assert one(inputs).abstain_reason is AbstainReason.TOO_FEW_FRAMES
 
 
-# --- T5: impacts --------------------------------------------------------------------------------
+# Impacts.
 
 
 @pytest.mark.parametrize("step", [1, 2])
-def test_t5_the_stencils_of_a_marked_impact_do_not_count(step: int) -> None:
+def test_the_stencils_of_a_marked_impact_do_not_count(step: int) -> None:
     case = sc.strided(sc.bounce(), step, quantize=True)
     result = one(case.inputs())
     assert case.contacts is not None
     mask = impact_stencil_mask("ball", case.contacts, case.states.frame_index)
     assert result.details["excluded_rows"] == int(mask.sum())
-    assert result.magnitude == pytest.approx(0.0, abs=1e-9)
+    assert result.details["raw_jump_over_noise"] == pytest.approx(0.0, abs=1e-9)
+    assert result.magnitude < 1e-3
     unmarked = replace(case.contacts, records=())
     assert one(replace(case.inputs(), contacts=unmarked)).magnitude > 10.0
 
 
-# --- T6: the camera (judgement J6 iv) ------------------------------------------------------------
+# The camera.
 
 
-def test_t6_without_a_camera_the_runner_abstains_by_requires() -> None:
+def test_without_a_camera_the_runner_abstains_by_requires() -> None:
     inputs = replace(sc.teleport().inputs(), camera=None)
     item = ClipInputs(inputs.clip, inputs, None)
 
@@ -216,19 +266,20 @@ def test_t6_without_a_camera_the_runner_abstains_by_requires() -> None:
             return iter([item])
 
     checks: list[Check] = [check()]
-    report = VerificationRunner(checks, RawPolicy(), {}).run(One(), [inputs.clip])
+    runner = VerificationRunner(checks, RawPolicy(), ThresholdTable.provisional({}))
+    report = runner.run(One(), [inputs.clip])
     (result,) = report.results
     assert result.abstain_reason is AbstainReason.MISSING_INPUT
     assert result.details["missing"] == ["camera"]
 
 
-def test_t6_the_check_itself_refuses_a_missing_camera() -> None:
+def test_the_check_itself_refuses_a_missing_camera() -> None:
     with pytest.raises(ValueError, match="requires contacts and camera"):
         check().evaluate(replace(sc.teleport().inputs(), camera=None))
 
 
 @pytest.mark.parametrize("broken", ["focal", "depth"])
-def test_t6_no_pixel_floor_is_unknown_uncertainty(broken: str) -> None:
+def test_no_pixel_floor_is_unknown_uncertainty(broken: str) -> None:
     inputs = sc.teleport().inputs()
     if broken == "focal":
         assert inputs.camera is not None
@@ -239,17 +290,17 @@ def test_t6_no_pixel_floor_is_unknown_uncertainty(broken: str) -> None:
     assert one(inputs).abstain_reason is AbstainReason.UNKNOWN_UNCERTAINTY
 
 
-# --- T7: sigma and details ----------------------------------------------------------------------
+# Sigma and details.
 
 
-def test_t7_sigma_is_one_unless_the_positions_are_exact() -> None:
+def test_sigma_is_one_unless_the_positions_are_exact() -> None:
     exact = one(sc.teleport().inputs())
     assert exact.sigma == 0.0
     noisy = one(sc.with_sigma(sc.teleport(), position=0.001).inputs())
     assert noisy.sigma == 1.0
 
 
-def test_t7_details_carry_the_estimated_physical_jump() -> None:
+def test_details_carry_the_estimated_physical_jump() -> None:
     inputs = sc.teleport(delta=0.3).inputs()
     result = one(inputs)
     assert result.unit == "jump_over_noise"
@@ -274,7 +325,7 @@ def test_noise_jumps_are_nan_outside_the_stencils() -> None:
 
 
 def test_the_peak_value_has_unit_sigma_at_a_fixed_noise_scale() -> None:
-    """J8: sigma = 1 is the per-row sigma at the peak: with sigma-hat fixed, the value at a large
+    """sigma = 1 is the per-row sigma at the peak: with sigma-hat fixed, the value at a large
     step's row varies with standard deviation 1 under the noise it is measured in."""
     rng = np.random.default_rng(8)
     base = np.zeros((24, 3))
@@ -286,10 +337,10 @@ def test_the_peak_value_has_unit_sigma_at_a_fixed_noise_scale() -> None:
     assert float(np.std(values, ddof=1)) == pytest.approx(1.0, abs=0.05)
 
 
-# --- T9: registry ------------------------------------------------------------------------------
+# Registry.
 
 
-def test_t9_the_registry_holds_one_r4_jump_the_v2() -> None:
+def test_the_registry_holds_one_r4_jump_the_v2() -> None:
     registry = PLUGIN_KINDS["checks"]()
     cls = registry["R4_jump"]
     assert cls is NoiseContinuityCheck

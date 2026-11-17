@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 
 import numpy as np
 from stratum_cases import (
@@ -16,20 +17,20 @@ from stratum_cases import (
     view,
 )
 
-from physverify.calibration.collect import level_data
-from physverify.calibration.fit import FitInputs, FitMeta, LevelData, fit_calibration
-from physverify.calibration.schema import (
+from physverify.calibration.artifact import (
     CalibrationArtifact,
     StageSigma,
 )
+from physverify.calibration.collect import level_data
+from physverify.calibration.fit import FitInputs, FitMeta, LevelData, fit_calibration
 from physverify.calibration.settings import CalibrationConfig, CalibrationSettings
 from physverify.calibration.table import CalibrationRow, Role
 from physverify.schema.checks import AbstainReason, CheckResult, InputLevel, Verdict
 from physverify.schema.clip import ClipManifest, Split, TimeSource
 from physverify.schema.scene import MagnitudeKind, PerturbationRecord
-from physverify.verification.policies.threshold import ThresholdParams
 from physverify.verification.runner import RowStatus, TableRow, VerificationReport
 from physverify.verification.sweep import CheckUnit
+from physverify.verification.thresholding import ThresholdParams
 
 __all__ = ["DATASET", "PROFILE", "artifact_of", "check_calibration", "stratum_model", "view"]
 
@@ -43,6 +44,12 @@ PERTURBATIONS = {"r1_penetration": "R1", "r5b_gravity_scale": "R5b"}
 LEVELS = (1, 2, 3)
 CLEAN_NOISE = {"R1": 0.01, "R3a": 0.02}
 """R5b has no event on clean clips (no_negatives); no perturbation targets R3a (no_positives)."""
+
+
+def pair_units(check_id: str = "R1") -> tuple[str, str]:
+    """(oracle, perceived) units of a sigma pair of ``check_id``: its magnitude unit twice."""
+    unit = UNITS.get(check_id, "u")
+    return unit, unit
 
 
 def settings(**update: object) -> CalibrationSettings:
@@ -192,9 +199,6 @@ def _one_subject(
     return (result(check_id, clip_id, magnitude, sigma, InputLevel.ORACLE),)
 
 
-# --- a synthetic raw-policy report ----------------------------------------------------------------
-
-
 def _magnitudes(rng: np.random.Generator, target: str | None, mu: float) -> dict[str, float | None]:
     found: dict[str, float | None] = {
         c: abs(float(rng.normal(0.0, s))) for c, s in CLEAN_NOISE.items()
@@ -267,6 +271,64 @@ def synthetic_report(
     return VerificationReport(results=tuple(results), table=tuple(table), clips=tuple(clips))
 
 
+LEAK = 5.0
+"""The other checks' magnitude on every extension clip: far above their clean noise, so any row
+of theirs that leaked would move their tau."""
+
+
+def extension_report(
+    n_scenes: int = 20, seed: int = 1, level: InputLevel = InputLevel.ORACLE
+) -> VerificationReport:
+    """Calib scenes ``x###`` for an extension scoped to R5b: a clean clip with an R5b event and R5b
+    perturbed at three levels (overlapping the clean noise, so R5b stays below R1's weight); R1
+    and R3a read ``LEAK`` everywhere."""
+    rng = np.random.default_rng(seed)
+    table, results, clips = [], [], []
+    for s in range(n_scenes):
+        scene = f"x{s:03d}"
+        found = [(clip(f"{scene}__none", scene), abs(float(rng.normal(0.0, 0.01))))]
+        for lv in LEVELS:
+            mu = 0.05 * 2 ** (lv - 1)
+            pert = record("r5b_gravity_scale", ("R5b",), mu, UNITS["R5b"], lv)
+            value = mu + float(rng.normal(0.0, 0.2))
+            found.append((clip(f"{scene}__r5b_L{lv}", scene, perturbation=pert), value))
+        for manifest, value in found:
+            magnitudes: dict[str, float | None] = {"R1": LEAK, "R3a": LEAK, "R5b": value}
+            rows, found_results = _rows(manifest, magnitudes, 0.0, level)
+            table += rows
+            results += found_results
+            clips.append(manifest)
+    return VerificationReport(results=tuple(results), table=tuple(table), clips=tuple(clips))
+
+
+def relabelled(report: VerificationReport, old: str, new: str, unit: str) -> VerificationReport:
+    """``report`` with check ``old`` renamed ``new``: its results, rows and perturbation targets."""
+
+    def target(manifest: ClipManifest) -> ClipManifest:
+        pert = manifest.perturbation
+        if pert is None or old not in pert.target_checks:
+            return manifest
+        targets = tuple(new if t == old else t for t in pert.target_checks)
+        moved = replace(pert, target_checks=targets, magnitude_unit=unit)
+        return replace(manifest, perturbation=moved)
+
+    return VerificationReport(
+        results=tuple(
+            replace(r, check_id=new, unit=unit) if r.check_id == old else r for r in report.results
+        ),
+        table=tuple(
+            replace(r, check_id=new, unit=unit) if r.check_id == old else r for r in report.table
+        ),
+        clips=tuple(target(c) for c in report.clips),
+    )
+
+
+def merged(a: VerificationReport, b: VerificationReport) -> VerificationReport:
+    return VerificationReport(
+        results=a.results + b.results, table=a.table + b.table, clips=a.clips + b.clips
+    )
+
+
 def synthetic_level(report: VerificationReport, level: InputLevel) -> LevelData:
     return level_data(level, report, CHECKS, config(), split=Split.CALIB)
 
@@ -282,6 +344,7 @@ def fit_meta(run_id: str = "run-a", created_utc: str = "2026-10-17T00:00:00Z") -
         profile=PROFILE,
         dataset=dataset_ref(),
         stage_sigma=StageSigma(path=None, hash=None),
+        device="cpu",
     )
 
 

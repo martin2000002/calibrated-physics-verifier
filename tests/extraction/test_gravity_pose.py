@@ -1,4 +1,4 @@
-"""it2 T1-T2: gravity <-> pose in one place, and LIFT's gravity unchanged by the refactor."""
+"""Gravity <-> pose in one place, and LIFT's gravity unchanged by the refactor."""
 
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ import pytest
 from support import make_context
 from synthetic_clip import SyntheticClip, world_from_camera
 
-from physverify.extraction.providers._gravity_pose import (
+from physverify.extraction.centres._base import centre_strategies
+from physverify.extraction.gravity_pose import (
     LEVEL_CAMERA_GRAVITY,
     gravity_from_pose,
     pose_from_gravity,
@@ -29,7 +30,7 @@ def directions() -> list[np.ndarray]:
 
 
 @pytest.mark.parametrize("gravity", directions())
-def test_t1_pose_from_gravity_is_a_rotation_that_gives_the_gravity_back(
+def test_pose_from_gravity_is_a_rotation_that_gives_the_gravity_back(
     gravity: np.ndarray,
 ) -> None:
     pose = pose_from_gravity(3.0 * gravity)
@@ -55,7 +56,7 @@ def old_gravity(pose: np.ndarray) -> np.ndarray:
 
 
 @pytest.mark.parametrize("per_frame", [False, True])
-def test_t2_lift_reads_the_same_gravity_as_before(
+def test_lift_reads_the_same_gravity_as_before(
     fixture_clip: SyntheticClip, per_frame: bool
 ) -> None:
     sampling = make_context(fixture_clip).sampling
@@ -70,10 +71,10 @@ def test_t2_lift_reads_the_same_gravity_as_before(
         fov_sigma_deg=10.0,
         world_from_camera=pose,
     )
-    lift = BackprojectLift(BackprojectLift.Params())
-    gravity, sigma = lift._gravity(camera, "auto")  # noqa: SLF001
+    lift = BackprojectLift(BackprojectLift.Params(), centre_strategies())
+    gravity, sigma = lift._gravity(camera, "auto")
     np.testing.assert_array_equal(gravity, old_gravity(pose))
     assert sigma == pytest.approx(math.radians(2.0))
-    level, level_sigma = lift._gravity(camera, "level_camera")  # noqa: SLF001
+    level, level_sigma = lift._gravity(camera, "level_camera")
     np.testing.assert_array_equal(level, LEVEL_CAMERA_GRAVITY)
     assert level_sigma == pytest.approx(math.radians(10.0))

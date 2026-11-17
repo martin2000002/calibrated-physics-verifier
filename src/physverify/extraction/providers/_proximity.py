@@ -1,4 +1,4 @@
-"""Proximity contacts of primitives fitted to the kinematic states (ADR 0005, 4.9): the scene,
+"""Proximity contacts of primitives fitted to the kinematic states: the scene,
 its ground plane and the per-pair intervals, shared by the CONTACTS providers (not a plugin)."""
 
 from __future__ import annotations
@@ -14,7 +14,8 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import Field
 
-from physverify.extraction.providers._common import ProviderParams
+from physverify.extraction._base import ProviderParams
+from physverify.physics.contact_manifold import contact_manifold
 from physverify.physics.geometry import (
     Body,
     Manifold,
@@ -24,11 +25,11 @@ from physverify.physics.geometry import (
     Solid,
     assumed_upright_pose,
     characteristic_lengths,
-    contact_manifold,
     pose_from_quaternion,
-    signed_distance,
 )
 from physverify.physics.kinematics import visible_runs
+from physverify.physics.row_time import reference_seconds, rows_in, seconds_per_row
+from physverify.physics.signed_distance import signed_distance
 from physverify.schema.constants import ENV_ID
 from physverify.schema.contacts import ContactKind, ContactRecord, ManifoldKind
 from physverify.schema.states import ObjectStateTable, PrimitiveKind
@@ -42,7 +43,7 @@ SOURCE = "proximity"
 class ProximityParams(ProviderParams):
     tol_rel: float = Field(default=0.05, gt=0.0)
     rest_speed_rel: float = Field(default=0.5, ge=0.0)
-    min_rest_frames: int = Field(default=3, ge=1)
+    min_rest_s: float = Field(default=reference_seconds(3), gt=0.0)
     normal_split_deg: float = Field(default=20.0, gt=0.0)
     ground: Literal["lowest_rest", "none"] = "lowest_rest"
 
@@ -76,10 +77,16 @@ class ContactScene:
     """Per-clip bodies, ground plane and pair tolerances."""
 
     def __init__(
-        self, states: ObjectStateTable, params: ProximityParams, split_on_point_count: bool
+        self,
+        states: ObjectStateTable,
+        params: ProximityParams,
+        seconds_per_frame: float,
+        split_on_point_count: bool,
     ) -> None:
         self.states = states
         self.params = params
+        row_seconds = seconds_per_row(states.frame_index, seconds_per_frame)
+        self.min_rest_rows = rows_in(params.min_rest_s, row_seconds)
         self.split_on_point_count = split_on_point_count
         self.lengths = object_lengths(states)
         gravity = np.asarray(states.gravity_dir, dtype=np.float64)
@@ -90,10 +97,15 @@ class ContactScene:
         self.ground = self._ground()
 
     def records(self) -> Iterator[ContactRecord]:
+        for pair, interval in self.intervals():
+            yield self.record(pair, interval)
+
+    def intervals(self) -> Iterator[tuple[Pair, list[FrameContact]]]:
+        """Every pair's contact intervals, in record order."""
         for pair in self._pairs():
-            contacts = [c for t in range(self.states.n_frames) if (c := self._contact(pair, t))]
+            contacts = [c for t in range(self.states.n_frames) if (c := self.contact(pair, t))]
             for interval in self._intervals(contacts):
-                yield self._record(pair, interval)
+                yield pair, interval
 
     def _pairs(self) -> Iterator[Pair]:
         order = np.argsort(self.states.object_ids)
@@ -146,10 +158,10 @@ class ContactScene:
             with np.errstate(invalid="ignore"):
                 rest = speed[:, n] <= limit
             for run in visible_runs(rest):
-                if run.stop - run.start >= self.params.min_rest_frames:
+                if run.stop - run.start >= self.min_rest_rows:
                     yield from ((t, n) for t in range(run.start, run.stop))
 
-    def _contact(self, pair: Pair, t: int) -> FrameContact | None:
+    def contact(self, pair: Pair, t: int) -> FrameContact | None:
         placed_a = self.bodies[t][pair.a]
         placed_b = None if pair.b is None else self.bodies[t][pair.b]
         if placed_a is None or (pair.b is not None and placed_b is None):
@@ -191,7 +203,7 @@ class ContactScene:
         if current:
             yield current
 
-    def _record(self, pair: Pair, interval: list[FrameContact]) -> ContactRecord:
+    def record(self, pair: Pair, interval: list[FrameContact]) -> ContactRecord:
         middle = interval[len(interval) // 2]
         frames = self.states.frame_index
         placed = [self.bodies[middle.frame][pair.a]]
@@ -199,7 +211,7 @@ class ContactScene:
             placed.append(self.bodies[middle.frame][pair.b])
         speed = nan_median([c.normal_speed for c in interval])
         resting = (
-            len(interval) >= self.params.min_rest_frames
+            len(interval) >= self.min_rest_rows
             and speed <= self.params.rest_speed_rel * pair.length
         )
         point_only = any(p is not None and p.point_only for p in placed)

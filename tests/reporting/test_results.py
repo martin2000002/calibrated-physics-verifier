@@ -1,4 +1,4 @@
-"""``physverify results`` over a fake A8 v2 chain (plan WP-M, acceptance criteria 1-7)."""
+"""``physverify results`` over a fake calibration chain."""
 
 from __future__ import annotations
 
@@ -13,12 +13,14 @@ from calibration_cases import PROFILE
 from cli_runner import CliRunner
 from reporting_cases import Chain, build_chain, evaluation, write, write_json, write_metrics
 
-from physverify.calibration.loader import load_calibration
-from physverify.calibration.schema import EvaluationReport
-from physverify.reporting import numbers
-from physverify.reporting.numbers import DESCRIPTIVE, NOT_PREREGISTERED
+from physverify.calibration.artifact import EvaluationReport
+from physverify.calibration.artifact_io import load_calibration
+from physverify.reporting import calibration_numbers
+from physverify.reporting.calibration_numbers import DESCRIPTIVE
+from physverify.reporting.numbers import NOT_PREREGISTERED
 from physverify.reporting.render import value_text
-from physverify.reporting.sources import Doc, Request, collect_inputs, resolve
+from physverify.reporting.sources import Doc, Request, collect_inputs, is_calibrated, resolve
+from physverify.reporting.values import detection_limit
 from physverify.schema.checks import InputLevel
 from physverify.verification.scope import CheckScope
 
@@ -41,16 +43,18 @@ def chain(tmp_path: Path) -> Chain:
     return build_chain(tmp_path)
 
 
-def _run(cli: CliRunner, chain: Chain, *extra: str, h2: bool = True) -> tuple[int, str]:
-    args = ["--profile", "fast", "results", "--a8v2-dir", str(chain.dir), *extra]
-    if h2:
-        args += ["--h2-run", str(chain.h2_run)]
+def _run(cli: CliRunner, chain: Chain, *extra: str, with_agreement: bool = True) -> tuple[int, str]:
+    args = ["--profile", "fast", "results", "--chain-dir", str(chain.dir), *extra]
+    if with_agreement:
+        args += ["--agreement-run", str(chain.agreement_run)]
     result = cli(*args)
     return result.code, result.out + result.err
 
 
-def _results(cli: CliRunner, chain: Chain, *extra: str, h2: bool = True) -> dict[str, Any]:
-    code, output = _run(cli, chain, *extra, h2=h2)
+def _results(
+    cli: CliRunner, chain: Chain, *extra: str, with_agreement: bool = True
+) -> dict[str, Any]:
+    code, output = _run(cli, chain, *extra, with_agreement=with_agreement)
     assert code == 0, output
     data: dict[str, Any] = json.loads((chain.dir / "results" / "results.json").read_text())
     return data
@@ -102,7 +106,7 @@ def test_the_values_are_the_typed_fields(cli: CliRunner, chain: Chain) -> None:
     curve = json.loads((chain.curve_run / "abstention_report.json").read_text())
     row = next(r for r in curve["tables"]["calibrated"]["curve"] if r["k_sigma"] == fit["k_star"])
     assert values["abstention.eval_at_k_star.risk"]["ci_high"] == row["risk_ci"][1]
-    found = json.loads((chain.h2_run / "agreement" / "metrics.json").read_text())
+    found = json.loads((chain.agreement_run / "agreement" / "metrics.json").read_text())
     primary = found["groups"][found["h2_group"]][found["primary_policy"]]
     intervals = primary["bootstrap"]["intervals"]
     assert values["agreement.verifier.accuracy"]["value"] == primary["verifier"]["accuracy"]
@@ -142,13 +146,13 @@ def _doc(data: dict[str, Any]) -> Doc:
 def test_a_censored_detection_limit_is_a_bound(censored: str, text: str) -> None:
     ld = {"value": None, "ci": {"low": None, "high": None}, "censored": censored,
           "bound": 0.05, "unit": "m", "n": 9}  # fmt: skip
-    value = numbers.detection_limit("ld", _doc({"ld": ld}), "/ld")
+    value = detection_limit("ld", _doc({"ld": ld}), "/ld")
     assert value.value is None and value.bound == 0.05 and value.estimated
     assert value_text(value) == text
     assert value_text(dataclasses.replace(value, censored="none")) == "-"
 
 
-def test_h1_pass_is_reported_as_fitted_and_the_medians_are_descriptive(
+def test_a_monotonicity_pass_is_reported_as_fitted_and_the_medians_are_descriptive(
     cli: CliRunner, chain: Chain
 ) -> None:
     """Criterion 7: medians that are not monotone leave the reported h1_pass as it is."""
@@ -160,7 +164,7 @@ def test_h1_pass_is_reported_as_fitted_and_the_medians_are_descriptive(
     tau = data["strata"][index]["checks"]["R1"]["monotonicity"]
     tau.update(monotone_medians=False, h1_pass=True)
     altered = dataclasses.replace(inputs, artifact=_doc(data))
-    by_key = {v.key: v for v in numbers.monotonicity(altered).values}
+    by_key = {v.key: v for v in calibration_numbers.monotonicity(altered).values}
     assert by_key["R1.calib_all.h1_pass"].value is True
     assert by_key["R1.calib_all.monotone_medians"].value is False
     assert by_key["R1.calib_all.monotone_medians"].note == DESCRIPTIVE
@@ -171,7 +175,7 @@ def test_h1_pass_is_reported_as_fitted_and_the_medians_are_descriptive(
     assert "| R1.calib_all.tau_b |" in markdown and "| R1.calib_all.median.L1 |" in markdown
 
 
-def test_the_primary_tau_comes_from_the_h1_view(cli: CliRunner, chain: Chain) -> None:
+def test_the_primary_tau_comes_from_the_monotonicity_view(cli: CliRunner, chain: Chain) -> None:
     values = _values(_results(cli, chain))
     primary = values["monotonicity.R1.calib_primary.tau_b"]
     assert "/h1_primary/strata/" in primary["source"]
@@ -186,7 +190,7 @@ def test_a_1_3_0_evaluation_leaves_the_primary_tau_missing(
     for stratum in (*data["strata"], *data["h1_primary"]["strata"]):
         del stratum["monotonicity"]
     old = write_json(tmp_path / "old" / "evaluation.json", data)
-    results = _results(cli, chain, "--h1-evaluation", str(old))
+    results = _results(cli, chain, "--calibration-evaluation", str(old))
     section = results["sections"]["monotonicity"]
     assert "calib_primary missing" in section["caveat"]
     assert not any(".calib_primary." in key for key in section["values"])
@@ -195,16 +199,18 @@ def test_a_1_3_0_evaluation_leaves_the_primary_tau_missing(
 def test_a_cuda_chain_is_a_rehearsal(cli: CliRunner, tmp_path: Path) -> None:
     """Criterion 4."""
     chain = build_chain(tmp_path, device="cuda")
-    data = _results(cli, chain, h2=False)
+    data = _results(cli, chain, with_agreement=False)
     assert data["reportable"] is False
     assert data["banner"] == "REHEARSAL (device cuda): not reportable"
     assert all(v["reportable"] is False for v in _values(data).values())
-    assert data["sections"]["agreement"]["missing"] == "no --h2-run given"
+    assert data["sections"]["agreement"]["missing"] == "no --agreement-run given"
     markdown = (chain.dir / "results" / "results.md").read_text()
     assert "**REHEARSAL (device cuda): not reportable**" in markdown
 
 
-def test_a_provisional_h2_rule_is_marked_not_preregistered(cli: CliRunner, chain: Chain) -> None:
+def test_a_provisional_agreement_rule_is_marked_not_preregistered(
+    cli: CliRunner, chain: Chain
+) -> None:
     write_metrics(chain, provisional=True)
     data = _results(cli, chain)
     assert data["sections"]["agreement"]["caveat"] == NOT_PREREGISTERED
@@ -217,7 +223,7 @@ def test_the_abstention_run_option_replaces_the_log(cli: CliRunner, chain: Chain
         log.unlink()
     caveat = _results(cli, chain)["sections"]["abstention"]["caveat"]
     assert caveat.startswith("held-out curve missing: no `run:` line")
-    values = _results(cli, chain, "--abstention-run", str(chain.curve_run))
+    values = _results(cli, chain, "--selective-risk-run", str(chain.curve_run))
     assert "k_star_eval.calibrated" in values["sections"]["abstention"]["values"]
 
 
@@ -244,11 +250,13 @@ def test_nothing_is_written_outside_out(cli: CliRunner, chain: Chain, tmp_path: 
     assert sorted(p.name for p in out.iterdir()) == ["results.json", "results.md"]
 
 
-# --- refusals (criterion 3, criterion 6) -------------------------------------------------------
+# Refusals.
 
 
-def _refused(cli: CliRunner, chain: Chain, match: str, *extra: str, h2: bool = True) -> None:
-    code, output = _run(cli, chain, *extra, h2=h2)
+def _refused(
+    cli: CliRunner, chain: Chain, match: str, *extra: str, with_agreement: bool = True
+) -> None:
+    code, output = _run(cli, chain, *extra, with_agreement=with_agreement)
     assert code == EXIT_USAGE, output
     assert match in output, output
 
@@ -264,7 +272,7 @@ def test_an_unfinished_fit_step_is_refused(cli: CliRunner, tmp_path: Path, step:
     _refused(cli, chain, f"step {step} of")
 
 
-def test_an_h2_run_of_another_artifact_is_refused(cli: CliRunner, chain: Chain) -> None:
+def test_an_agreement_run_of_another_artifact_is_refused(cli: CliRunner, chain: Chain) -> None:
     path = write_metrics(chain)
     data = json.loads(path.read_text())
     data["rule"] = data["rule"].replace("@run-a", "@run-b")
@@ -272,26 +280,28 @@ def test_an_h2_run_of_another_artifact_is_refused(cli: CliRunner, chain: Chain) 
     _refused(cli, chain, "stratum of the artifact run-a")
 
 
-def test_an_h2_run_of_another_stratum_is_refused(cli: CliRunner, chain: Chain) -> None:
+def test_an_agreement_run_of_another_stratum_is_refused(cli: CliRunner, chain: Chain) -> None:
     """The oracle stratum of the same artifact is not the one this report covers."""
     write_metrics(chain, level=InputLevel.ORACLE)
-    rule = json.loads((chain.h2_run / "agreement" / "metrics.json").read_text())["rule"]
+    rule = json.loads((chain.agreement_run / "agreement" / "metrics.json").read_text())["rule"]
     assert rule.endswith("#oracle/fast@run-a")
     _refused(cli, chain, "is not the perceived/fast stratum")
 
 
-def test_an_h2_run_with_a_cuda_chain_is_refused(cli: CliRunner, tmp_path: Path) -> None:
+def test_an_agreement_run_with_a_cuda_chain_is_refused(cli: CliRunner, tmp_path: Path) -> None:
     chain = build_chain(tmp_path, device="cuda")
-    _refused(cli, chain, "H2 runs only on the CPU calibration")
+    _refused(cli, chain, "the human-agreement study runs only on the CPU calibration")
 
 
-def test_an_h1_evaluation_of_another_artifact_is_refused(
+def test_a_calibration_evaluation_of_another_artifact_is_refused(
     cli: CliRunner, chain: Chain, tmp_path: Path
 ) -> None:
     data = json.loads(chain.evaluation.read_text())
     data["artifact_sha256"] = "0" * 64
     other = write_json(tmp_path / "other" / "evaluation.json", data)
-    _refused(cli, chain, "evaluated artifact sha256 000000000000", "--h1-evaluation", str(other))
+    _refused(
+        cli, chain, "evaluated artifact sha256 000000000000", "--calibration-evaluation", str(other)
+    )
 
 
 def test_a_pooled_tau_that_differs_from_the_artifact_is_refused(
@@ -301,7 +311,7 @@ def test_a_pooled_tau_that_differs_from_the_artifact_is_refused(
     data = json.loads(chain.evaluation.read_text())
     data["strata"][0]["monotonicity"][0]["monotonicity"]["kendall_tau_b"] = 0.123
     changed = write_json(tmp_path / "changed" / "evaluation.json", data)
-    _refused(cli, chain, "differs from the artifact's", "--h1-evaluation", str(changed))
+    _refused(cli, chain, "differs from the artifact's", "--calibration-evaluation", str(changed))
 
 
 def test_an_abstention_of_another_table_is_refused(cli: CliRunner, chain: Chain) -> None:
@@ -315,3 +325,16 @@ def test_a_record_of_another_evaluation_is_refused(cli: CliRunner, chain: Chain)
     report = evaluation().model_copy(update={"artifact_path": str(chain.artifact), "run_id": "b"})
     write(chain.evaluation, report.to_json())
     _refused(cli, chain, "does not match the evaluation sha256")
+
+
+@pytest.mark.parametrize(
+    ("rule", "calibrated"),
+    [
+        ("calibrated:calibration.json#perceived/precise@r", True),
+        ("calibrated_fail_only:calibration.json#perceived/precise@r", True),
+        ("provisional_any_fail", False),
+        ("calibrated", False),
+    ],
+)
+def test_is_calibrated_reads_any_calibrated_rule_label(rule: str, calibrated: bool) -> None:
+    assert is_calibrated(rule) is calibrated

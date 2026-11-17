@@ -1,4 +1,4 @@
-"""it2 J1: HDRI backgrounds as dataset settings, the preregistered pools outside OpenPano and the
+"""HDRI backgrounds as dataset settings, the preregistered pools outside OpenPano and the
 clean calib subset rendered with them."""
 
 from __future__ import annotations
@@ -11,10 +11,10 @@ import pytest
 from pydantic import ValidationError
 
 from physverify.config.loader import load_settings
-from physverify.core.hashing import params_hash
+from physverify.core.cache_keys import params_hash
 from physverify.kubric_worker.build_scene import hdri_for
 from physverify.synth.generate import plan_subset
-from physverify.synth.hdri import halves, outside_ids, panorama_name, training_names
+from physverify.synth.hdri_pools import halves, outside_ids, panorama_name, training_names
 from physverify.synth.plan import NONE
 from physverify.synth.render import render_job
 from physverify.synth.settings import (
@@ -25,13 +25,14 @@ from physverify.synth.settings import (
 )
 from physverify.synth.store import DatasetStore
 
-NEW_KEYS = ("hdri_ids", "hdri_pool", "hdri_pools")
+NEW_KEYS = ("hdri_ids", "hdri_pool", "hdri_pools", "blind_queries")
+"""The keys added after the first plans (v1, v1-precise)."""
 DEV = "openpano_ood_dev"
 RESERVED = "openpano_ood_reserved"
 
 
 def old_content_hash(ds: DatasetSettings) -> str:
-    """The content hash of the code before ``hdri_ids`` existed."""
+    """The content hash of the code before ``NEW_KEYS`` existed."""
     dumped = ds.model_dump(mode="json")
     skipped = ("render", "subsets", "version", *NEW_KEYS)
     return params_hash({k: v for k, v in dumped.items() if k not in skipped})

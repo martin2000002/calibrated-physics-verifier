@@ -1,4 +1,4 @@
-"""Report models: deterministic JSON, markdown tables, estimated/provisional labels (ADR 0007)."""
+"""Report models: deterministic JSON, markdown tables, estimated/provisional labels."""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ from physverify.diagnosis.report import (
     Failure,
     FallRow,
     FlipStats,
-    Interval,
     MotionRow,
     ProfileEntryRow,
     Provenance,
@@ -36,15 +35,16 @@ from physverify.diagnosis.report import (
     build_provenance,
     nominal_coverage,
     profile_hash,
-    render_markdown,
-    write_report,
     z_coverage,
 )
+from physverify.diagnosis.report_markdown import render_markdown, write_report
+from physverify.diagnosis.summary import summary_lines
 from physverify.runtime.runs import RunContext
 from physverify.schema.checks import AbstainReason, Verdict
 from physverify.schema.clip import Split
 from physverify.schema.error_profile import ErrorEntry, ErrorProfile, no_profile_hash
 from physverify.schema.stages import Stage
+from physverify.stats.intervals import Interval
 
 LEVELS = (1.0, 2.0)
 CELLS = ("F_ttt", "F_ttp", "F_tpt", "F_tpp", "F_ptt", "F_ptp", "F_ppt", "F_ppp")
@@ -366,6 +366,22 @@ def test_attribution_lists_the_eight_cells_with_unit(run_context: RunContext) ->
     assert sorted(payload["checks"][0]["cells"]) == sorted(CELLS)
 
 
+@pytest.mark.parametrize(
+    ("g_rel_sigma", "expected"),
+    [
+        (None, "g [estimated] 9.5 m/s2 sigma unknown"),
+        (0.04, "g [estimated] 9.5 m/s2 rel sigma 0.04"),
+    ],
+)
+def test_the_summary_gives_g_with_its_relative_sigma(
+    run_context: RunContext, g_rel_sigma: float | None, expected: str
+) -> None:
+    report = real_report(run_context)
+    fall = report.falls[0].model_copy(update={"g_rel_sigma": g_rel_sigma})
+    lines = summary_lines(report.model_copy(update={"falls": (fall,)}))
+    assert f"p1: {expected} closer base None" in lines
+
+
 def test_real_report_is_end_to_end_only(run_context: RunContext) -> None:
     report = real_report(run_context)
     payload = json.loads(report.to_json())
@@ -380,7 +396,7 @@ def test_real_report_is_end_to_end_only(run_context: RunContext) -> None:
 
 
 def test_real_report_rejects_another_scope(run_context: RunContext) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="end_to_end_only"):
         RealVideoReport(provenance=provenance(run_context), error_scope="per_stage")
 
 

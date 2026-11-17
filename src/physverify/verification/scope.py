@@ -1,20 +1,23 @@
-"""Which checks a consumer leaves out (H2 agreement, H3 scorer): one place for the ids.
+"""Which checks a consumer leaves out (human-agreement study, generator comparison scorer, the
+final table's real video rows): one place for the ids.
 
 The ids are validated by the consumer against its check registry (``checked``), so a typo fails
-loudly instead of excluding nothing. The ids decided by the preregistered rules (ADR 0015) come
+loudly instead of excluding nothing. The ids decided by the preregistered rules come
 from the decision record ``exclusions.json`` and are merged here, so no consumer reads it."""
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Mapping
 from pathlib import Path
 
 from pydantic import PrivateAttr
 
-from physverify.calibration.exclusion_record import ExclusionRecord, load_record
-from physverify.calibration.settings import active_checks_hash
-from physverify.config.models import FrozenModel, Settings
+from physverify.checks._base import Check
+from physverify.config.models import Settings
 from physverify.core.errors import ConfigError, UsageError
+from physverify.core.models import FrozenModel
+from physverify.verification.check_set import active_checks_hash
+from physverify.verification.exclusion_record import ExclusionRecord, load_record
 
 SECTION = "check_scope"
 
@@ -22,8 +25,12 @@ SECTION = "check_scope"
 class CheckScope(FrozenModel):
     exclude_checks: tuple[str, ...] = ()
     """Checks no consumer decides with: the record's ids plus any manual ones."""
-    time_dependent_checks: tuple[str, ...] = ("R5b", "R4_jump")
-    """Checks whose magnitude depends on the clip's time base (fps, ADR 0006 R9)."""
+    time_dependent_checks: tuple[str, ...] = ("R5b", "R4_jump", "R4_missing")
+    """Checks whose magnitude depends on the clip's time base (fps): those that declare
+    ``time_dependent`` (``checked`` refuses any other set)."""
+    kept_when_excluding_time: tuple[str, ...] = ("R4_missing",)
+    """Time-dependent checks a consumer keeps even when it leaves the time-dependent ones out
+    (a subset of ``time_dependent_checks``)."""
     decision_record: str | None = None
     """The record of ``exclusions decide``, relative to ``paths.calibration_dir``."""
     require_decision_record: bool = False
@@ -40,14 +47,26 @@ class CheckScope(FrozenModel):
         return None if self._record is None else self._record.sha256
 
     def excluded(self, *, time_dependent: bool) -> frozenset[str]:
-        """``exclude_checks``, plus the time-dependent ones when the consumer excludes them."""
-        extra = self.time_dependent_checks if time_dependent else ()
-        return frozenset((*self.exclude_checks, *extra))
+        """``exclude_checks``, plus the time-dependent ones not kept when the consumer excludes
+        them."""
+        timed = set(self.time_dependent_checks) - set(self.kept_when_excluding_time)
+        return frozenset((*self.exclude_checks, *(timed if time_dependent else ())))
 
-    def checked(self, known: Collection[str]) -> CheckScope:
+    def checked(self, known: Mapping[str, type[Check]]) -> CheckScope:
         unknown = sorted(set(self.exclude_checks + self.time_dependent_checks) - set(known))
         if unknown:
             raise ConfigError(f"[{SECTION}] names unknown checks {unknown}; known: {sorted(known)}")
+        stray = sorted(set(self.kept_when_excluding_time) - set(self.time_dependent_checks))
+        if stray:
+            raise ConfigError(
+                f"[{SECTION}].kept_when_excluding_time {stray} are not in time_dependent_checks"
+            )
+        declared = sorted(check_id for check_id, check in known.items() if check.time_dependent)
+        if sorted(self.time_dependent_checks) != declared:
+            raise ConfigError(
+                f"[{SECTION}].time_dependent_checks {list(self.time_dependent_checks)} differs "
+                f"from the checks that declare time_dependent {declared}"
+            )
         return self
 
     def with_record(self, record: ExclusionRecord) -> CheckScope:
@@ -67,8 +86,8 @@ def record_path(scope: CheckScope, calibration_dir: Path) -> Path | None:
     return None if scope.decision_record is None else calibration_dir / scope.decision_record
 
 
-def check_scope(settings: Settings, known: Collection[str]) -> CheckScope:
-    """``[check_scope]`` with the decision record merged, its ids checked against ``known``."""
+def check_scope(settings: Settings, checks: Mapping[str, type[Check]]) -> CheckScope:
+    """``[check_scope]`` with the decision record merged, its ids checked against ``checks``."""
     scope = settings.section(SECTION, CheckScope)
     path = record_path(scope, settings.paths.calibration_dir)
     if path is None or not path.is_file():
@@ -77,12 +96,12 @@ def check_scope(settings: Settings, known: Collection[str]) -> CheckScope:
                 f"[{SECTION}] requires a decision record and there is none at {path}: "
                 "run `physverify exclusions decide`"
             )
-        return scope.checked(known)
+        return scope.checked(checks)
     try:
-        record = load_record(path, active_checks_hash(settings))
+        record = load_record(path, active_checks_hash(settings, checks))
     except UsageError as exc:
         raise ConfigError(str(exc)) from exc
-    return scope.with_record(record).checked(known)
+    return scope.with_record(record).checked(checks)
 
 
 def require_record_for(scope: CheckScope, *, calibrated: bool, artifact_sha256: str | None) -> None:

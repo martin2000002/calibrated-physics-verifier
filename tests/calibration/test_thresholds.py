@@ -1,4 +1,4 @@
-"""L_C conformal guarantee (AC6), honest FPR and the L_D fit with censoring (AC7, Juicio 3)."""
+"""L_C conformal guarantee, honest FPR and the L_D fit with censoring."""
 
 from __future__ import annotations
 
@@ -7,9 +7,12 @@ import math
 import numpy as np
 import pytest
 from calibration_cases import result, row, settings
+from settings_factory import SettingsFactory
 
+from physverify.app import plugins
+from physverify.calibration.artifact import UNRANKED_NEGATIVES
 from physverify.calibration.fit import check_status
-from physverify.calibration.schema import UNRANKED_NEGATIVES
+from physverify.calibration.settings import calibration_settings
 from physverify.calibration.table import CalibrationDataError, Role, require_subjects
 from physverify.calibration.thresholds import (
     NOT_DETERMINED,
@@ -23,11 +26,60 @@ from physverify.calibration.thresholds import (
     tpr_by_level,
 )
 from physverify.calibration.verdict import Rule
+from physverify.core.errors import ConfigError
 from physverify.schema.checks import InputLevel, Verdict
 from physverify.verification.policies.threshold import ThresholdPolicy
+from physverify.verification.sweep import CheckUnit
 
 ALPHA = 0.05
 RULE = Rule(ThresholdPolicy(), bias=0.0, factor=1.0)
+
+
+def test_a_tolerance_applies_only_in_the_unit_it_is_written_in() -> None:
+    found = settings(tau_tolerance={"R5a": 1e-5, "R4_jump": 0.01})
+    checks, variants = plugins.build("checks"), plugins.build("check_variants")
+    whitened = CheckUnit.of(variants["R5a/whitened"])
+    assert whitened.replaced_unit == checks["R5a"].magnitude_unit
+    assert found.tolerance_of(CheckUnit.of(checks["R5a"])) == 1e-5
+    assert found.tolerance_of(CheckUnit.of(variants["R4_jump/rigid2"])) == 0.01
+    assert found.tolerance_of(CheckUnit.of(checks["R1"])) == 0.0
+    with pytest.raises(ConfigError, match=r"tau_tolerance\.R5a is in accel_rel_diff"):
+        found.tolerance_of(whitened)
+    declared = settings(
+        tau_tolerance={"R5a": 2e-5}, tau_tolerance_units={"R5a": whitened.magnitude_unit}
+    )
+    assert declared.tolerance_of(whitened) == 2e-5
+    with pytest.raises(ConfigError, match=r"tau_tolerance\.R5a is in accel_wald_chi2_3"):
+        declared.tolerance_of(CheckUnit.of(checks["R5a"]))
+
+
+def test_the_precise_profile_writes_the_whitened_tolerance_in_its_unit(
+    make_settings: SettingsFactory,
+) -> None:
+    def tolerance(*overrides: str) -> float:
+        found = make_settings(*overrides, profile="precise")
+        r5a = plugins.configured("checks", found)["R5a"]
+        return calibration_settings(found).tolerance_of(CheckUnit.of(r5a))
+
+    assert tolerance() == 1e-5
+    v1 = "check_variants.R5a=default"
+    assert tolerance(v1, "calibration.tau_tolerance_units.R5a=accel_rel_diff") == 1e-5
+    with pytest.raises(ConfigError, match=r"tau_tolerance\.R5a is in accel_wald_chi2_3"):
+        tolerance(v1)
+
+
+def test_a_configured_value_is_written_in_the_default_implementation_unit() -> None:
+    checks, variants = plugins.build("checks"), plugins.build("check_variants")
+    assert CheckUnit.of(variants["R5a/whitened"]).written_unit == "accel_rel_diff"
+    assert CheckUnit.of(checks["R4_jump"]).written_unit == "jump_over_noise"
+
+
+def test_a_tolerance_unit_without_its_tolerance_stops_the_config(
+    make_settings: SettingsFactory,
+) -> None:
+    orphan = make_settings("calibration.tau_tolerance_units.R9=pen_over_size")
+    with pytest.raises(ConfigError, match=r"tau_tolerance_units declares \['R9'\] without"):
+        calibration_settings(orphan)
 
 
 def clean_rows(values: np.ndarray) -> list:  # type: ignore[type-arg]
@@ -35,7 +87,7 @@ def clean_rows(values: np.ndarray) -> list:  # type: ignore[type-arg]
 
 
 def test_the_conformal_tau_keeps_the_clean_fpr_below_alpha() -> None:
-    """AC6: 1000 replicates of 100 clean scenes; FPR on fresh clean scenes <= alpha + 0.01."""
+    """1000 replicates of 100 clean scenes; FPR on fresh clean scenes <= alpha + 0.01."""
     rng = np.random.default_rng(0)
     rates = []
     for _ in range(1000):
@@ -205,14 +257,14 @@ def covers(found: list[Detection]) -> bool:
 
 
 def test_the_detection_limit_interval_covers_in_the_full_design() -> None:
-    """AC7 coverage over 60 replicates of 60 scenes, one level per scene: >= 0.85 (the profile
+    """Coverage over 60 replicates of 60 scenes, one level per scene: >= 0.85 (the profile
     interval measured 0.93, 0.985, 0.96, 0.97 at 20, 30, 50, 100 scenes over 200 replicates)."""
     rng = np.random.default_rng(0)
     assert float(np.mean([covers(cycle_design(rng, 60)) for _ in range(60)])) >= 0.85
 
 
 def test_the_detection_limit_point_is_recovered() -> None:
-    """AC7 error over 40 replicates of 60 scenes x 5 levels: median relative error <= 15 %."""
+    """Error over 40 replicates of 60 scenes x 5 levels: median relative error <= 15 %."""
     rng = np.random.default_rng(0)
     errors = []
     for _ in range(40):

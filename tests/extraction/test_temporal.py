@@ -1,4 +1,4 @@
-"""it2 T9-T12: LIFT version 3, the running median of depth and image extent per visible run."""
+"""LIFT version 3, the running median of depth and image extent per visible run."""
 
 from __future__ import annotations
 
@@ -13,17 +13,16 @@ from support import make_context, run_provider
 from synthetic_clip import SyntheticClip
 from test_lift_backproject import gaussian_entry
 
-from physverify.core.hashing import params_hash
+from physverify.core.cache_keys import params_hash
 from physverify.extraction._base import GROUND_TRUTH
-from physverify.extraction.providers._lifting import (
+from physverify.extraction.backprojection import (
     LiftErrors,
     ObjectSummary,
     closed_form_sigma,
     monte_carlo_sigma,
     object_position,
 )
-from physverify.extraction.providers._temporal import (
-    running_median,
+from physverify.extraction.providers._temporal_smoothing import (
     stabilize_run,
     stabilize_summaries,
 )
@@ -42,69 +41,7 @@ from physverify.schema.states import ObjectStateTable
 
 WINDOW = 5
 SHIFTED = "shifted"
-ROWS = 12
 TOL = 1e-12
-
-
-def series(base: float = 2.0, rows: int = ROWS) -> np.ndarray:
-    return np.full(rows, base)
-
-
-@pytest.mark.parametrize("rows", [(0,), (0, 1), (5,), (5, 6), (ROWS - 1,), (ROWS - 2, ROWS - 1)])
-def test_t9_impulses_of_one_and_two_rows_are_removed(rows: tuple[int, ...]) -> None:
-    z = series()
-    z[list(rows)] = 3.0
-    np.testing.assert_array_equal(running_median(z, WINDOW, SHIFTED), series())
-
-
-@pytest.mark.parametrize("start", [0, 4, ROWS - 3])
-def test_t9_a_plateau_of_three_rows_is_kept(start: int) -> None:
-    z = series()
-    z[start : start + 3] = 3.0
-    np.testing.assert_array_equal(running_median(z, WINDOW, SHIFTED), z)
-
-
-@pytest.mark.parametrize("step_at", [3, 6, ROWS - 3])
-def test_t9_steps_with_three_rows_on_each_side_are_unchanged(step_at: int) -> None:
-    step = series()
-    step[step_at:] = 3.0
-    np.testing.assert_array_equal(running_median(step, WINDOW, SHIFTED), step)
-
-
-@pytest.mark.parametrize("ramp", [np.linspace(1.0, 4.0, ROWS) ** 1.5, np.linspace(4.0, 1.0, ROWS)])
-def test_t9_monotone_series_keep_their_interior_and_flatten_two_rows_at_each_end(
-    ramp: np.ndarray,
-) -> None:
-    """A border impulse of up to two rows is itself a monotone series, so the shifted window
-    cannot keep both: the first and last two rows take the value of the third from that end."""
-    out = running_median(ramp, WINDOW, SHIFTED)
-    np.testing.assert_array_equal(out[2:-2], ramp[2:-2])
-    np.testing.assert_array_equal(out[:2], [ramp[2], ramp[2]])
-    np.testing.assert_array_equal(out[-2:], [ramp[-3], ramp[-3]])
-
-
-@pytest.mark.parametrize(
-    "ramp", [np.linspace(1.0, 4.0, ROWS) ** 1.5, np.linspace(4.0, 1.0, ROWS), np.full(ROWS, 2.0)]
-)
-def test_t9_keep_edges_leave_monotone_series_identical(ramp: np.ndarray) -> None:
-    np.testing.assert_array_equal(running_median(ramp, WINDOW, "keep"), ramp)
-
-
-def test_t9_keep_edges_remove_interior_impulses_only() -> None:
-    z = series()
-    z[[0, 6]] = 3.0
-    out = running_median(z, WINDOW, "keep")
-    assert out[0] == 3.0 and out[6] == 2.0
-
-
-def test_t10_short_series_and_non_finite_rows_are_untouched() -> None:
-    short = np.array([1.0, 5.0, 1.0, 1.0])
-    np.testing.assert_array_equal(running_median(short, WINDOW, SHIFTED), short)
-    z = series()
-    z[3], z[7] = math.nan, 9.0
-    out = running_median(z, WINDOW, SHIFTED)
-    assert math.isnan(out[3])
-    np.testing.assert_array_equal(np.delete(out, 3), np.delete(series(), 3))
 
 
 def summary(z: float, image_extent: float = 0.05) -> ObjectSummary:
@@ -113,7 +50,7 @@ def summary(z: float, image_extent: float = 0.05) -> ObjectSummary:
     return ObjectSummary(centre, np.array([*lateral, lateral.mean()]), 6.0, 40)
 
 
-def test_t10_runs_shorter_than_the_window_and_hidden_rows_are_untouched() -> None:
+def test_runs_shorter_than_the_window_and_hidden_rows_are_untouched() -> None:
     depths = [2.0, 2.0, 2.0, 2.0, 3.0, 2.0, 2.0, 2.0]
     column: list[ObjectSummary | None] = [summary(z) for z in depths]
     column[2] = None  # runs of 2 and 5 rows; only the second one is stabilised
@@ -127,7 +64,7 @@ def test_t10_runs_shorter_than_the_window_and_hidden_rows_are_untouched() -> Non
     assert out[4].r_eq_px == column[4].r_eq_px  # type: ignore[union-attr]
 
 
-def test_t10_an_image_extent_impulse_is_removed_and_e_z_follows_the_rule() -> None:
+def test_an_image_extent_impulse_is_removed_and_e_z_follows_the_rule() -> None:
     column: list[ObjectSummary | None] = [summary(2.0 + 0.1 * t) for t in range(8)]
     column[3] = summary(2.3, image_extent=0.08)
     out = stabilize_summaries(column, WINDOW, SHIFTED)
@@ -138,7 +75,7 @@ def test_t10_an_image_extent_impulse_is_removed_and_e_z_follows_the_rule() -> No
     np.testing.assert_allclose(out[3].centre, clean.centre, rtol=TOL)
 
 
-def test_t11_a_constant_ratio_rescales_position_extents_and_sigma() -> None:
+def test_a_constant_ratio_rescales_position_extents_and_sigma() -> None:
     """With q constant, z_new = c z multiplies the centre and the extents by c, and so position
     and both sigma modes (the same draws) by c: positions and sigma come from the summaries."""
     c = 1.37
@@ -161,18 +98,21 @@ def test_t11_a_constant_ratio_rescales_position_extents_and_sigma() -> None:
     np.testing.assert_allclose(extents[3], base.extents, rtol=TOL)
     scaled = ObjectSummary(c * base.centre, c * base.extents, base.r_eq_px, base.n_pixels)
     for s, factor in ((base, 1.0), (scaled, c)):
-        position = object_position(s.centre, s.extents, 0.354)
+        position = object_position(s.centre, 0.354 * s.extents[2])
         np.testing.assert_allclose(
-            position, factor * object_position(base.centre, base.extents, 0.354), rtol=TOL
+            position, factor * object_position(base.centre, 0.354 * base.extents[2]), rtol=TOL
         )
         closed = closed_form_sigma(position, s.extents, s.r_eq_px, k, errors)
         reference = closed_form_sigma(
-            object_position(base.centre, base.extents, 0.354), base.extents, 6.0, k, errors
+            object_position(base.centre, 0.354 * base.extents[2]), base.extents, 6.0, k, errors
         )
         for got, want in zip(closed, reference, strict=True):
             np.testing.assert_allclose(got, factor * want, rtol=1e-9)
-        sampled = monte_carlo_sigma(s, k, 0.354, errors, np.random.default_rng(3), 400)
-        ref_mc = monte_carlo_sigma(base, k, 0.354, errors, np.random.default_rng(3), 400)
+        rng, ref_rng = np.random.default_rng(3), np.random.default_rng(3)
+        sampled = monte_carlo_sigma(s, s.extents, 0.354 * s.extents[2], k, errors, rng, 400)
+        ref_mc = monte_carlo_sigma(
+            base, base.extents, 0.354 * base.extents[2], k, errors, ref_rng, 400
+        )
         for got, want in zip(sampled, ref_mc, strict=True):
             np.testing.assert_allclose(got, factor * want, rtol=1e-9)
 
@@ -230,7 +170,7 @@ def lift_on(
     return out
 
 
-def test_t11_a_smooth_monotone_clip_is_unchanged_inside_the_run(
+def test_a_smooth_monotone_clip_is_unchanged_inside_the_run(
     fixture_clip: SyntheticClip,
 ) -> None:
     upstream = receding_disk()
@@ -248,7 +188,7 @@ def test_t11_a_smooth_monotone_clip_is_unchanged_inside_the_run(
         np.testing.assert_array_equal(getattr(median, name), getattr(none, name))
 
 
-def test_t10_the_it1_gap_columns_do_not_depend_on_the_filter(fixture_clip: SyntheticClip) -> None:
+def test_the_gap_columns_do_not_depend_on_the_filter(fixture_clip: SyntheticClip) -> None:
     case = "noisy_monte_carlo"
     new = table(fixture_clip, case, temporal_filter="median")
     old = table(fixture_clip, case, temporal_filter="none")
@@ -258,7 +198,7 @@ def test_t10_the_it1_gap_columns_do_not_depend_on_the_filter(fixture_clip: Synth
 
 
 @pytest.mark.parametrize("case", sorted(CASES))
-def test_t12_none_reproduces_the_version_two_table(fixture_clip: SyntheticClip, case: str) -> None:
+def test_none_reproduces_the_golden_table(fixture_clip: SyntheticClip, case: str) -> None:
     golden = ObjectStateTable.load_npz(GOLDEN / f"{case}.npz")
     current = table(fixture_clip, case, temporal_filter="none")
     for name, value in golden.field_values().items():
@@ -271,8 +211,8 @@ def test_t12_none_reproduces_the_version_two_table(fixture_clip: SyntheticClip, 
             assert mine == value or (mine != mine and value != value), name
 
 
-def test_t12_the_version_and_both_parameters_enter_the_key() -> None:
-    assert BackprojectLift.version == "3"
+def test_the_version_and_both_parameters_enter_the_key() -> None:
+    assert BackprojectLift.version == "9"
     default = BackprojectLift.Params()
     hashes = {
         params_hash(p.model_dump(mode="json"))

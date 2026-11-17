@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from physverify.calibration.loader import Stratum as StratumView
-from physverify.calibration.monotonicity import deltas, monotonicity
-from physverify.calibration.schema import (
+from physverify.calibration.artifact import (
     OK,
     UNRANKED_NEGATIVES,
     Aggregate,
@@ -16,28 +15,30 @@ from physverify.calibration.schema import (
     CalibrationArtifact,
     CheckCalibration,
     CheckStatus,
-    Ci,
     DatasetRef,
-    Rate,
     SettingsSnapshot,
     SigmaCorrection,
     StageSigma,
     Stratum,
     Weight,
 )
-from physverify.calibration.settings import CalibrationConfig, CalibrationSettings
-from physverify.calibration.sigma import SigmaPair, fit_sigma, oracle_correction
-from physverify.calibration.stats import (
-    SceneBlock,
-    auroc,
-    conformal_quantile,
-    rate,
-    scene_bootstrap,
+from physverify.calibration.check_weights import (
+    Flag,
+    Labelled,
+    fit_probability,
+    normalised,
+    raw_weight,
 )
+from physverify.calibration.clip_values import clip_scores
+from physverify.calibration.monotonicity import monotonicity_of
+from physverify.calibration.settings import CalibrationConfig, CalibrationSettings
+from physverify.calibration.sigma_recalibration import SigmaPair, fit_sigma, oracle_correction
+from physverify.calibration.stats import auroc, conformal_quantile
 from physverify.calibration.table import (
     CalibrationRow,
     Role,
     corrected,
+    require_one_unit,
     require_subjects,
     unique_row_step,
 )
@@ -53,10 +54,11 @@ from physverify.calibration.thresholds import (
     verdict_of,
 )
 from physverify.calibration.verdict import DECIDED, Rule, clip_verdict
-from physverify.calibration.weights import Flag, Labelled, fit_probability, normalised, raw_weight
 from physverify.schema.checks import CheckResult, InputLevel, Verdict
-from physverify.verification.policies.threshold import ThresholdPolicy
+from physverify.stats.bootstrap import ClusterBlock, scene_bootstrap
+from physverify.stats.intervals import Ci, Rate, rate
 from physverify.verification.sweep import CheckUnit
+from physverify.verification.thresholding import ThresholdRule
 
 AUROC_KEY = "auroc"
 NOT_RECALIBRATED = "not recalibrated (--no-sigma): the propagated sigma is used as is"
@@ -64,12 +66,15 @@ NOT_RECALIBRATED = "not recalibrated (--no-sigma): the propagated sigma is used 
 
 @dataclass(frozen=True)
 class LevelData:
-    """Raw-policy rows and results of one input level; ``sigma_pairs`` None = not measured."""
+    """Raw-policy rows and results of one input level; ``sigma_pairs`` None = not measured.
+    ``extension_scenes`` count only for their checks (``calibration.extension``): their clips
+    are left out of the aggregate score."""
 
     level: InputLevel
     rows: tuple[CalibrationRow, ...]
     results: tuple[CheckResult, ...]
     sigma_pairs: tuple[SigmaPair, ...] | None = ()
+    extension_scenes: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -83,6 +88,7 @@ class FitMeta:
     profile: str
     dataset: DatasetRef
     stage_sigma: StageSigma
+    device: str
 
 
 @dataclass(frozen=True)
@@ -114,6 +120,7 @@ def build_artifact(
         settings=settings_snapshot(config),
         strata=strata,
         stage_sigma=meta.stage_sigma,
+        device=meta.device,
     )
 
 
@@ -149,12 +156,12 @@ def fit_checks(
     data: LevelData, checks: Sequence[CheckUnit], config: CalibrationConfig
 ) -> dict[str, CheckCalibration]:
     """Every check of one level with its raw weight (before ``normalised``)."""
-    policy = ThresholdPolicy(config.policy)
+    policy = ThresholdRule(config.policy)
     return {
         check.check_id: fit_check(
             [r for r in data.rows if r.check_id == check.check_id],
             check,
-            _sigma(data, check.check_id, config.calibration),
+            _sigma(data, check, config.calibration),
             policy,
             config.calibration,
         )
@@ -191,18 +198,19 @@ def _zero(weight: Weight) -> Weight:
     return weight.model_copy(update={"value": 0.0})
 
 
-def _sigma(data: LevelData, check_id: str, settings: CalibrationSettings) -> SigmaCorrection:
+def _sigma(data: LevelData, check: CheckUnit, settings: CalibrationSettings) -> SigmaCorrection:
     if data.level is InputLevel.ORACLE:
         return oracle_correction()
     if data.sigma_pairs is None:
         return oracle_correction().model_copy(
             update={"reason": NOT_RECALIBRATED, "estimated": True}
         )
-    return fit_sigma([p for p in data.sigma_pairs if p.check_id == check_id], settings)
+    pairs = [p for p in data.sigma_pairs if p.check_id == check.check_id]
+    return fit_sigma(pairs, settings, check.magnitude_unit)
 
 
 def check_status(tau: Tau, positives: Sequence[CalibrationRow]) -> CheckStatus:
-    """No clean scene at all (or only NaN ones), then too few for the conformal rank (AC2), then
+    """No clean scene at all (or only NaN ones), then too few for the conformal rank, then
     no positives."""
     if tau.n == 0:
         return UNRANKED_NEGATIVES if tau.n_dropped else "no_negatives"
@@ -215,14 +223,15 @@ def fit_check(
     rows: Sequence[CalibrationRow],
     check: CheckUnit,
     sigma: SigmaCorrection,
-    policy: ThresholdPolicy,
+    policy: ThresholdRule,
     settings: CalibrationSettings,
 ) -> CheckCalibration:
     rule = Rule(policy, sigma.bias, sigma.factor)
-    tolerance = settings.tau_tolerance.get(check.check_id, 0.0)
+    tolerance = settings.tolerance_of(check)
     clean = [r for r in rows if r.role is Role.CLEAN]
     positives = [r for r in rows if r.role is Role.POSITIVE]
     require_subjects(rows)
+    require_one_unit(rows, check.magnitude_unit)
     tau = fit_tau(clean, sigma.bias, settings.alpha, tolerance)
     cv = cv_verdicts(clean, rule, settings, tolerance)
     flags = [Flag(r.scene_id, True, fails(r, rule, tau.value)) for r in positives if r.has_event]
@@ -245,7 +254,7 @@ def fit_check(
         auroc=check_auroc(rows, sigma.bias, settings),
         abstention_rate=_abstention(rows, rule, tau.value, settings.ci),
         detection_limit=detection_limit(detections(positives, rule, tau.value), mu_unit, settings),
-        monotonicity=monotonicity(deltas(rows, sigma.bias), settings),
+        monotonicity=monotonicity_of(rows, sigma.bias, settings),
         weight=raw_weight(flags, settings),
         probability=fit_probability(platt_data(rows, rule, tau.value), tau.value, settings),
         sigma=sigma,
@@ -291,7 +300,7 @@ def auroc_of(scored: Sequence[tuple[str, float, bool]], settings: CalibrationSet
     """In-sample AUROC (marked so) of (scene, value, positive) with a scene-bootstrap interval."""
     pos = [v for _, v, positive in scored if positive]
     neg = [v for _, v, positive in scored if not positive]
-    blocks = [SceneBlock(scene, (value, positive)) for scene, value, positive in scored]
+    blocks = [ClusterBlock(scene, (value, positive)) for scene, value, positive in scored]
     ci = scene_bootstrap(
         blocks,
         lambda s: {AUROC_KEY: auroc([v for v, p in s if p], [v for v, p in s if not p])},
@@ -301,7 +310,7 @@ def auroc_of(scored: Sequence[tuple[str, float, bool]], settings: CalibrationSet
     ).get(AUROC_KEY, Ci())
     value = auroc(pos, neg)
     return Auroc(
-        value=value if value == value else None, ci=ci, n_positive=len(pos), n_negative=len(neg)
+        value=None if math.isnan(value) else value, ci=ci, n_positive=len(pos), n_negative=len(neg)
     )
 
 
@@ -334,37 +343,3 @@ def fit_aggregate(model: Stratum, data: LevelData, settings: CalibrationSettings
         n_perturbed_clips=sum(p for _, _, p in scored),
         auroc=auroc_of(scored, settings),
     )
-
-
-def clip_scores(model: Stratum, data: LevelData) -> list[tuple[str, float, bool]]:
-    """(scene, 1 - S, perturbed?) of every clip of ``data`` with a row, a score and a label."""
-    from physverify.calibration.apply import score_clip
-
-    view = StratumView(model=model, source="fit", artifact=None)
-    by_clip: dict[str, list[CheckResult]] = {}
-    for result in data.results:
-        by_clip.setdefault(result.clip_id, []).append(result)
-    info = clip_info(data.rows)
-    scored: list[tuple[str, float, bool]] = []
-    for clip_id in sorted(by_clip):
-        if clip_id not in info:
-            continue
-        score = score_clip(by_clip[clip_id], view).score
-        scene, perturbed = info[clip_id]
-        if score is not None and perturbed is not None:
-            scored.append((scene, 1.0 - score, perturbed))
-    return scored
-
-
-def clip_info(rows: Sequence[CalibrationRow]) -> dict[str, tuple[str, bool | None]]:
-    """clip -> (scene, perturbed?); None for a clip whose perturbation targets no check."""
-    info: dict[str, tuple[str, bool | None]] = {}
-    for row in rows:
-        scene, previous = info.get(row.clip_id, (row.scene_id, None))
-        if row.role is Role.CLEAN:
-            info[row.clip_id] = (scene, False)
-        elif row.role is Role.POSITIVE or previous:
-            info[row.clip_id] = (scene, True)
-        else:
-            info[row.clip_id] = (scene, previous)
-    return info

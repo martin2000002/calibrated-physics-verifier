@@ -1,4 +1,4 @@
-"""Stage cache keys and the on-disk stage cache (ADR 0005, 3.3).
+"""Stage cache keys and the on-disk stage cache.
 
 Every stage key is computed here, so the provider's own profile entry (``reads_own_error``)
 can never be left out of a key by one caller and included by another.
@@ -16,7 +16,7 @@ from typing import Any, Literal, cast
 
 from pydantic import BaseModel
 
-from physverify.core.hashing import cache_key, params_hash
+from physverify.core.cache_keys import cache_key, params_hash
 from physverify.extraction._base import StageProvider, error_profile_keys
 from physverify.extraction.plan import ResolvedPlan, StagePlan
 from physverify.schema.clip import FrameSampling, ObjectQuery
@@ -90,8 +90,10 @@ def stage_key(
     gt_version: str | None,
     error_profile: ErrorProfile | None,
     device: str,
+    dataset: str | None,
 ) -> str:
-    """``entry_filter`` drops profile entries measured under another profile or other params."""
+    """``entry_filter`` drops profile entries measured under another profile or other params;
+    ``dataset`` is the clip's ``dataset_identity``."""
     provider = step.provider
     return cache_key(
         clip_id=clip_id,
@@ -110,6 +112,7 @@ def stage_key(
         device=device,
         error_profile_filter=entry_filter,
         inputs=stage_inputs(provider, object_queries, sampling),
+        dataset=dataset,
     )
 
 
@@ -138,7 +141,8 @@ class StageCache:
     def purge_clip(self, dataset: str, clip_id: str) -> int:
         """Remove every cached stage of the clip (all providers and keys); returns the entries.
 
-        Keys do not hash the frames, so a re-rendered clip must be purged by hand."""
+        Keys hash the dataset identity (a new version or content hash gets new keys), not the
+        frames, so a clip re-rendered under the same identity must be purged by hand."""
         entries = len(self.entries(dataset, clip_id))
         shutil.rmtree(self.root / dataset / clip_id, ignore_errors=True)
         return entries
@@ -198,5 +202,5 @@ class StageCache:
             json.dumps(params.model_dump(mode="json"), indent=2, sort_keys=True), encoding="utf-8"
         )
         shutil.rmtree(final, ignore_errors=True)
-        os.replace(staging, final)
+        staging.replace(final)
         return final

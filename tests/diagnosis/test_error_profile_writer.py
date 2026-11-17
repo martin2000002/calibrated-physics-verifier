@@ -1,4 +1,4 @@
-"""ErrorProfile built from Level-1 samples: statistics, merge, atomic write (ADR 0005 §5)."""
+"""ErrorProfile built from Level-1 samples: statistics, merge, atomic write."""
 
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ from synthetic_clip import SyntheticFixtureDataset, manifest
 
 from physverify.config.models import Settings
 from physverify.core.errors import ConfigError
-from physverify.diagnosis.cases import MetricOutcome
 from physverify.diagnosis.error_profile_writer import (
     PROFILE_UNIT,
     MetricSamples,
@@ -25,9 +24,17 @@ from physverify.diagnosis.error_profile_writer import (
     merge_profiles,
     write_profile,
 )
+from physverify.diagnosis.measurement_cases import MetricOutcome
+from physverify.diagnosis.report import profile_hash
 from physverify.extraction._base import GROUND_TRUTH, StageContext
 from physverify.schema.clip import FrameSampling
-from physverify.schema.error_profile import MAX_RESIDUALS, EntryFilter, ErrorEntry, ErrorProfile
+from physverify.schema.error_profile import (
+    FOCAL_REL,
+    MAX_RESIDUALS,
+    EntryFilter,
+    ErrorEntry,
+    ErrorProfile,
+)
 from physverify.schema.stages import Stage
 
 META = ProfileMeta(
@@ -47,7 +54,7 @@ CONTRACT = (
     (Stage.LIFT, "centroid_rel"),
     (Stage.LIFT, "size_rel"),
 )
-"""The four quantities A5's light providers read from the profile."""
+"""The four quantities the extractor's light providers read from the profile."""
 
 
 def provider(stage: Stage, name: str) -> ProviderRef:
@@ -161,6 +168,26 @@ def test_empty_quantities_are_skipped_even_without_a_minimum() -> None:
     build = build_profile((lift,), META, min_samples=0)
     assert [e.quantity for e in build.profile.entries] == ["centroid_rel"]
     assert [(s.quantity, s.n) for s in build.skipped] == [("size_rel", 0)]
+
+
+def test_a_measured_camera_adds_a_focal_entry_and_changes_the_profile_hash() -> None:
+    """camera/fov writes FOCAL_REL for a camera that estimates its focal; only
+    camera/moge2_focal reads it back, but every profile measuring one gets a new hash."""
+    fov = samples(
+        "camera/fov",
+        provider(Stage.CAMERA, "geocalib"),
+        {"a": {FOCAL_REL: [0.1], "fov_err_deg": [2.0]}, "b": {FOCAL_REL: [-0.1]}},
+    )
+    before = build_profile((), META, min_samples=1).profile
+    after = build_profile((fov,), META, min_samples=1).profile
+    (only,) = after.entries
+    assert (only.stage, only.provider, only.quantity, only.n) == (
+        Stage.CAMERA,
+        "geocalib",
+        FOCAL_REL,
+        2,
+    )
+    assert profile_hash(after) != profile_hash(before)
 
 
 def test_merge_replaces_only_the_renewed_entries() -> None:

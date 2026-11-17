@@ -1,8 +1,8 @@
-"""Read-only view of one A8 v2 chain directory (``scripts/h200/run_a8v2.sh``).
+"""Read-only view of one recorded chain directory of the H200 step runners.
 
 ``state.env`` holds ``KEY=%q`` lines appended by ``save`` (a later line wins, as when the script
 sources it); ``steps.tsv`` holds ``n, name, exit, wall_s, log`` rows, and a step's last row is
-its state, the rule of ``require_earlier_steps``.
+its state, the rule of ``require_completed`` in ``scripts/h200/_steps.sh``.
 """
 
 from __future__ import annotations
@@ -49,7 +49,9 @@ class ChainState:
         state, steps = root / STATE_FILE, root / STEPS_FILE
         for path in (state, steps):
             if not path.is_file():
-                raise ResultsInputError(f"{root} is not an A8 v2 chain directory: no {path.name}")
+                raise ResultsInputError(
+                    f"{root} is not a calibration chain directory: no {path.name}"
+                )
         return cls(
             root=root,
             env=parse_state(state.read_text(encoding="utf-8")),
@@ -65,7 +67,7 @@ class ChainState:
 
     @property
     def rehearsal(self) -> bool:
-        """Only the CPU chain is reportable (ADR 0015, "Corrida CPU")."""
+        """Only the CPU chain is reportable; a CUDA chain is a rehearsal."""
         return self.device != CPU
 
     def completed(self, step: int) -> bool:
@@ -109,8 +111,9 @@ def last_codes(text: str) -> dict[int, str]:
 
 
 def abstain_curve_run(state: ChainState) -> Path | Missing:
-    """The run printed by step 7's ``abstain curve`` call (``abstain.py``, ``typer.echo(f"run:
-    {run_dir}")``). Exactly one candidate is accepted; nothing is inferred from dates."""
+    """The run printed by step 7's ``abstain curve`` call (the historical log name of
+    ``selective-risk curve``, ``typer.echo(f"run: {run_dir}")``). Exactly one candidate is
+    accepted; nothing is inferred from dates."""
     found: set[str] = set()
     for log in sorted((state.root / LOGS_DIR).glob(f"{ABSTAIN_STEP}-*.log")):
         lines = log.read_text(encoding="utf-8").splitlines()

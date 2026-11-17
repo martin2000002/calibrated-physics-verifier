@@ -1,10 +1,12 @@
-"""The ``[sizing]`` configuration section (ADR 0010): Objectron fetch, fit, lookup tables."""
+"""The ``[sizing]`` configuration section: Objectron fetch, fit, lookup tables."""
 
 from __future__ import annotations
 
 from pydantic import ConfigDict, Field
 
-from physverify.config.models import FrozenModel, Settings
+from physverify.config.models import Settings
+from physverify.core.models import FrozenModel
+from physverify.sizing.priors import GENERIC_PRIOR
 
 SECTION = "sizing"
 
@@ -39,7 +41,7 @@ class EndToEndSettings(FrozenModel):
 
 
 class SizingSettings(SizeLookup):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(extra="forbid")
 
     bucket_url: str = "https://storage.googleapis.com/objectron"
     listing_url: str = "https://storage.googleapis.com/storage/v1/b/objectron/o"
@@ -51,7 +53,7 @@ class SizingSettings(SizeLookup):
     folds: int = Field(default=5, ge=2)
     min_extent_m: float = Field(default=0.01, ge=0)
     coverage_target: float = Field(default=0.683, gt=0, lt=1)
-    baseline_prior: str = "cube"
+    baseline_prior: str = GENERIC_PRIOR
     head_bytes: int = Field(default=8192, ge=64)
     workers: int = Field(default=8, ge=1)
     retries: int = Field(default=3, ge=0)

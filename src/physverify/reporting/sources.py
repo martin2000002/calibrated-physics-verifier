@@ -7,7 +7,6 @@ the ``path#pointer`` it cites cannot drift apart. The typed loaders (``parse_cal
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,16 +14,17 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from physverify.agreement.decision import CALIBRATED_NAME
-from physverify.agreement.report import REPORT_DIR
-from physverify.calibration.exclusion_record import ExclusionInputError, parse_record
-from physverify.calibration.loader import (
+from physverify.calibration.artifact import EvaluationReport
+from physverify.calibration.artifact_io import (
     Calibration,
     CalibrationError,
     parse_calibration,
-    sha256_of,
 )
-from physverify.calibration.schema import EvaluationReport
+from physverify.core import jsonio
+from physverify.core.digests import text_sha256
+from physverify.human_agreement.clip_decision import CALIBRATED_RULES
+from physverify.human_agreement.metrics import METRICS_FILE
+from physverify.human_agreement.report import REPORT_DIR
 from physverify.reporting.chain import (
     EVALUATION_KEY,
     RECORD_KEY,
@@ -34,12 +34,12 @@ from physverify.reporting.chain import (
     abstain_curve_run,
 )
 from physverify.schema.checks import InputLevel
+from physverify.selective_risk.settings import ABSTENTION_FILE, REPORT_FILE
+from physverify.verification.exclusion_record import ExclusionInputError, parse_record
 from physverify.verification.scope import CheckScope, record_path
-from physverify.verification.selective_risk import ABSTENTION_FILE, REPORT_FILE
 
 FIT_STEPS = (5, 6, 7)
 DECIDE_STEP = 9
-METRICS_FILE = "metrics.json"
 CONSUMED_LEVEL = InputLevel.PERCEIVED
 POINTER_SEPARATOR = "#"
 
@@ -72,18 +72,15 @@ def walk(data: Any, path: str) -> Any:
 def resolve(source: str) -> Any:
     """What a ``path#pointer`` source names, read again from disk."""
     path, _, where = source.partition(POINTER_SEPARATOR)
-    return walk(json.loads(Path(path).read_text(encoding="utf-8")), where)
+    return walk(jsonio.read_json(Path(path), ResultsInputError), where)
 
 
 def read_doc(path: Path) -> Doc:
     if not path.is_file():
         raise ResultsInputError(f"no file at {path}")
     text = path.read_text(encoding="utf-8")
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise ResultsInputError(f"{path} is not valid JSON: {exc}") from exc
-    return Doc(path=path, data=data, sha256=sha256_of(text))
+    data = jsonio.loads(text, path, ResultsInputError)
+    return Doc(path=path, data=data, sha256=text_sha256(text))
 
 
 @dataclass(frozen=True)
@@ -91,9 +88,9 @@ class Request:
     """``check_scope``: ``[check_scope]``, whose record is resolved against the artifact's
     directory by ``verification.scope.record_path``."""
 
-    a8v2_dir: Path
-    h1_evaluation: Path | None = None
-    h2_run: Path | None = None
+    chain_dir: Path
+    calibration_evaluation: Path | None = None
+    agreement_run: Path | None = None
     abstention_run: Path | None = None
     check_scope: CheckScope = CheckScope()
 
@@ -105,7 +102,7 @@ class Inputs:
     artifact: Doc
     calibration: Calibration
     evaluation: Doc
-    h1: Doc
+    heldout_evaluation: Doc
     abstention: Doc | Missing
     abstention_report: Doc | Missing
     record: Doc | Missing
@@ -113,21 +110,22 @@ class Inputs:
 
 
 def collect_inputs(request: Request) -> Inputs:
-    chain = ChainState.load(request.a8v2_dir)
-    if request.h2_run is not None and chain.rehearsal:
+    chain = ChainState.load(request.chain_dir)
+    if request.agreement_run is not None and chain.rehearsal:
         raise ResultsInputError(
-            f"--h2-run with the {chain.device} chain: H2 runs only on the CPU calibration"
+            f"--agreement-run with the {chain.device} chain: "
+            "the human-agreement study runs only on the CPU calibration"
         )
     chain.require_steps(FIT_STEPS)
     evaluation, report = _evaluation(Path(chain.required(EVALUATION_KEY)))
     artifact, calibration = _artifact(report)
-    h1, h1_report = (
+    heldout_evaluation, calibration_report = (
         (evaluation, report)
-        if request.h1_evaluation is None
-        else _evaluation(request.h1_evaluation)
+        if request.calibration_evaluation is None
+        else _evaluation(request.calibration_evaluation)
     )
-    _require_same_artifact(h1_report, calibration, h1.path)
-    require_artifact_tau(h1_report, calibration, h1.path)
+    _require_same_artifact(calibration_report, calibration, heldout_evaluation.path)
+    require_artifact_tau(calibration_report, calibration, heldout_evaluation.path)
     calibration_dir = artifact.path.parent
     curve = request.abstention_run or abstain_curve_run(chain)
     profile = evaluation_profile(report)
@@ -138,13 +136,17 @@ def collect_inputs(request: Request) -> Inputs:
         artifact=artifact,
         calibration=calibration,
         evaluation=evaluation,
-        h1=h1,
+        heldout_evaluation=heldout_evaluation,
         abstention=_abstention(calibration_dir / ABSTENTION_FILE, calibration),
         abstention_report=(
             curve if isinstance(curve, Missing) else _abstention(curve / REPORT_FILE, calibration)
         ),
         record=_record(chain, record, calibration, evaluation),
-        metrics=None if request.h2_run is None else _metrics(request.h2_run, calibration, profile),
+        metrics=(
+            None
+            if request.agreement_run is None
+            else _metrics(request.agreement_run, calibration, profile)
+        ),
     )
 
 
@@ -262,7 +264,7 @@ def _metrics(run: Path, calibration: Calibration, profile: str) -> Doc:
 
 
 def is_calibrated(rule: str) -> bool:
-    return rule.startswith(f"{CALIBRATED_NAME}:")
+    return any(rule.startswith(f"{name}:") for name in CALIBRATED_RULES)
 
 
 def stratum_index(

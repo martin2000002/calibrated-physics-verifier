@@ -1,10 +1,11 @@
 """Layered configuration (lowest to highest precedence):
 
-model defaults < configs/*.toml < active profile ``[<section>.profiles.<name>]`` <
+model defaults < configs/**/*.toml < active profile ``[<section>.profiles.<name>]`` <
 configs/local.toml < environment ``PHYSVERIFY__<SECTION>__<KEY>`` < --device / --profile <
 --set section.key=value.
 
-Every top-level table lives in exactly one ``configs/*.toml`` file (``local*.toml`` excluded).
+Every top-level table lives in exactly one ``configs/**/*.toml`` file (``local*.toml`` at the root
+excluded).
 """
 
 from __future__ import annotations
@@ -17,17 +18,38 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
-from pydantic import ValidationError
-
-from physverify.config.models import PROFILE_CONTEXT, PathsSettings, RuntimeSettings, Settings
+from physverify.config.models import (
+    PROFILE_CONTEXT,
+    PathsSettings,
+    RuntimeSettings,
+    Settings,
+    validated,
+)
 from physverify.core.errors import ConfigError
 
 ENV_PREFIX = "PHYSVERIFY__"
+CONFIG_DIR_ENV = "PHYSVERIFY_CONFIG_DIR"
 DEFAULT_PROFILE = "fast"
 PROFILES_KEY = "profiles"
 LOCAL_FILE = "local.toml"
+MODEL_ONLY_SECTIONS = frozenset({"paths", "runtime", "container", "check_variants"})
+FILE_ONLY_KEYS = (
+    ("sealed", "sets"),
+    ("calibration", "development_sets"),
+    ("sealed_legacy", "versions"),
+)
+"""(section, key) pairs only ``configs/**/*.toml`` declare: from ``local.toml``, the environment or
+``--set`` they would lift a seal that the committed files keep. ``[sealed] ledger`` stays
+overridable: a dry run writes its own ledger, and a look still needs PHYSVERIFY_UNSEAL."""
+"""Sections that may lack a configs/**/*.toml table: their defaults live in their model."""
 
 Table = dict[str, Any]
+
+
+def default_config_dir(environ: Mapping[str, str]) -> Path:
+    if environ.get(CONFIG_DIR_ENV):
+        return Path(environ[CONFIG_DIR_ENV])
+    return Path(__file__).resolve().parents[3] / "configs"
 
 
 def load_settings(
@@ -40,31 +62,66 @@ def load_settings(
 ) -> Settings:
     config_dir = config_dir.resolve()
     if not config_dir.is_dir():
-        raise ConfigError(f"config directory not found: {config_dir}")
+        raise ConfigError(
+            f"config directory not found: {config_dir}; pass --config-dir or set {CONFIG_DIR_ENV}"
+        )
     base, sources = read_config_files(config_dir)
     local_path = config_dir / LOCAL_FILE
     local = _read_toml(local_path) if local_path.is_file() else {}
     if local:
         sources.append(str(local_path))
-    upper = [local, env_layer(environ), device_layer(device), set_layer(overrides)]
+    env, sets = env_layer(environ), set_layer(overrides)
+    _require_known_sections(base, env, f"{ENV_PREFIX}<SECTION>__<KEY>")
+    _require_known_sections(base, sets, "--set")
+    layers = {str(local_path): local, f"{ENV_PREFIX}<SECTION>__<KEY>": env, "--set": sets}
+    for origin, layer in layers.items():
+        reject_profiles(layer, origin)
+        reject_file_only_keys(layer, origin)
+    upper = [local, env, device_layer(device), sets]
     name = resolve_profile(profile, base, upper)
-    merged = merge(apply_profile(base, name), *(strip_profiles(layer) for layer in upper))
+    merged = merge(apply_profile(base, name), *upper)
     sources.extend(_describe_overrides(environ, device, overrides))
     return _build(merged, name, config_dir, environ, tuple(sources))
 
 
 def read_config_files(config_dir: Path) -> tuple[Table, list[str]]:
-    """Merge ``*.toml`` (not ``local*.toml``); a table repeated across files is an error."""
+    """Merge ``**/*.toml`` (not the root's ``local*.toml``); a table repeated across files is an
+    error."""
     merged: Table = {}
     owner: dict[str, str] = {}
-    files = sorted(p for p in config_dir.glob("*.toml") if not p.name.startswith("local"))
+    files = config_files(config_dir)
     for path in files:
+        name = path.relative_to(config_dir).as_posix()
         for key, value in _read_toml(path).items():
             if key in owner:
-                raise ConfigError(f"table [{key}] is defined in both {owner[key]} and {path.name}")
-            owner[key] = path.name
+                raise ConfigError(f"table [{key}] is defined in both {owner[key]} and {name}")
+            owner[key] = name
             merged[key] = value
     return merged, [str(p) for p in files]
+
+
+def file_sections(config_dir: Path, profile: str) -> Table:
+    """The sections as the ``configs/**/*.toml`` files declare them under ``profile``, without
+    ``local.toml``, the environment or ``--set``."""
+    return apply_profile(read_config_files(config_dir)[0], profile)
+
+
+def _require_known_sections(base: Mapping[str, Any], layer: Mapping[str, Any], origin: str) -> None:
+    known = set(base) | MODEL_ONLY_SECTIONS
+    unknown = sorted(set(layer) - known)
+    if unknown:
+        raise ConfigError(
+            f"{origin} sets unknown section [{unknown[0]}]; known: {', '.join(sorted(known))}"
+        )
+
+
+def config_files(config_dir: Path) -> list[Path]:
+    """Every ``*.toml`` under ``config_dir``, sorted, without the root's ``local*.toml``."""
+    return sorted(
+        path
+        for path in config_dir.rglob("*.toml")
+        if not (path.parent == config_dir and path.name.startswith("local"))
+    )
 
 
 def _read_toml(path: Path) -> Table:
@@ -160,13 +217,24 @@ def apply_profile(base: Mapping[str, Any], name: str) -> Table:
     return result
 
 
-def strip_profiles(layer: Mapping[str, Any]) -> Table:
-    return {
-        key: {k: v for k, v in value.items() if k != PROFILES_KEY}
-        if isinstance(value, Mapping)
-        else value
-        for key, value in layer.items()
-    }
+def reject_profiles(layer: Mapping[str, Any], origin: str) -> None:
+    """Profiles are chosen with --profile; a ``<section>.profiles`` key in an upper layer would
+    otherwise be merged into a table no profile reads."""
+    for key, value in layer.items():
+        if isinstance(value, Mapping) and PROFILES_KEY in value:
+            raise ConfigError(
+                f"{origin} sets [{key}.{PROFILES_KEY}]: use --profile or the key without "
+                f"'{PROFILES_KEY}'"
+            )
+
+
+def reject_file_only_keys(layer: Mapping[str, Any], origin: str) -> None:
+    for section, key in FILE_ONLY_KEYS:
+        table = layer.get(section)
+        if isinstance(table, Mapping) and key in table:
+            raise ConfigError(
+                f"{origin} sets {section}.{key}: only the committed configs/**/*.toml declare it"
+            )
 
 
 def _describe_overrides(
@@ -199,13 +267,13 @@ def _build(
 ) -> Settings:
     repo_root = config_dir.parent
     home = Path(environ.get("HOME") or Path.home())
-    try:
-        paths = PathsSettings.model_validate(
-            _expanded(merged.get("paths", {}), environ), context={PROFILE_CONTEXT: profile}
-        )
-        runtime = RuntimeSettings.model_validate(_expanded(merged.get("runtime", {}), environ))
-    except ValidationError as exc:
-        raise ConfigError(f"invalid configuration:\n{exc}") from exc
+    paths = validated(
+        PathsSettings,
+        _expanded(merged.get("paths", {}), environ),
+        "paths",
+        {PROFILE_CONTEXT: profile},
+    )
+    runtime = validated(RuntimeSettings, _expanded(merged.get("runtime", {}), environ), "runtime")
     lock = runtime.heavy_lock
     if lock and not Path(lock).is_absolute():
         runtime = runtime.model_copy(update={"heavy_lock": str(repo_root / lock)})

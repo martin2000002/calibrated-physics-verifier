@@ -4,39 +4,26 @@ from dataclasses import replace
 import check_scenarios as sc
 import numpy as np
 import pytest
+from reference.r4_jump_v1 import ContinuityCheck
 
-from physverify.checks._base import Check, CheckInputs
-from physverify.checks._common import CommonParams, first_max
-from physverify.checks.r4_integrity import (
-    PLUGINS,
-    ContinuityCheck,
-    PermanenceCheck,
-    PermanenceParams,
-    SizeConstancyCheck,
-    SizeParams,
-)
+from physverify.checks._base import Check
+from physverify.checks._params import CommonParams
+from physverify.checks._peaks import first_max
+from physverify.checks.r4_missing_permanence import PLUGINS as MISSING_PLUGINS
+from physverify.checks.r4_missing_permanence import PermanenceCheck, PermanenceParams
+from physverify.checks.r4_size_constancy import PLUGINS as SIZE_PLUGINS
+from physverify.checks.r4_size_constancy import SizeConstancyCheck, SizeParams
 from physverify.physics.finite_diff import third_difference
-from physverify.physics.measures.r4_integrity import size_change_ratio
-from physverify.schema.checks import AbstainReason, CheckResult, InputLevel, Verdict
+from physverify.physics.length_sigma import AxisErrors
+from physverify.physics.measures.object_integrity import size_change_ratio
+from physverify.schema.checks import AbstainReason, CheckResult, Verdict
 from physverify.schema.constants import STANDARD_GRAVITY
 
 BALL_LENGTH = 2 * sc.BALL_RADIUS
 
 
-def inputs(case: sc.Case) -> CheckInputs:
-    return CheckInputs(
-        clip=case.clip,
-        states=case.states,
-        contacts=case.contacts,
-        scale=case.scale,
-        input_level=InputLevel.ORACLE,
-        provenance={},
-        scene=case.scene,
-    )
-
-
 def run_one(check: Check, case: sc.Case) -> CheckResult:
-    results = check.evaluate(inputs(case))
+    results = check.evaluate(sc.bare_inputs(case))
     assert len(results) == 1
     result = results[0]
     if result.frame_span is not None:
@@ -58,22 +45,23 @@ def jump(case: sc.Case) -> CheckResult:
 
 
 def test_plugins_satisfy_the_check_protocol() -> None:
-    ids = {cls.check_id for cls in PLUGINS}
+    ids = {cls.check_id for cls in (*MISSING_PLUGINS, *SIZE_PLUGINS)}
     assert ids == {"R4_missing", "R4_size"}
-    for cls in (*PLUGINS, ContinuityCheck):
+    for cls in (*MISSING_PLUGINS, *SIZE_PLUGINS, ContinuityCheck):
         assert isinstance(cls(cls.Params()), Check)
 
 
-# --- R4_missing -------------------------------------------------------------------------------
+# R4_missing.
 
 
 @pytest.mark.parametrize("pitch", [0.0, 25.0])
-def test_disappearance_counts_the_unexplained_frames(pitch: float) -> None:
+def test_disappearance_measures_the_unexplained_seconds(pitch: float) -> None:
     result = missing(sc.disappearance(4, 7, pitch_deg=pitch))
-    assert result.magnitude == 4
+    assert result.magnitude == pytest.approx(4 * sc.DT)
     assert result.sigma == 0.0
     assert result.frame_span == (4, 7)
     assert result.details["missing_rows"] == 4
+    assert result.details["missing_frames"] == 4
     assert result.verdict is Verdict.UNSCORED
 
 
@@ -108,35 +96,36 @@ def perceived_gaps(*gaps: tuple[int, int]) -> sc.Case:
 @pytest.mark.parametrize(
     ("gaps", "runs"), [((), 1), (((4, 7),), 1), (((2, 3), (8, 8), (12, 15)), 3)]
 )
-def test_t6_perceived_sigma_has_two_uncertain_edges_per_run(
+def test_perceived_sigma_has_two_uncertain_edges_per_run(
     gaps: tuple[tuple[int, int], ...], runs: int
 ) -> None:
     result = missing(perceived_gaps(*gaps))
-    assert result.magnitude == sum(last - first + 1 for first, last in gaps)
-    assert result.sigma == pytest.approx(math.sqrt(2.0 * runs))
+    assert result.magnitude == pytest.approx(sc.DT * sum(last - first + 1 for first, last in gaps))
+    assert result.sigma == pytest.approx(sc.DT * math.sqrt(2.0 * runs))
     assert result.details["sigma_estimated"] is True
 
 
-def test_t6_perceived_sigma_scales_with_the_row_step() -> None:
+def test_perceived_sigma_scales_with_the_row_step() -> None:
     case = sc.strided(sc.with_sigma(sc.disappearance(4, 7), position=0.01), 2, quantize=True)
-    assert missing(case).sigma == pytest.approx(2.0 * math.sqrt(2.0))
+    assert missing(case).sigma == pytest.approx(2.0 * sc.DT * math.sqrt(2.0))
 
 
-def test_t6_exact_positions_keep_sigma_zero() -> None:
+def test_exact_positions_keep_sigma_zero() -> None:
     result = missing(sc.disappearance(4, 7))
     assert result.sigma == 0.0
     assert "sigma_estimated" not in result.details
 
 
-def test_strided_disappearance_counts_native_frames() -> None:
+def test_strided_disappearance_measures_the_native_seconds() -> None:
     result = missing(sc.strided(sc.disappearance(4, 7), 2, quantize=True))
-    assert result.magnitude == 4
+    assert result.magnitude == pytest.approx(4 * sc.DT)
     assert result.details["missing_rows"] == 2
+    assert result.details["missing_frames"] == 4
     assert result.details["row_step"] == 2
     assert result.frame_span == (4, 6)
 
 
-# --- R4_size v1 (reference "self"; v2 in test_r4_size_relative.py) -------------------------
+# R4_size v1 (reference "self"; v2 in test_r4_size_relative.py).
 
 
 @pytest.mark.parametrize("step", [1, 2, 3])
@@ -154,9 +143,11 @@ def test_constant_size_gives_zero() -> None:
     assert result.magnitude == pytest.approx(0.0, abs=1e-12)
 
 
-def test_size_sigma_follows_the_extent_sigma() -> None:
-    result = size(sc.with_sigma(sc.size_change(1.3, frame=20), size=0.002))
-    rel_length = math.sqrt(3 * (0.002 / (1.3 * BALL_LENGTH)) ** 2) / 3
+@pytest.mark.parametrize(("axis_errors", "axes"), [("correlated", 1.0), ("independent", 3.0)])
+def test_size_sigma_follows_the_extent_sigma(axis_errors: AxisErrors, axes: float) -> None:
+    check = SizeConstancyCheck(SizeParams(reference="self", axis_errors=axis_errors))
+    result = run_one(check, sc.with_sigma(sc.size_change(1.3, frame=20), size=0.002))
+    rel_length = 0.002 / (1.3 * BALL_LENGTH) / math.sqrt(axes)
     assert result.sigma == pytest.approx(1.3 * math.sqrt(2) * rel_length, rel=1e-9)
 
 
@@ -223,7 +214,7 @@ def test_size_abstains_only_below_min_size_frames(whole: int) -> None:
         assert result.details["size_rows"] == whole
 
 
-# --- R4_jump v1 (ContinuityCheck, out of the registry; v2 in test_r4_jump_noise.py) ----------
+# R4_jump v1 (ContinuityCheck, out of the registry; v2 in test_r4_jump_noise.py).
 
 
 @pytest.mark.parametrize("pitch", [0.0, 25.0])
@@ -298,12 +289,17 @@ def test_jump_sigma_projects_the_position_sigma_on_the_jump() -> None:
 def test_jump_requires_contacts() -> None:
     case = replace(sc.rolling_ball(), contacts=None)
     with pytest.raises(ValueError, match="requires contacts"):
-        ContinuityCheck(CommonParams()).evaluate(inputs(case))
+        ContinuityCheck(CommonParams()).evaluate(sc.bare_inputs(case))
 
 
 def test_first_max_prefers_the_earliest_tie() -> None:
     assert first_max(np.array([1.0, 3.0, 3.0 * (1 + 1e-12), math.nan])) == 1
     assert first_max(np.array([2.0, 1.0])) == 0
+
+
+def test_first_max_without_a_finite_value_fails_clearly() -> None:
+    with pytest.raises(ValueError, match="finite"):
+        first_max(np.array([math.nan, math.nan]))
 
 
 def test_third_difference_coefficients() -> None:

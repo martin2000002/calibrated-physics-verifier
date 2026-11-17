@@ -1,4 +1,4 @@
-"""Level 2 (ADR 0007 §5.3, AC7): pairing, agreement measures, flips and the fixture run."""
+"""Level 2: pairing, agreement measures, flips and the fixture run."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from synthetic_clip import OBJECT_IDS
 
 from physverify.config.models import Settings
 from physverify.core.errors import MissingInputError
-from physverify.diagnosis.checks_port import CheckSuite
+from physverify.diagnosis.chain_variants import oracle_variant, perceived_variant
 from physverify.diagnosis.context import DiagnosisContext
 from physverify.diagnosis.end_to_end import (
     NO_POLICY,
@@ -26,7 +26,7 @@ from physverify.diagnosis.end_to_end import (
     variant_results,
 )
 from physverify.diagnosis.pairing import Paired, ResultPair, pair_results, span_iou
-from physverify.diagnosis.plans import oracle_variant, perceived_variant
+from physverify.diagnosis.verification_adapter import CheckSuite, variant_inputs
 from physverify.schema.checks import AbstainReason, CheckResult, InputLevel, Verdict
 from physverify.schema.clip import ClipManifest, Split
 from physverify.schema.matching import IdMap, MatchMethod
@@ -72,9 +72,6 @@ def id_map(pairs: dict[str, str], unmatched: tuple[str, ...] = ()) -> IdMap:
         frames_used=(0,),
         min_score=0.3,
     )
-
-
-# --- Pairing ------------------------------------------------------------------------------------
 
 
 def test_span_iou_on_inclusive_native_frames() -> None:
@@ -131,9 +128,6 @@ def test_pairs_below_the_span_floor_stay_apart() -> None:
     )
     assert paired.pairs == ()
     assert len(paired.missing) == len(paired.spurious) == 1
-
-
-# --- Agreement ------------------------------------------------------------------------------------
 
 
 def scripted() -> Paired:
@@ -215,8 +209,6 @@ def test_clip_rows_list_pairs_missing_and_spurious() -> None:
     assert (rows[0].verdict_reference, rows[0].verdict_other) == (Verdict.PASS, Verdict.FAIL)
 
 
-# --- The fixture run ------------------------------------------------------------------------------
-
 ContextFactory = Callable[..., DiagnosisContext]
 Suite = Any
 """The conftest's ``FakeCheckSuite`` (a fixture: conftest is not importable)."""
@@ -242,7 +234,7 @@ def magnitudes(
     chain = ctx.chain(ctx.dataset())
     chain.warm([clip], [variant])
     level = InputLevel.PERCEIVED if perceived else InputLevel.ORACLE
-    results = variant_results(suite, clip, variant_outputs(chain, clip, variant), level)
+    results = variant_results(suite, chain, clip, variant_outputs(chain, clip, variant), level)
     return {r.subject: r.magnitude for r in results if r.magnitude is not None}
 
 
@@ -251,7 +243,7 @@ def script_truth_from_v8(ctx: DiagnosisContext, suite: Suite, clip: ClipManifest
     chain = ctx.chain(ctx.dataset())
     chain.warm([clip], [oracle_variant()])
     outputs = variant_outputs(chain, clip, oracle_variant())
-    inputs = suite.inputs(clip, outputs.outputs, outputs.plan.names, InputLevel.ORACLE)
+    inputs = variant_inputs(chain, clip, outputs, InputLevel.ORACLE).inputs
     suite.truth = {clip.clip_id: inputs}
 
 

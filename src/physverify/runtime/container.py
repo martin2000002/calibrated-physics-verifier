@@ -1,4 +1,4 @@
-"""The container engine selection point (``[container]`` section; ADR 0003, section 4).
+"""The container engine selection point (``[container]`` section).
 
 A third engine is one module with a runner class, plus its name in ``ContainerSettings.engine``,
 ``ENGINES``, ``MISSING_HINTS`` and ``describe``.
@@ -14,7 +14,8 @@ from typing import Any, Literal, Protocol
 
 from pydantic import Field
 
-from physverify.config.models import FrozenModel, Settings
+from physverify.config.models import Settings
+from physverify.core.models import FrozenModel
 from physverify.runtime.docker import DockerRunner, Runner, preflight_command
 from physverify.runtime.udocker import UdockerRunner
 
@@ -72,7 +73,7 @@ def _udocker(
 ENGINES: Mapping[str, EngineFactory] = MappingProxyType({"docker": _docker, "udocker": _udocker})
 MISSING_HINTS: Mapping[str, str] = MappingProxyType(
     {
-        "docker": "run `physverify dataset pull-image`",
+        "docker": "run `physverify synth pull-image`",
         "udocker": "run `scripts/h200/run_kubric.sh` (it pulls and creates the container)",
     }
 )

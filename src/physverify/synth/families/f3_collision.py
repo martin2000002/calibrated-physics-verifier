@@ -1,4 +1,4 @@
-"""f3: two balls launched so that they collide in the air at t_c (ADR 0004 §3.4)."""
+"""f3: two balls launched so that they collide in the air at t_c."""
 
 from __future__ import annotations
 
@@ -10,13 +10,12 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import BaseModel
 
+from physverify.core.models import expect_params
 from physverify.schema.scene import SceneSpec
-from physverify.synth.layout import palette, primitive_volume
-from physverify.synth.perturbations._ballistics import energy_scale
-from physverify.synth.scene_kit import (
+from physverify.synth.ballistics import energy_scale
+from physverify.synth.family_toolkit import (
     FamilyCommon,
     RejectedSampleError,
-    checked,
     clip_times,
     framed_scene,
     gravity_vector,
@@ -29,6 +28,7 @@ from physverify.synth.scene_kit import (
     sphere_path,
     with_retries,
 )
+from physverify.synth.placement import palette, primitive_volume
 
 Vec = NDArray[np.float64]
 NAME = "f3_collision"
@@ -68,7 +68,7 @@ class CollisionFamily:
     Params: ClassVar[type[BaseModel]] = Params
 
     def sample(self, rng: np.random.Generator, params: BaseModel) -> SceneSpec:
-        chosen = checked(params, Params)
+        chosen = expect_params(params, Params)
         return with_retries(NAME, rng, lambda r: _draw(r, chosen))
 
 
@@ -177,13 +177,12 @@ def _envelope(
     v_minus = collision_velocities(pair)
     v_plus = [pair.v_cm + math.sqrt(e_pair) * (pair.v_cm - v) for v in v_minus]
     centres = (pair.contact - pair.radii[0] * pair.axis, pair.contact + pair.radii[1] * pair.axis)
-    points = []
-    for k in range(2):
-        points.append(
-            sphere_envelope(
-                sphere_path(starts[k], launches[k], g, pair.radii[k], before), pair.radii[k]
-            )
+    points = [
+        sphere_envelope(
+            sphere_path(starts[k], launches[k], g, pair.radii[k], before), pair.radii[k]
         )
+        for k in range(2)
+    ]
     for scale in (1.0, energy_scale(pair.masses, v_minus, v_plus, params.envelope_energy_gain)):
         for k in range(2):
             velocity = pair.v_cm + scale * (v_plus[k] - pair.v_cm)

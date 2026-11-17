@@ -1,18 +1,26 @@
-"""Level 1: each stage measured alone, pred from V_k against truth from V_{k+1} (ADR 0007 D6).
+"""Level 1: each stage measured alone, pred from V_k against truth from V_{k+1}.
 
 The calib pass runs without an error profile and builds the new one; the eval pass reads the
-merged profile in memory, written or not (D3). Eval clips never enter the profile."""
+merged profile in memory, written or not. Eval clips never enter the profile."""
 
 from __future__ import annotations
 
 import math
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from types import MappingProxyType
 
 from physverify.datasets._base import DatasetSource
-from physverify.diagnosis.cases import MetricCase, MetricOutcome, SampledMetric, pool, summarize
-from physverify.diagnosis.chain import ChainRunner, VariantOutputs, warm_variants
+from physverify.diagnosis.chain_runner import ChainRunner, VariantOutputs, warm_variants
+from physverify.diagnosis.chain_variants import (
+    Variant,
+    ladder,
+    oracle_variant,
+    route_variants,
+    scale_variants,
+    truth_covers,
+)
 from physverify.diagnosis.context import DiagnosisContext
 from physverify.diagnosis.error_profile_writer import (
     MetricSamples,
@@ -24,7 +32,13 @@ from physverify.diagnosis.error_profile_writer import (
     merge_profiles,
 )
 from physverify.diagnosis.error_profile_writer import write_profile as save_profile
-from physverify.diagnosis.plans import Variant, ladder, oracle_variant, scale_variants, truth_covers
+from physverify.diagnosis.measurement_cases import (
+    MetricCase,
+    MetricOutcome,
+    SampledMetric,
+    pool,
+    summarize,
+)
 from physverify.diagnosis.report import (
     ProfileEntryRow,
     StageErrorReport,
@@ -37,9 +51,11 @@ from physverify.diagnosis.settings import DiagnosisSettings, MetricSettings
 from physverify.extraction.cache import step_params_hash
 from physverify.extraction.plan import ResolvedPlan
 from physverify.physics.uncertainty import entry_rms
+from physverify.runtime.parallel import ordered_map
 from physverify.schema.clip import ClipManifest, Split
 from physverify.schema.outputs import StageOutput
 from physverify.schema.stages import STAGE_ORDER, Stage
+from physverify.verification.check_routes import check_routing
 
 Z_SUFFIX = "_z"
 
@@ -51,15 +67,26 @@ class StagePair:
     truth: Variant
 
 
-def stage_pairs(diag: DiagnosisSettings) -> tuple[StagePair, ...]:
-    """(V_k, V_{k+1}) per stage, plus V5 with each SCALE provider against V6."""
+def stage_pairs(
+    diag: DiagnosisSettings, routes: Mapping[str, Mapping[Stage, str]] = MappingProxyType({})
+) -> tuple[StagePair, ...]:
+    """(V_k, V_{k+1}) per stage, plus V5 with each SCALE provider against V6, plus V_k on each
+    input route against V_{k+1} for every stage the route substitutes."""
     variants = ladder()
     pairs = [StagePair(stage, variants[k], variants[k + 1]) for k, stage in enumerate(STAGE_ORDER)]
     scale_truth = variants[STAGE_ORDER.index(Stage.SCALE) + 1]
     pairs += [StagePair(Stage.SCALE, v, scale_truth) for v in scale_variants(diag.scale.providers)]
+    pairs += [
+        StagePair(stage, v, variants[STAGE_ORDER.index(stage) + 1])
+        for name, stages in sorted(routes.items())
+        for stage, v in route_variants(name, stages)
+    ]
     for pair in pairs:
         if not truth_covers(pair.truth, pair.stage):
-            raise ValueError(f"{pair.truth.name} does not cover {pair.stage.value} (D6)")
+            raise ValueError(
+                f"{pair.truth.name} does not cover {pair.stage.value} "
+                "(a stage pair needs truth at its stage)"
+            )
     return tuple(pairs)
 
 
@@ -169,18 +196,27 @@ def measure_clip(
         outputs.release(index)
 
 
+def _clip_outcomes(
+    runner: ChainRunner, jobs: Sequence[MetricJob], options: MetricSettings, clip: ClipManifest
+) -> list[tuple[int, MetricOutcome]]:
+    return list(measure_clip(runner, clip, jobs, options))
+
+
 def measure(
     runner: ChainRunner,
     clips: Sequence[ClipManifest],
     metrics: Mapping[str, SampledMetric],
     pairs: Sequence[StagePair],
     options: MetricSettings,
+    workers: int = 1,
 ) -> StageSamples:
-    """Per-clip outcomes of every metric on every pair; clips are processed one at a time."""
+    """Per-clip outcomes of every metric on every pair. Clips are measured independently, by up
+    to ``workers`` processes, and gathered in clip order: the result is the serial one."""
     jobs = metric_jobs(runner, metrics, pairs)
+    per_clip = ordered_map(partial(_clip_outcomes, runner, jobs, options), clips, workers)
     outcomes: list[dict[str, MetricOutcome]] = [{} for _ in jobs]
-    for clip in clips:
-        for index, outcome in measure_clip(runner, clip, jobs, options):
+    for clip, found in zip(clips, per_clip, strict=True):
+        for index, outcome in found:
             outcomes[index][clip.clip_id] = outcome
     return tuple(
         MetricSamples(
@@ -277,12 +313,13 @@ def run_stage_errors(
 ) -> StageErrorReport:
     diag = ctx.diag
     dataset = ctx.dataset()
-    pairs = stage_pairs(diag)
+    pairs = stage_pairs(diag, check_routing(ctx.settings).routes)
     variants = pair_variants(pairs)
     calib, report = clips_of(clips, diag.profile_split), clips_of(clips, diag.report_split)
     runner = ctx.chain(dataset).with_error_profile(None)
     failures = warm_variants(runner, calib, variants, skip_failed=False)
-    calib_samples = measure(runner, calib, ctx.metrics, pairs, diag.metrics)
+    workers = ctx.settings.runtime.workers
+    calib_samples = measure(runner, calib, ctx.metrics, pairs, diag.metrics, workers)
     version = dataset_versions(dataset, calib).get(dataset.name, "")
     build = build_profile(calib_samples, profile_meta(ctx, dataset, version), diag.min_samples)
     merged = merge_profiles(
@@ -293,7 +330,7 @@ def run_stage_errors(
         save_profile(path, merged)
     eval_runner = runner.with_error_profile(merged)
     failures += warm_variants(eval_runner, report, variants, skip_failed=False)
-    eval_samples = measure(eval_runner, report, ctx.metrics, pairs, diag.metrics)
+    eval_samples = measure(eval_runner, report, ctx.metrics, pairs, diag.metrics, workers)
     z_levels = diag.end_to_end.z_levels
     return StageErrorReport(
         provenance=build_provenance(

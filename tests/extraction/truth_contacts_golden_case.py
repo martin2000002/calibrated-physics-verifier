@@ -1,7 +1,7 @@
 """V8 contacts of the fixture: the whole ground-truth chain down to ``contacts/ground_truth``,
-written once by the code before it3 (commit 2a762ad) into
-``golden/truth_contacts_before_it3.json`` and compared with the current code (it3 T11). The same
-module runs in both trees:
+written once by the code of commit 2a762ad into
+``golden/truth_contacts.json`` and compared with the current code. The same module runs in
+both trees:
 
     PYTHONPATH=<old>/src:tests/fixtures:tests/extraction \
         python tests/extraction/truth_contacts_golden_case.py
@@ -15,14 +15,14 @@ from pathlib import Path
 from support import make_context, run_provider
 from synthetic_clip import build_clip
 
-from physverify.cli.context import PLUGIN_KINDS
+from physverify.app.plugins import PLUGIN_KINDS
 from physverify.config.models import RuntimeSettings
 from physverify.extraction._base import GROUND_TRUTH
 from physverify.schema.contacts import ContactTable
 from physverify.schema.outputs import StageOutput
 from physverify.schema.stages import STAGE_ORDER, Stage
 
-GOLDEN = Path(__file__).resolve().parent / "golden" / "truth_contacts_before_it3.json"
+GOLDEN = Path(__file__).resolve().parent / "golden" / "truth_contacts.json"
 
 
 def truth_contacts() -> ContactTable:

@@ -1,8 +1,9 @@
-"""Per-clip cost of A4's Kubric render, one clip per container in a scratch dataset store.
+"""Per-clip cost of the Kubric render, one clip per container in a scratch dataset store.
 
-A4 batches several clips per container; here each call renders a single clip so the container
-start-up is charged to that clip (``render.overhead_s``). The frame and post-processing times are
-the worker's own (``kubric_meta.json``); ``render.wall_s`` is measured on the host.
+The synthetic Kubric dataset batches several clips per container; here each call renders a single
+clip so the container start-up is charged to that clip (``render.overhead_s``). The frame and
+post-processing times are the worker's own (``kubric_meta.json``); ``render.wall_s`` is measured
+on the host.
 """
 
 from __future__ import annotations
@@ -14,12 +15,12 @@ from pathlib import Path
 from statistics import fmean
 from typing import Any, ClassVar, Final
 
-from physverify.cli.commands.dataset import image_present
-from physverify.core.errors import PhysverifyError
+from physverify.core.errors import PhysverifyError, TimingError
+from physverify.runtime.docker import image_present
 from physverify.schema.clip import ClipManifest
 from physverify.schema.scene import PerturbationRecord, SceneSpec
 from physverify.synth.generate import load_plan
-from physverify.synth.gt_export import clip_manifest, video_path
+from physverify.synth.gt.export import clip_manifest, video_path
 from physverify.synth.plan import DatasetPlan
 from physverify.synth.render import render_job
 from physverify.synth.settings import DatasetSettings, dataset_root, load_dataset_settings
@@ -37,10 +38,10 @@ from physverify.synth.store import (
 )
 from physverify.timing._base import TimingContext
 from physverify.timing.hooks import TargetHooks
-from physverify.timing.records import RENDER_PER_FRAME_S, RENDER_WALL_S, TimingError
+from physverify.timing.records import RENDER_PER_FRAME_S, RENDER_WALL_S
 from physverify.timing.report import discard_scratch, scratch_dir
-from physverify.timing.services import TimingServices
 from physverify.timing.settings import load_timing, run_settings
+from physverify.timing.target_services import TimingServices
 
 TASK: Final = "render"
 JOBS_PER_CONTAINER: Final = 1  # isolates the per-clip cost, container start-up included
@@ -107,12 +108,12 @@ class KubricRender(TargetHooks):
             return "docker is not on PATH"
         image = ctx.settings.runtime.docker_image
         if not self._image_check(image):
-            return f"docker image {image!r} not present: run `physverify dataset pull-image`"
+            return f"docker image {image!r} not present: run `physverify synth pull-image`"
         _, store, plan = self._dataset(ctx)
         if plan is None:
-            return f"no Kubric dataset plan in {store.root}: run `physverify dataset generate`"
+            return f"no Kubric dataset plan in {store.root}: run `physverify synth generate`"
         if not applied_clip_ids(plan, store):
-            return "no Kubric clip has its variant states: run `physverify dataset perturb`"
+            return "no Kubric clip has its variant states: run `physverify synth perturb`"
         return self._mount_problem(ctx)
 
     def own_clips(self, ctx: TimingContext) -> Sequence[ClipManifest]:

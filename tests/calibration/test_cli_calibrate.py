@@ -1,4 +1,4 @@
-"""``physverify calibrate`` fit --from-run, publish and show over a fake dataset (AC1, AC11)."""
+"""``physverify calibrate`` fit --from-run, publish and show over a fake dataset."""
 
 from __future__ import annotations
 
@@ -13,16 +13,22 @@ from typing import Any, ClassVar
 import pytest
 from calibration_cases import DATASET, synthetic_report
 from cli_runner import CliRunner
+from cli_tree import command_modules
+from settings_factory import SettingsFactory
+from steps_sh import steps_read
+from verify_runs import write_verify_run
+from wiring import run_checks_hash
 
-from physverify.calibration.loader import load_calibration, projection_name
-from physverify.cli import context
-from physverify.cli.commands import calibrate
-from physverify.config.loader import load_settings
+from physverify.app import calibration as app_calibration
+from physverify.app import plugins
+from physverify.calibration.artifact_io import load_calibration, projection_name
 from physverify.config.models import Settings
 from physverify.datasets._base import GroundTruthStore, VideoSource
+from physverify.runtime.runs import RUN_FILE
 from physverify.schema.checks import InputLevel
 from physverify.schema.clip import ClipManifest
-from physverify.verification.runner import CALIBRATED, write_report
+from physverify.verification.runner import CHECKS_HASH_FILE
+from physverify.verification.thresholding import CALIBRATED
 
 EXIT_USAGE = 2
 RUN_ID = "raw-oracle"
@@ -55,22 +61,15 @@ class CalibFixtureDataset:
 
 @pytest.fixture(autouse=True)
 def fixture_dataset(monkeypatch: pytest.MonkeyPatch) -> None:
-    kinds: Mapping[str, Any] = context.PLUGIN_KINDS
+    kinds: Mapping[str, Any] = plugins.PLUGIN_KINDS
     datasets = kinds["datasets"]
     patched = {**kinds, "datasets": lambda: {**datasets(), DATASET: CalibFixtureDataset}}
-    monkeypatch.setattr(context, "PLUGIN_KINDS", MappingProxyType(patched))
-
-
-@pytest.fixture
-def settings(config_dir: Path, environ: dict[str, str]) -> Settings:
-    return load_settings(config_dir, environ=environ)
+    monkeypatch.setattr(plugins, "PLUGIN_KINDS", MappingProxyType(patched))
 
 
 @pytest.fixture
 def raw_run(settings: Settings) -> str:
-    folder = settings.paths.runs_dir / RUN_ID
-    folder.mkdir(parents=True)
-    write_report(folder, REPORT)
+    write_verify_run(settings, RUN_ID, REPORT)
     return RUN_ID
 
 
@@ -86,9 +85,8 @@ def fit(cli: CliRunner, raw_run: str, out: Path) -> None:
     assert f"artifact: {out}" in result.out
 
 
-def test_the_command_is_registered_and_implemented() -> None:
-    assert calibrate.IMPLEMENTED and calibrate.OWNER == "A8"
-    assert "calibrate" in context.PLUGIN_KINDS["commands"]()
+def test_the_command_is_registered() -> None:
+    assert "calibrate" in command_modules()
 
 
 def test_fit_from_a_raw_run_writes_the_artifact_and_projection(
@@ -102,6 +100,7 @@ def test_fit_from_a_raw_run_writes_the_artifact_and_projection(
     assert stratum.model.checks["R3a"].status == "no_positives"
     assert stratum.model.checks["R5b"].status == "no_negatives"
     assert calibration.artifact.dataset.n_scenes == 40
+    assert stratum.device == calibration.artifact.device == "cpu"
     projection = out.parent / projection_name(InputLevel.ORACLE, stratum.profile)
     assert set(json.loads(projection.read_text(encoding="utf-8"))["checks"]) == {"R1"}
 
@@ -109,7 +108,6 @@ def test_fit_from_a_raw_run_writes_the_artifact_and_projection(
 def test_two_fits_differ_only_in_time_and_run_id(
     cli: CliRunner, raw_run: str, tmp_path: Path
 ) -> None:
-    """AC2 through the command."""
     first, second = tmp_path / "a.json", tmp_path / "b.json"
     fit(cli, raw_run, first)
     fit(cli, raw_run, second)
@@ -156,7 +154,8 @@ def test_publish_follows_the_consumers_gate(
     cli: CliRunner, raw_run: str, tmp_path: Path, settings: Settings
 ) -> None:
     """Without require_calibrated_artifact only the stratum is required (0b.2): the fixture is
-    ``insufficient`` but its oracle stratum is usable, as H2 and H3 would see it."""
+    ``insufficient`` but its oracle stratum is usable, as the human-agreement study and the
+    generator comparison would see it."""
     out = tmp_path / "calibration.json"
     fit(cli, raw_run, out)
     assert load_calibration(out).status == "insufficient"
@@ -171,7 +170,7 @@ def test_publish_rejects_a_stale_artifact_even_with_force(
 ) -> None:
     out = tmp_path / "calibration.json"
     fit(cli, raw_run, out)
-    stale = ("--set", "checks.R2.friction=0.9")
+    stale = ("--set", "checks.R2.mass_floor=0.3")
     result = cli(
         *stale, "calibrate", "publish", "--level", "oracle", "--artifact", str(out), "--force"
     )
@@ -181,9 +180,7 @@ def test_publish_rejects_a_stale_artifact_even_with_force(
 def test_two_runs_at_one_level_are_refused(
     cli: CliRunner, raw_run: str, settings: Settings
 ) -> None:
-    folder = settings.paths.runs_dir / "raw-oracle-b"
-    folder.mkdir(parents=True)
-    write_report(folder, REPORT)
+    write_verify_run(settings, "raw-oracle-b", REPORT)
     result = cli(
         "calibrate",
         "fit",
@@ -210,9 +207,7 @@ def test_a_policy_decided_run_is_refused(cli: CliRunner, settings: Settings) -> 
     from physverify.schema.checks import Verdict
 
     decided = replace(REPORT, results=(replace(REPORT.results[0], verdict=Verdict.PASS),))
-    folder = settings.paths.runs_dir / "decided"
-    folder.mkdir(parents=True)
-    write_report(folder, decided)
+    write_verify_run(settings, "decided", decided)
     result = cli("calibrate", "fit", "--dataset", DATASET, "--from-run", "decided")
     assert result.code != 0
     assert "--policy raw" in result.err + result.out
@@ -239,19 +234,17 @@ def family_run(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> str:
     """A raw run whose scene ids end in ``-sNNN`` like Kubric's; ``calibrate evaluate`` scores
     that report instead of running the checks."""
     monkeypatch.setattr(sys.modules[__name__], "REPORT", FAMILY_REPORT)
-    monkeypatch.setattr(calibrate, "_raw_runner", lambda session: _ReportRunner())
-    monkeypatch.setattr(calibrate, "_source", lambda session, dataset, level: None)
-    folder = settings.paths.runs_dir / "family"
-    folder.mkdir(parents=True)
-    write_report(folder, FAMILY_REPORT)
+    monkeypatch.setattr(app_calibration, "_raw_runner", lambda session: _ReportRunner())
+    monkeypatch.setattr(app_calibration, "_input_source", lambda session, dataset, level: None)
+    write_verify_run(settings, "family", FAMILY_REPORT)
     return "family"
 
 
-def test_evaluate_adds_the_h1_primary_view_of_the_configured_scenes(
+def test_evaluate_adds_the_primary_monotonicity_view_of_the_configured_scenes(
     cli: CliRunner, family_run: str, tmp_path: Path
 ) -> None:
-    """ADR 0015 1.4 through the command: s011-s039 of the 40 scenes (s000 left out by
-    plan-congelado amendment 2 section 6)."""
+    """Rule 1.4 through the command: s011-s039 of the 40 scenes (s000 is left out because it
+    was looked at during the campaign)."""
     data = _evaluate_cli(cli, family_run, tmp_path)
     primary = data["h1_primary"]
     assert primary["scenes"] == ["s011-s039"]
@@ -260,11 +253,25 @@ def test_evaluate_adds_the_h1_primary_view_of_the_configured_scenes(
     assert primary["dataset"]["n_clips"] * 40 == data["dataset"]["n_clips"] * 29
 
 
-def test_evaluate_without_primary_scenes_has_no_h1_view(
+def test_evaluate_without_primary_scenes_has_no_primary_monotonicity_view(
     cli: CliRunner, family_run: str, tmp_path: Path
 ) -> None:
     data = _evaluate_cli(cli, family_run, tmp_path, "--set", "h1_scope.primary_scenes=[]")
     assert data["h1_primary"] is None
+
+
+def test_the_runners_read_the_evaluation_calibrate_evaluate_prints(
+    cli: CliRunner, family_run: str, tmp_path: Path, settings: Settings
+) -> None:
+    out = tmp_path / "cal" / "calibration.json"
+    fit(cli, family_run, out)
+    result = cli(*FAST, "calibrate", "evaluate", "--dataset", DATASET, "--no-real",
+                 "--artifact", str(out))  # fmt: skip
+    assert result.code == 0, result.err
+    log = tmp_path / "evaluate.log"
+    log.write_text(result.out, encoding="utf-8")
+    path = Path(steps_read(log, "evaluation_of", str(log)))
+    assert path.is_file() and path.parent.parent == settings.paths.runs_dir
 
 
 def _snapshot(*folders: Path) -> dict[Path, tuple[str, int]]:
@@ -280,7 +287,8 @@ def _snapshot(*folders: Path) -> dict[Path, tuple[str, int]]:
 def test_evaluate_writes_only_its_run_and_repeats_the_artifacts_tau(
     cli: CliRunner, family_run: str, tmp_path: Path, settings: Settings
 ) -> None:
-    """The extra H1 evaluation (WP-M) adds a run; the artifact and calibration_dir keep."""
+    """The extra held-out monotonicity evaluation adds a run; the artifact and calibration_dir
+    keep."""
     out = tmp_path / "cal" / "calibration.json"
     fit(cli, family_run, out)
     before = _snapshot(out.parent, settings.paths.calibration_dir)
@@ -294,3 +302,48 @@ def test_evaluate_writes_only_its_run_and_repeats_the_artifacts_tau(
     fitted = json.loads(out.read_text(encoding="utf-8"))["strata"][0]["checks"]
     pooled = {m["check_id"]: m["monotonicity"] for m in data["strata"][0]["monotonicity"]}
     assert pooled and all(pooled[c] == fitted[c]["monotonicity"] for c in pooled)
+
+
+def test_an_oracle_run_of_another_check_variant_is_refused(
+    cli: CliRunner, make_settings: SettingsFactory, settings: Settings
+) -> None:
+    whitened = run_checks_hash(make_settings("check_variants.R5a=whitened"))
+    current = run_checks_hash(settings)
+    assert whitened != current
+    write_verify_run(settings, "whitened-oracle", REPORT, checks_hash=whitened)
+    result = cli(*FAST, "calibrate", "fit", "--dataset", DATASET, "--from-run", "whitened-oracle")
+    assert result.code == EXIT_USAGE
+    assert whitened in result.err and current in result.err
+
+
+def test_a_run_without_its_checks_hash_is_refused(cli: CliRunner, settings: Settings) -> None:
+    folder = write_verify_run(settings, "unstamped", REPORT)
+    (folder / CHECKS_HASH_FILE).unlink()
+    result = cli(*FAST, "calibrate", "fit", "--dataset", DATASET, "--from-run", "unstamped")
+    assert result.code == EXIT_USAGE and f"no {CHECKS_HASH_FILE}" in result.err
+
+
+def test_arms_that_differ_only_in_extraction_share_their_oracle(
+    cli: CliRunner, make_settings: SettingsFactory, raw_run: str, tmp_path: Path
+) -> None:
+    arm = "extraction.plan.depth=vda_large"
+    assert run_checks_hash(make_settings(arm)) == run_checks_hash(make_settings())
+    out = tmp_path / "arm.json"
+    result = cli(*FAST, "--set", arm, "calibrate", "fit", "--dataset", DATASET,
+                 "--from-run", raw_run, "--out", str(out))  # fmt: skip
+    assert result.code == 0, result.err
+
+
+def test_a_cuda_run_is_refused_by_a_cpu_session(cli: CliRunner, settings: Settings) -> None:
+    write_verify_run(settings, "cuda-oracle", REPORT, device="cuda:1")
+    result = cli(*FAST, "calibrate", "fit", "--dataset", DATASET, "--from-run", "cuda-oracle")
+    assert result.code == EXIT_USAGE and "'cuda:1'" in result.err and "'cpu'" in result.err
+
+
+def test_a_run_without_its_device_is_refused(cli: CliRunner, settings: Settings) -> None:
+    folder = write_verify_run(settings, "deviceless", REPORT)
+    record = json.loads((folder / RUN_FILE).read_text(encoding="utf-8"))
+    del record["device"]
+    (folder / RUN_FILE).write_text(json.dumps(record), encoding="utf-8")
+    result = cli(*FAST, "calibrate", "fit", "--dataset", DATASET, "--from-run", "deviceless")
+    assert result.code == EXIT_USAGE and "run predates device recording" in result.err

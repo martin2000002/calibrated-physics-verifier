@@ -1,28 +1,42 @@
-"""Check inputs from ground truth (oracle) or from cached pipeline outputs (ADR 0006 §3.7, D8)."""
+"""Check inputs from ground truth (oracle) or from cached pipeline outputs."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import cached_property
+from types import MappingProxyType
 from typing import NoReturn, Protocol
 
 from physverify.checks._base import CheckInputs
 from physverify.core.errors import MissingInputError
-from physverify.datasets._base import DatasetSource
-from physverify.extraction._base import GROUND_TRUTH
+from physverify.datasets._base import DatasetSource, VideoSource
+from physverify.extraction._base import GROUND_TRUTH, SupportGapGate
+from physverify.extraction.cache import plan_entry_filter
+from physverify.extraction.camera_motion._base import (
+    CAMERA_MOTION_ESTIMATORS,
+    CameraMotionEstimator,
+    build_estimator,
+)
+from physverify.extraction.camera_motion.run import CameraMotionStore, ensure_camera_motion
 from physverify.extraction.pipeline import DOMAIN_ERRORS, ExtractionPipeline, PipelineDeps
 from physverify.extraction.plan import ResolvedPlan
 from physverify.physics import tracks
+from physverify.physics.uncertainty import entry_rms
+from physverify.schema.camera_motion import CameraMotion
 from physverify.schema.checks import InputLevel
 from physverify.schema.clip import ClipManifest, FrameSampling, SamplingSpec, resolve_sampling
 from physverify.schema.contacts import ContactTable
+from physverify.schema.error_profile import SUPPORT_GAP_REL, ErrorProfile
 from physverify.schema.errors import ScaleBindingError
 from physverify.schema.outputs import StageOutput
-from physverify.schema.perception import CameraModel
+from physverify.schema.perception import CameraModel, MaskTrack
 from physverify.schema.scale import ScaleEstimate, ScaleSource, effective_scale
 from physverify.schema.scene import SceneSpec
 from physverify.schema.stages import STAGE_ORDER, Stage
 from physverify.schema.states import CoordFrame, ObjectStateTable, ground_truth_source_key
+from physverify.verification.still_camera import StillCameraSettings
 
 SCALE_SOURCE_KEY = "scale_source"
 CHECK_FRAME = CoordFrame.CAMERA_OPENCV
@@ -39,22 +53,29 @@ class RawInputs:
     level: InputLevel
     provenance: Mapping[str, str]
     camera: CameraModel | None = None
+    support_gap_bound: float = math.nan
+    camera_motion: CameraMotion | None = None
 
 
 @dataclass(frozen=True)
 class ClipInputs:
-    """``inputs`` or ``error``; ``level`` labels the abstentions of a clip without inputs."""
+    """``inputs`` or ``error``; ``level`` labels the abstentions of a clip without inputs.
+    ``by_check`` holds the inputs of the checks routed to another plan."""
 
     clip: ClipManifest
     inputs: CheckInputs | None
     error: str | None
     level: InputLevel | None = None
+    by_check: Mapping[str, ClipInputs] = field(default_factory=lambda: MappingProxyType({}))
 
     def __post_init__(self) -> None:
         if (self.inputs is None) == (self.error is None):
             raise ValueError("ClipInputs needs exactly one of inputs and error")
         if self.inputs is None and self.level is None:
             raise ValueError("a ClipInputs without inputs needs its level")
+
+    def for_check(self, check_id: str) -> ClipInputs:
+        return self.by_check.get(check_id, self)
 
     @property
     def input_level(self) -> InputLevel:
@@ -66,10 +87,13 @@ class ClipInputs:
 
 @dataclass(frozen=True)
 class StageOutputs:
-    """Cached outputs of one clip plus the provider name of every stage of the plan."""
+    """Cached outputs of one clip plus the provider name of every stage of the plan, the
+    plan's ``CheckInputs.support_gap_bound`` and the clip's camera motion (keyed from TRACK)."""
 
     outputs: Mapping[Stage, StageOutput]
     names: Mapping[Stage, str]
+    support_gap_bound: float = math.nan
+    camera_motion: CameraMotion | None = None
 
 
 class InputSource(Protocol):
@@ -87,7 +111,7 @@ class InputsError(ValueError):
 
 
 def build_inputs(raw: RawInputs) -> CheckInputs:
-    """Validate the time axis (D14.2) and bind the scale to the table it was fitted on."""
+    """Validate the time axis and bind the scale to the table it was fitted on."""
     states = raw.states
     try:
         tracks.row_step(states.frame_index)
@@ -107,6 +131,8 @@ def build_inputs(raw: RawInputs) -> CheckInputs:
         provenance=dict(raw.provenance),
         scene=raw.scene,
         camera=raw.camera,
+        support_gap_bound=raw.support_gap_bound,
+        camera_motion=raw.camera_motion,
     )
 
 
@@ -124,10 +150,12 @@ def perceived_inputs(
     outputs: Mapping[Stage, StageOutput],
     names: Mapping[Stage, str],
     level: InputLevel,
+    support_gap_bound: float = math.nan,
+    camera_motion: CameraMotion | None = None,
 ) -> CheckInputs:
     """States from KINEMATICS, contacts from CONTACTS, scale from SCALE, camera from CAMERA
-    (``lift_camera``); raises ``MissingInputError`` without states and ``InputsError`` on an
-    invalid table."""
+    (``lift_camera``), the plan's ``support_gap_bound`` and the clip's ``camera_motion``; raises
+    ``MissingInputError`` without states and ``InputsError`` on an invalid table."""
     states = _output(outputs, Stage.KINEMATICS, ObjectStateTable)
     if states is None:
         raise MissingInputError(f"no {Stage.KINEMATICS.value} output")
@@ -141,8 +169,29 @@ def perceived_inputs(
         level=level,
         provenance=provenance(names, scale),
         camera=lift_camera(outputs, names),
+        support_gap_bound=support_gap_bound,
+        camera_motion=camera_motion,
     )
     return build_inputs(raw)
+
+
+def scene_gap_bound(plan: ResolvedPlan, profile: ErrorProfile | None) -> float:
+    """``CheckInputs.support_gap_bound`` of ``plan``: the K its CONTACTS provider declares
+    (``SupportGapGate``) times the rms of the LIFT ``support_gap_rel`` entry it may read; 0 for a
+    ground-truth LIFT, whose gap is exact; NaN when CONTACTS has no gap gate or the entry is
+    unknown."""
+    lift = plan.names.get(Stage.LIFT)
+    if lift == GROUND_TRUTH:
+        return 0.0
+    contacts = next((s.params for s in plan.stages if s.stage is Stage.CONTACTS), None)
+    if not isinstance(contacts, SupportGapGate) or lift is None:
+        return math.nan
+    entry = (
+        None
+        if profile is None
+        else profile.lookup(Stage.LIFT, lift, SUPPORT_GAP_REL, plan_entry_filter(plan))
+    )
+    return contacts.support_gap_z() * entry_rms(entry)
 
 
 def lift_camera(
@@ -207,6 +256,7 @@ class OracleSource:
                 level=InputLevel.ORACLE,
                 provenance=provenance(names, scale),
                 camera=store.camera(native_sampling(clip)),
+                support_gap_bound=0.0,
             )
         except DOMAIN_ERRORS as exc:
             return ClipInputs(clip, None, error_message(exc), InputLevel.ORACLE)
@@ -214,11 +264,18 @@ class OracleSource:
 
 
 class PipelineOutputLoader:
-    """Runs the stage plan (light stages only: the lock refuses) and loads the cached outputs."""
+    """Runs the stage plan (light stages only: the lock refuses) and loads the cached outputs;
+    with ``still_camera`` it also loads or computes each clip's camera motion."""
 
-    def __init__(self, plan: ResolvedPlan, deps: PipelineDeps) -> None:
+    def __init__(
+        self,
+        plan: ResolvedPlan,
+        deps: PipelineDeps,
+        still_camera: StillCameraSettings | None = None,
+    ) -> None:
         self._plan = plan
         self._deps = deps
+        self._still_camera = still_camera
 
     def load(
         self, dataset: DatasetSource, clips: Sequence[ClipManifest]
@@ -239,22 +296,51 @@ class PipelineOutputLoader:
         for clip in clips:
             error = failed.get(clip.clip_id)
             loaded[clip.clip_id] = (
-                error if error is not None else self._outputs(dataset.name, clip, report.keys)
+                error if error is not None else self._outputs(dataset, clip, report.keys)
             )
         return loaded
 
     def _outputs(
-        self, dataset: str, clip: ClipManifest, keys: Mapping[tuple[str, Stage], str]
+        self, dataset: DatasetSource, clip: ClipManifest, keys: Mapping[tuple[str, Stage], str]
     ) -> StageOutputs:
         outputs: dict[Stage, StageOutput] = {}
         for step in self._plan.stages:
             key = keys.get((clip.clip_id, step.stage))
             if step.stage not in INPUT_STAGES or key is None:
                 continue
-            output = self._deps.cache.load(dataset, clip.clip_id, step.stage, step.name, key)
+            output = self._deps.cache.load(dataset.name, clip.clip_id, step.stage, step.name, key)
             if output is not None:
                 outputs[step.stage] = output
-        return StageOutputs(outputs, dict(self._plan.names))
+        bound = scene_gap_bound(self._plan, self._deps.error_profile)
+        motion = self._camera_motion(dataset, clip, keys.get((clip.clip_id, Stage.TRACK)))
+        return StageOutputs(outputs, dict(self._plan.names), bound, motion)
+
+    @cached_property
+    def _estimator(self) -> CameraMotionEstimator | None:
+        settings = self._still_camera
+        if settings is None:
+            return None
+        registry = self._deps.registry(CAMERA_MOTION_ESTIMATORS.name)
+        return build_estimator(settings.estimator, settings.params, registry)
+
+    def _camera_motion(
+        self, dataset: DatasetSource, clip: ClipManifest, track_key: str | None
+    ) -> CameraMotion | None:
+        """The clip's motion over the plan's TRACK, which every route shares; None without the
+        still-camera section or a TRACK key."""
+        estimator = self._estimator
+        track = self._plan.names.get(Stage.TRACK)
+        if estimator is None or track_key is None or track is None:
+            return None
+
+        def inputs() -> tuple[VideoSource, MaskTrack]:
+            masks = self._deps.cache.load(dataset.name, clip.clip_id, Stage.TRACK, track, track_key)
+            if not isinstance(masks, MaskTrack):
+                raise MissingInputError(f"no {Stage.TRACK.value} output")
+            return dataset.video(clip), masks
+
+        store = CameraMotionStore(self._deps.cache.root)
+        return ensure_camera_motion(estimator, store, dataset.name, clip.clip_id, track_key, inputs)
 
 
 class PerceivedSource:
@@ -278,7 +364,14 @@ class PerceivedSource:
 
     def _one(self, clip: ClipManifest, found: StageOutputs) -> ClipInputs:
         try:
-            inputs = perceived_inputs(clip, found.outputs, found.names, self._level)
+            inputs = perceived_inputs(
+                clip,
+                found.outputs,
+                found.names,
+                self._level,
+                found.support_gap_bound,
+                found.camera_motion,
+            )
         except DOMAIN_ERRORS as exc:
             return ClipInputs(clip, None, error_message(exc), self._level)
         return ClipInputs(clip, inputs, None)

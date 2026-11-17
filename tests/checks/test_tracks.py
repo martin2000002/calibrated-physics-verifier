@@ -5,13 +5,15 @@ import check_scenarios as sc
 import numpy as np
 import pytest
 
-from physverify.physics.geometry import signed_distance
+from physverify.physics.flights import split_at_jumps
+from physverify.physics.signed_distance import signed_distance
 from physverify.physics.tracks import (
     MotionFit,
     body_length,
     check_time_axis,
     contact_rows,
     flight_mask,
+    impact_rows,
     impact_stencil_mask,
     native_span,
     noise_stencils,
@@ -20,14 +22,13 @@ from physverify.physics.tracks import (
     rest_mask,
     row_step,
     segments,
-    split_at_jumps,
     support_plane,
     track_noise,
 )
 from physverify.schema.constants import ENV_ID
 from physverify.schema.contacts import ContactKind, ContactRecord, ContactTable, ManifoldKind
 from physverify.schema.states import CoordFrame, LengthUnit
-from physverify.synth.perturbations._windows import impact_frames
+from physverify.synth.frame_windows import impact_frames
 
 NATIVE = np.arange(12, dtype=np.int64)
 EVEN = np.arange(0, 24, 2, dtype=np.int64)
@@ -61,7 +62,7 @@ def frames_of(mask: np.ndarray, frame_index: np.ndarray) -> set[int]:
     return {int(f) for f in frame_index[mask]}
 
 
-# --- steps and time axis ---------------------------------------------------------------------
+# Steps and time axis.
 
 
 def test_row_step() -> None:
@@ -69,17 +70,17 @@ def test_row_step() -> None:
     assert row_step(EVEN) == 2
     assert row_step(np.array([7], dtype=np.int64)) == 1
     for bad in ([0, 2, 3], [4, 4], [3, 1]):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="one uniform step >= 1"):
             row_step(np.array(bad, dtype=np.int64))
 
 
 def test_time_axis_uses_native_frames() -> None:
     check_time_axis(sc.times(24)[::2], EVEN, sc.DT)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="departs from frame_index"):
         check_time_axis(sc.times(EVEN.size), EVEN, sc.DT)
 
 
-# --- contact windows -------------------------------------------------------------------------
+# Contact windows.
 
 
 @pytest.mark.parametrize(
@@ -124,7 +125,7 @@ def test_stencil_mask_virtual_neighbours_reach_two_steps_past_the_end(n_rows: in
     assert not bool(np.any(missed))
 
 
-def a4_flight(records: list[ContactRecord], n: int, margin: int) -> np.ndarray:
+def truth_flight(records: list[ContactRecord], n: int, margin: int) -> np.ndarray:
     mask = np.ones(n, dtype=bool)
     for r in records:
         lo, hi = max(0, math.floor(r.t_start) - margin), min(n - 1, math.ceil(r.t_end) + margin)
@@ -133,9 +134,9 @@ def a4_flight(records: list[ContactRecord], n: int, margin: int) -> np.ndarray:
     return mask
 
 
-def a4_impact_frames(records: list[ContactRecord], n: int) -> np.ndarray:
-    """A4's rows floor(t_start) - 1 <= k <= ceil(t_end) of the 4-row stencil, one row wider on
-    each bound that falls on a frame (quantized)."""
+def truth_impact_frames(records: list[ContactRecord], n: int) -> np.ndarray:
+    """The synthetic ground-truth labels' rows floor(t_start) - 1 <= k <= ceil(t_end) of the
+    4-row stencil, one row wider on each bound that falls on a frame (quantized)."""
     mask = np.zeros(n, dtype=bool)
     for r in records:
         lo = math.floor(r.t_start) - 1 - int(r.t_start.is_integer())
@@ -158,7 +159,7 @@ def random_records(rng: np.random.Generator, n: int, count: int) -> list[Contact
     return out
 
 
-def test_native_windows_match_a4_formulas() -> None:
+def test_native_windows_match_the_truth_formulas() -> None:
     rng = np.random.default_rng(0)
     n = 40
     frame_index = np.arange(n, dtype=np.int64)
@@ -167,22 +168,22 @@ def test_native_windows_match_a4_formulas() -> None:
         for r in records:
             single = table(r)
             np.testing.assert_array_equal(
-                flight_mask("ball", single, frame_index, margin), a4_flight([r], n, margin)
+                flight_mask("ball", single, frame_index, margin), truth_flight([r], n, margin)
             )
         np.testing.assert_array_equal(
             flight_mask("ball", table(*records), frame_index, margin),
-            a4_flight(records, n, margin),
+            truth_flight(records, n, margin),
         )
     for r in records:
         np.testing.assert_array_equal(
-            impact_stencil_mask("ball", table(r), frame_index), a4_impact_frames([r], n)
+            impact_stencil_mask("ball", table(r), frame_index), truth_impact_frames([r], n)
         )
     np.testing.assert_array_equal(
-        impact_stencil_mask("ball", table(*records), frame_index), a4_impact_frames(records, n)
+        impact_stencil_mask("ball", table(*records), frame_index), truth_impact_frames(records, n)
     )
 
 
-def test_native_stencil_mask_is_a4_impact_frames_on_fractional_bounds() -> None:
+def test_native_stencil_mask_is_the_truth_impact_frames_on_fractional_bounds() -> None:
     rng = np.random.default_rng(1)
     n = 40
     frame_index = np.arange(n, dtype=np.int64)
@@ -219,7 +220,7 @@ def test_segments_and_native_span() -> None:
     assert native_span(EVEN, 1, 4) == (2, 8)
 
 
-# --- per-object helpers ----------------------------------------------------------------------
+# Per-object helpers.
 
 
 @pytest.mark.parametrize(("step", "expected"), [(1, [(0, 16), (16, 32)]), (2, [(0, 8), (8, 16)])])
@@ -281,6 +282,14 @@ def test_support_plane_is_the_ground_in_camera_axes() -> None:
     assert support_plane("ball_a", spheres.contacts) is None
 
 
+def test_support_plane_keeps_only_the_given_kinds() -> None:
+    bounce = sc.bounce()
+    assert bounce.contacts is not None
+    assert support_plane("ball", bounce.contacts) is not None
+    assert support_plane("ball", bounce.contacts, frozenset({ContactKind.IMPACT})) is not None
+    assert support_plane("ball", bounce.contacts, frozenset({ContactKind.RESTING})) is None
+
+
 def test_poly_fit_recovers_slope_on_spaced_times() -> None:
     t = sc.times(30)[::3]
     y = np.asarray(np.array([1.0, -2.0, 0.5]) + np.outer(t - 0.3, [3.0, 0.25, -9.81]))
@@ -303,9 +312,9 @@ def test_poly_fit_sigma_edge_cases() -> None:
     assert unknown.cov is None
     assert float(unknown.coef[1]) == pytest.approx(-4.0)
     assert math.isnan(float(unknown.value_at(0.0)[1]))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="degree 1 fit needs at least 2"):
         poly_fit(t[:1], y[:1], np.zeros(1), 1)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="degree 2 fit needs at least 3"):
         poly_fit(t[:2], y[:2], np.zeros(2), 2)
 
 
@@ -332,7 +341,7 @@ def test_parabola_velocity_sigma_matches_monte_carlo() -> None:
     assert spread / reported == pytest.approx(1.0, abs=0.05)
 
 
-# --- scenarios -------------------------------------------------------------------------------
+# Scenarios.
 
 
 @pytest.mark.parametrize("step", [1, 2, 3])
@@ -390,7 +399,7 @@ def test_integrity_scenes() -> None:
     assert int(np.argmax(step)) == 15
 
 
-# --- track noise (it1 change B: T7 and the D3 / impact alignment of J4) -----------------------
+# Track noise, and the alignment of the third difference with the impact rows.
 
 
 def noisy(case: sc.Case, sigma: float, seed: int = 0) -> sc.Case:
@@ -398,12 +407,12 @@ def noisy(case: sc.Case, sigma: float, seed: int = 0) -> sc.Case:
     return replace(case, states=replace(case.states, position=case.states.position + noise))
 
 
-def test_t7_track_noise_recovers_white_noise_whatever_the_gravity() -> None:
+def test_track_noise_recovers_white_noise_whatever_the_gravity() -> None:
     sigma = 0.01
     full = noisy(sc.parabola(frames=60), sigma)
     weak = noisy(sc.parabola(g=0.25 * sc.STANDARD_GRAVITY, frames=60), sigma)
-    found = track_noise(full.states, full.contacts, 0, 8)
-    other = track_noise(weak.states, weak.contacts, 0, 8)
+    found = track_noise(full.states, 0, impact_rows(full.states, full.contacts, 0), 8)
+    other = track_noise(weak.states, 0, impact_rows(weak.states, weak.contacts, 0), 8)
     assert found is not None and other is not None
     assert float(np.linalg.norm(found)) == pytest.approx(math.sqrt(3.0) * sigma, rel=0.25)
     np.testing.assert_allclose(other, found, rtol=1e-9)
@@ -411,23 +420,34 @@ def test_t7_track_noise_recovers_white_noise_whatever_the_gravity() -> None:
 
 def test_track_noise_needs_enough_stencils() -> None:
     case = noisy(sc.parabola(frames=10), 0.01)
-    assert track_noise(case.states, case.contacts, 0, 7) is not None
-    assert track_noise(case.states, case.contacts, 0, 8) is None
+    impacts = impact_rows(case.states, case.contacts, 0)
+    assert track_noise(case.states, 0, impacts, 7) is not None
+    assert track_noise(case.states, 0, impacts, 8) is None
 
 
 def test_noise_stencils_align_the_third_difference_with_the_impact_rows() -> None:
-    """D3[j] spans rows j..j+3, row j + 1 of impact_stencil_mask: with the impact between two
-    rows (off the middle, where one stencil cancels), the stencils left out are exactly those
-    the kink makes nonzero."""
+    """The third difference d3[j] spans rows j..j+3, row j + 1 of impact_stencil_mask: with the
+    impact between two rows (off the middle, where one stencil cancels), the stencils left out
+    are exactly those the kink makes nonzero."""
     case = sc.bounce(impact_frame=15.3)
-    d3, usable = noise_stencils(case.states, case.contacts, 0)
+    d3, usable = noise_stencils(case.states, 0, impact_rows(case.states, case.contacts, 0))
     kinked = np.linalg.norm(d3, axis=1) > 1e-9
     assert int(kinked.sum()) == 3
     np.testing.assert_array_equal(~usable, kinked)
 
 
-def test_j1_the_fall_filter_reads_the_single_stencil_minimum() -> None:
-    from physverify.checks._common import FallParams
+def test_noise_stencils_leave_out_any_excluded_row() -> None:
+    case = sc.bounce(impact_frame=15.3)
+    impacts = impact_rows(case.states, case.contacts, 0)
+    excluded = impacts.copy()
+    excluded[[5, 6]] = True
+    _, usable = noise_stencils(case.states, 0, excluded)
+    _, impact_only = noise_stencils(case.states, 0, impacts)
+    assert np.flatnonzero(impact_only & ~usable).tolist() == [4, 5]
+
+
+def test_the_fall_filter_reads_the_single_stencil_minimum() -> None:
+    from physverify.checks._params import FallParams
     from physverify.physics.tracks import MIN_NOISE_STENCILS
 
     assert FallParams().min_noise_stencils == MIN_NOISE_STENCILS == 8

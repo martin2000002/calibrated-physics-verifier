@@ -1,7 +1,8 @@
 """Overlay video of a verifier report: a top bar with S and the rule, one badge per check.
 
 A FAIL badge is bright red only inside the failing result's frame span (native frames, inclusive)
-and dim red elsewhere; a FAIL without a span stays red on every frame.
+and dim red elsewhere; a FAIL without a span stays red on every frame. ``badge_width`` is a minimum:
+a badge widens to fit its text.
 """
 
 from __future__ import annotations
@@ -60,9 +61,17 @@ def _scale(frame: Frames, style: OverlayStyle) -> float:
     return float(frame.shape[0]) / style.reference_height
 
 
+def _thickness(scale: float) -> int:
+    return max(1, round(scale))
+
+
+def _text_width(text: str, scale: float) -> int:
+    (width, _), _ = cv2.getTextSize(text, FONT, scale, _thickness(scale))
+    return int(width)
+
+
 def _put_text(frame: Frames, text: str, origin: tuple[int, int], scale: float) -> None:
-    thickness = max(1, round(scale))
-    cv2.putText(frame, text, origin, FONT, scale, TEXT_COLOR, thickness, cv2.LINE_AA)
+    cv2.putText(frame, text, origin, FONT, scale, TEXT_COLOR, _thickness(scale), cv2.LINE_AA)
 
 
 def _draw_bar(frame: Frames, text: str, style: OverlayStyle) -> None:
@@ -78,14 +87,15 @@ def _draw_badges(frame: Frames, rows: Sequence[CheckRow], index: int, style: Ove
         round(v * k) for v in (style.badge_height, style.badge_width, style.margin)
     )
     top = round(style.bar_height * k) + margin
+    pad, scale = max(1, margin // 2), style.font_scale * 0.9 * k
     for row in rows:
         if top + height > frame.shape[0]:
             return
-        corner = (margin + width, top + height)
+        text = badge_text(row)
+        corner = (margin + max(width, _text_width(text, scale) + 2 * pad), top + height)
         cv2.rectangle(frame, (margin, top), corner, badge_color(row, index), -1)
-        origin = (margin + max(1, margin // 2), top + round(height * 0.72))
-        _put_text(frame, badge_text(row), origin, style.font_scale * 0.9 * k)
-        top += height + max(1, margin // 2)
+        _put_text(frame, text, (margin + pad, top + round(height * 0.72)), scale)
+        top += height + pad
 
 
 def overlay_frames(frames: Frames, report: VideoReport, style: OverlayStyle) -> Frames:

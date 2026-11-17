@@ -1,4 +1,4 @@
-"""Decision threshold L_C (D5, Juicio 1), honest FPR (D6), TPR per level and L_D (D7, Juicio 3)."""
+"""Decision threshold L_C, honest FPR, TPR per level and the detection limit L_D."""
 
 from __future__ import annotations
 
@@ -8,26 +8,26 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from physverify.calibration.schema import Ci, DetectionLimit, Fpr, LevelTpr, OpenSide, Rate
+from physverify.calibration.artifact import DetectionLimit, Fpr, LevelTpr, OpenSide
 from physverify.calibration.settings import CalibrationSettings
 from physverify.calibration.stats import (
-    clopper_pearson_lower,
     clustered_rate,
     conformal_quantile,
     fit_logistic,
-    grouped_folds,
     median_or_none,
     profile_interval,
-    rate,
 )
 from physverify.calibration.table import (
     CalibrationRow,
     Role,
     corrected,
     require_one_clean_per_scene,
+    require_one_unit,
 )
 from physverify.calibration.verdict import DECIDED, Rule, clip_verdict
 from physverify.schema.checks import Verdict
+from physverify.stats.folds import grouped_folds
+from physverify.stats.intervals import Ci, Rate, clopper_pearson_lower, rate
 
 NOT_DETERMINED = "not_determined"
 """L_D is neither bounded below (too few clips bound the lowest-level rate above 1 - beta) nor
@@ -63,8 +63,10 @@ def fit_tau(clean: Sequence[CalibrationRow], bias: float, alpha: float, toleranc
     while ``clip_verdict`` judges each subject. The coverage still holds: a subject i FAILs only
     if its m_i is a number and m_i - b - k sigma_i > tau, so m_max - b >= m_i - b > tau, and
     P(clean clip FAILs) <= P(m_max - b > tau) <= alpha. A clip is dropped from the rank (counted
-    in ``n_dropped``) only when no subject has a numeric magnitude, and then none can FAIL."""
+    in ``n_dropped``) only when no subject has a numeric magnitude, and then none can FAIL.
+    Every row ranked shares one magnitude unit (``require_one_unit``)."""
     require_one_clean_per_scene(clean)
+    require_one_unit(clean)
     values = [corrected(row, bias) for row in clean if row.scored]
     found = conformal_quantile(values, alpha)
     value = None if found.value is None else max(found.value, tolerance)

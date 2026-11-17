@@ -5,17 +5,14 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from cli_runner import CliRunner
+from cli_runner import CliResult, CliRunner
+from wiring import build_scorer
 
-from physverify.cli.commands.finetune import (
-    DEFAULT_RUN,
-    _beta,
-    _check_current,
-    _check_resume,
-    status_lines,
-)
+from physverify.cli.commands.finetune import DEFAULT_RUN
 from physverify.config.models import Settings
 from physverify.core.errors import UsageError
+from physverify.finetune.layout import PAIRS_FILE, REPORT_FILE, CampaignStore
+from physverify.finetune.pairs_report import check_current
 from physverify.finetune.records import (
     CandidateRecord,
     CandidateScore,
@@ -25,11 +22,12 @@ from physverify.finetune.records import (
     write_record,
     write_records,
 )
+from physverify.finetune.schedule import STATE_FILE, checkpoint_name
 from physverify.finetune.scorers.provisional import ProvisionalScorer
-from physverify.finetune.scoring import build_scorer
 from physverify.finetune.settings import load_finetune
-from physverify.finetune.store import PAIRS_FILE, REPORT_FILE, RUN_FILE, CampaignStore
-from physverify.finetune.trainer import STATE_FILE, checkpoint_name
+from physverify.finetune.status import status_lines
+from physverify.finetune.training_run import check_resume, run_beta
+from physverify.runtime.runs import RUN_FILE
 from physverify.schema.checks import CheckResult, Verdict
 from physverify.schema.io import write_jsonl
 
@@ -60,9 +58,7 @@ def store(make_settings: Callable[..., Settings]) -> CampaignStore:
 
 @pytest.fixture
 def labels(monkeypatch: pytest.MonkeyPatch, fake_labels: frozenset[str]) -> None:
-    monkeypatch.setattr(
-        "physverify.cli.commands.finetune.sizing_labels", lambda settings: fake_labels
-    )
+    monkeypatch.setattr("physverify.app.finetune.sizing_labels", lambda settings: fake_labels)
 
 
 @pytest.mark.parametrize("words", SUBCOMMANDS)
@@ -72,25 +68,27 @@ def test_every_subcommand_has_help(cli: CliRunner, words: tuple[str, ...]) -> No
     assert "Usage" in result.out
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [("generate", "--split", "train"), ("score", "--split", "train")],
-)
-def test_gpu_subcommands_exit_2_on_cpu(
-    cli: CliRunner, env: dict[str, str], argv: tuple[str, ...]
-) -> None:
-    result = cli("--device", "cpu", "finetune", *argv, env=env)
+def test_generate_exits_2_on_cpu(cli: CliRunner, env: dict[str, str]) -> None:
+    result = cli("--device", "cpu", "finetune", "generate", "--split", "train", env=env)
     assert result.code == 2
     assert "--device cuda" in result.err
 
 
+def test_score_passes_the_device_check_on_cpu(
+    cli: CliRunner, env: dict[str, str], store: CampaignStore
+) -> None:
+    result = cli("--device", "cpu", "finetune", "score", "--split", "train", env=env)
+    assert result.code == 2
+    assert f"{store.prompts_path} does not exist: run 'finetune prompts build'" in result.err
+
+
 @pytest.mark.parametrize("step", ["generate", "score"])
-def test_the_eval_split_is_left_to_h3(
+def test_the_eval_split_is_left_to_the_generator_comparison(
     cli: CliRunner, env: dict[str, str], tmp_path: Path, step: str
 ) -> None:
     result = cli("--device", "cuda", "finetune", step, "--split", "eval", env=env)
     assert result.code == 2
-    assert f"physverify h3 {step}" in result.err
+    assert f"physverify compare-generators {step}" in result.err
     assert not (tmp_path / "data").exists() or not any((tmp_path / "data").rglob("*.json*"))
 
 
@@ -108,10 +106,39 @@ def test_prompts_build_writes_and_checks_the_set(
     assert cli("finetune", "prompts", "build", "--check", env=env).code == 1
 
 
+def test_prompts_build_only_appends_extra_train_prompts_once_candidates_exist(
+    cli: CliRunner, env: dict[str, str], make_settings: Callable[..., Settings], labels: None
+) -> None:
+    store = CampaignStore.from_settings(make_settings(profile="precise"))
+    path = store.prompts_path
+
+    def build(*overrides: str) -> CliResult:
+        sets = [arg for key in overrides for arg in ("--set", f"prompt_sets.rigid_tabletop.{key}")]
+        return cli("--profile", "precise", *sets, "finetune", "prompts", "build", env=env)
+
+    assert build().code == 0
+    full = path.read_text(encoding="utf-8")
+    lines = full.splitlines(keepends=True)
+    assert not any("extra:" in line for line in lines[:-120])
+    store.candidate_dir("base", "p").mkdir(parents=True)
+    for current in ("".join(lines[:-121]), "".join(lines[:-1])):
+        path.write_text(current, encoding="utf-8")
+        refused = build("seed=1")
+        assert refused.code == 2 and "candidates exist" in refused.err
+        assert path.read_text(encoding="utf-8") == current
+    path.write_text("".join(lines[:-121]), encoding="utf-8")
+    assert build().code == 2
+    path.write_text("".join(lines[:-120]), encoding="utf-8")
+    appended = build()
+    assert appended.code == 0 and "train: 320" in appended.out
+    assert path.read_text(encoding="utf-8") == full
+    assert build("extra_train.n=119").code == 2 and path.read_text(encoding="utf-8") == full
+
+
 def test_an_unsized_noun_fails_the_build(
     cli: CliRunner, env: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("physverify.cli.commands.finetune.sizing_labels", lambda s: {"ball"})
+    monkeypatch.setattr("physverify.app.finetune.sizing_labels", lambda s: {"ball"})
     result = cli("finetune", "prompts", "build", env=env)
     assert result.code == 2
     assert "size prior" in result.err
@@ -309,7 +336,7 @@ def test_the_pilot_draws_train_prompts_only(cli: CliRunner, env: dict[str, str])
 def test_select_refuses_stale_checkpoint_scores(
     store: CampaignStore, make_score: Score, make_settings: Callable[..., Settings]
 ) -> None:
-    scorer = ProvisionalScorer(make_settings())
+    scorer = ProvisionalScorer(make_settings(), {})
     tag = "lora-abc"
     record = CandidateRecord(
         candidate_id="d__k00",
@@ -326,10 +353,10 @@ def test_select_refuses_stale_checkpoint_scores(
     write_record(store.meta_path(tag, "d", 0), record)
     fields = {"model_tag": tag, "thresholds": scorer.thresholds(), "candidate_config_hash": "h"}
     current = make_score("d__k00", 0.5, scorer_version=scorer.version, **fields)
-    _check_current(store, tag, [current], scorer, "dev")
+    check_current(store, tag, [current], scorer, "dev")
     old = current.model_copy(update={"scorer_version": "0"})
     with pytest.raises(UsageError, match=f"--split dev --model-tag {tag}"):
-        _check_current(store, tag, [old], scorer, "dev")
+        check_current(store, tag, [old], scorer, "dev")
 
 
 def test_resume_compares_every_run_field_but_commit_and_beta_source(tmp_path: Path) -> None:
@@ -343,7 +370,7 @@ def test_resume_compares_every_run_field_but_commit_and_beta_source(tmp_path: Pa
         "beta_source": "--beta",
     }
     path.write_text(json.dumps(record), encoding="utf-8")
-    _check_resume(path, {**record, "commit": "c2", "beta_source": "beta_grid.json"})
+    check_resume(path, {**record, "commit": "c2", "beta_source": "beta_grid.json"})
     changes = [
         ("train", {"lr": 5e-5, "seed": 0}),
         ("lora", {"rank": 8}),
@@ -352,17 +379,17 @@ def test_resume_compares_every_run_field_but_commit_and_beta_source(tmp_path: Pa
     ]
     for key, value in changes:
         with pytest.raises(UsageError, match=key):
-            _check_resume(path, {**record, key: value})
+            check_resume(path, {**record, key: value})
     with pytest.raises(UsageError, match="new_key"):
-        _check_resume(path, {**record, "new_key": 1})
+        check_resume(path, {**record, "new_key": 1})
 
 
 def test_a_run_from_before_base_model_tracking_must_be_restarted(tmp_path: Path) -> None:
     path = tmp_path / RUN_FILE
     record = {"pairs_sha256": "p", "train": {"lr": 1e-4}, "commit": "c1"}
     path.write_text(json.dumps(record), encoding="utf-8")
-    with pytest.raises(UsageError, match="predates base-model tracking.*must be restarted"):
-        _check_resume(path, {**record, "base_model": {"revision": "r"}})
+    with pytest.raises(UsageError, match=r"predates base-model tracking.*must be restarted"):
+        check_resume(path, {**record, "base_model": {"revision": "r"}})
 
 
 def test_status_reads_a_pairs_report_without_the_scored_prompt_yield(
@@ -396,13 +423,13 @@ def test_the_beta_grid_choice_is_tied_to_its_pairs(
     store: CampaignStore, make_settings: Callable[..., Settings]
 ) -> None:
     cfg = load_finetune(make_settings())
-    assert _beta(store, cfg, None, "p") == (cfg.train.beta, "finetune.train.beta")
+    assert run_beta(store, cfg, None, "p") == (cfg.train.beta, "finetune.train.beta")
     store.beta_path().parent.mkdir(parents=True)
     store.beta_path().write_text(json.dumps({"chosen": 500.0, "pairs_sha256": "p"}), "utf-8")
-    assert _beta(store, cfg, None, "p") == (500.0, str(store.beta_path()))
-    assert _beta(store, cfg, 7.0, "q") == (7.0, "--beta")
+    assert run_beta(store, cfg, None, "p") == (500.0, str(store.beta_path()))
+    assert run_beta(store, cfg, 7.0, "q") == (7.0, "--beta")
     with pytest.raises(UsageError, match="other pairs"):
-        _beta(store, cfg, None, "q")
+        run_beta(store, cfg, None, "q")
 
 
 def test_status_without_prompts(cli: CliRunner, env: dict[str, str]) -> None:
@@ -463,12 +490,13 @@ def test_train_obeys_the_pilot_stop_rule(
     assert sample.code == 0 and len(sample.out.splitlines()) == 10
     assert cli(*review, "--better", "6", env=env).code == 0
     enforce = ("--set", "finetune.stop_rule.enforce=true", "--device", "cpu")
+    enforce += ("--set", "finetune.stop_rule.min_pairs=11")
     train = (*enforce, "finetune", "train", "--scorer", "provisional", "--allow-provisional")
     result = cli(*train, env=env)
     verdict = json.loads((store.pairs_dir("provisional") / "stop_rule.json").read_text())
     assert result.code == 2
     if fires:
-        assert "pilot stop rule fired: pairs per scored prompt 0.25 < 0.3" in result.err
+        assert "pilot stop rule fired: fit pairs 10 < 11; the generator" in result.err
         assert not verdict["passed"] and verdict["deviation"] is None
         declared = cli(*train, "--stop-rule-deviation", "pilot too small", env=env)
         assert declared.code == 2 and "--device cuda" in declared.err
@@ -477,6 +505,8 @@ def test_train_obeys_the_pilot_stop_rule(
     else:
         assert "--device cuda" in result.err and "stop rule" not in result.err
         assert verdict["passed"] and verdict["measured"]["better"] == 6
+    assert verdict["yield_criterion"] == {"name": "min_pairs", "threshold": 11}
+    assert verdict["measured"]["pairs_per_scored_prompt"] == n_pairs / 40
 
 
 def test_the_stop_rule_is_only_reported_when_not_enforced(

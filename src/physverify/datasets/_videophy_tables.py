@@ -1,4 +1,4 @@
-"""VideoPhy label tables (ADR 0011 D1-D4): settings, CSV rows, the lexical object-object rule and
+"""VideoPhy label tables: settings, CSV rows, the lexical object-object rule and
 the mapping from a video URL to its member in the published zip.
 """
 
@@ -11,14 +11,15 @@ import re
 import urllib.parse
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 from pydantic import Field
 
-from physverify.config.models import FrozenModel
 from physverify.core.errors import ConfigError, UsageError
+from physverify.core.models import FrozenModel
+from physverify.core.parsing import to_float
+from physverify.datasets._base import LabelledVideo
 from physverify.schema.clip import Split
 
 SECTION = "videophy"
@@ -101,36 +102,12 @@ class VideophySettings(FrozenModel):
         return self.subsets[name]
 
 
-@dataclass(frozen=True)
-class VideophyRow:
-    """One labelled video. ``human_raw`` and ``reference_raw`` keep the published values
-    (NaN when the table has none); binarisation is the comparison's job (ADR 0011 D3-D4)."""
-
-    part: str
-    version: str
-    split: Split
-    clip_id: str
-    video_url: str
-    caption: str
-    generator: str
-    human_raw: float
-    human_cut: float
-    reference_raw: float
-    reference_cut: float
-    reference_name: str
-    violated_rules: str
+VideophyRow = LabelledVideo
 
 
 def clip_id_of(version: str, video_url: str) -> str:
     digest = hashlib.sha1(video_url.encode("utf-8"), usedforsecurity=False).hexdigest()
     return f"{version}-{digest[:CLIP_ID_DIGITS]}"
-
-
-def to_float(text: str | None) -> float:
-    try:
-        return float(text) if text not in (None, "") else math.nan
-    except ValueError:
-        return math.nan
 
 
 def read_table(path: Path) -> list[dict[str, str]]:
@@ -159,7 +136,7 @@ def has_term(words: Sequence[str], term: str) -> bool:
 
 
 def lexical_reason(caption: str, rules: FilterSettings) -> str | None:
-    """None when the caption passes the object-object rule, else why it is out (ADR 0011 D2a)."""
+    """None when the caption passes the object-object rule, else why it is out."""
     words = tokens(caption)
     if not any(has_term(words, t) for t in rules.rigid_event):
         return NO_RIGID_EVENT
@@ -201,19 +178,6 @@ def build_rows(
 
 def reference_scores(records: Iterable[Mapping[str, str]], column: str) -> dict[str, float]:
     return {r["video_url"]: to_float(r.get(column)) for r in records}
-
-
-def copied_human_agreement(
-    labels: Iterable[Mapping[str, str]], reference: Iterable[Mapping[str, str]], column: str
-) -> float:
-    """Share of joined rows whose AutoEval table repeats the human value (ADR 0011 D4)."""
-    human = {r["video_url"]: to_float(r.get(column)) for r in labels}
-    pairs = [
-        (human[r["video_url"]], to_float(r.get(column)))
-        for r in reference
-        if r["video_url"] in human
-    ]
-    return sum(a == b for a, b in pairs) / len(pairs) if pairs else math.nan
 
 
 def url_member(video_url: str, prefix: str) -> str:

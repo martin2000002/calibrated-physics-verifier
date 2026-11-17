@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 from fakes import FakeTrack
+from settings_factory import SettingsFactory
 from support import (
-    SettingsFactory,
     chain_keys,
     entry,
     profile_of,
@@ -18,10 +18,11 @@ from support import (
     with_sigma,
 )
 from synthetic_clip import SyntheticClip
+from wiring import resolve_plan
 
 from physverify.extraction._base import GROUND_TRUTH, StageProvider
 from physverify.extraction.cache import StageCache, stage_key
-from physverify.extraction.plan import StagePlan, resolve_plan
+from physverify.extraction.plan import StagePlan
 from physverify.extraction.providers.gt_lift import GroundTruthLift
 from physverify.extraction.providers.lift_backproject import BackprojectLift
 from physverify.schema.clip import SamplingSpec
@@ -62,6 +63,7 @@ def key_of(
         "gt_version": None,
         "error_profile": P0,
         "device": "cpu",
+        "dataset": None,
     }
     kwargs.update(changes)
     return stage_key(step, **kwargs)
@@ -115,7 +117,8 @@ def test_a_size_prior_override_invalidates_only_the_scale(
 ) -> None:
     """KINEMATICS and CONTACTS read LIFT, not SCALE, so a prior edit reaches SCALE alone."""
     before = resolve_plan(make_settings(), real_providers, dataset="x")
-    after = resolve_plan(make_settings("size_priors.ball.mean_m=0.2"), real_providers, dataset="x")
+    edited = make_settings("size_priors.primitive.mean_m=0.2")
+    after = resolve_plan(edited, real_providers, dataset="x")
     keys = [
         chain_keys(plan, fixture_clip.manifest, gt_version=None, profile=None)
         for plan in (before, after)

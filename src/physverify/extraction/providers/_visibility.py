@@ -1,16 +1,18 @@
 """In-frame state and occlusion of a tracked object inside an interior gap of its masks.
 
-ADR 0005 4.2 as amended on 2026-10-20 (ADR 0015, amendment 3). A gap is a maximal run of rows
-without a usable mask that has a visible row before and after it. The object stays in frame
-through the gap unless a mask enclosing it touches the image border. Inside the gap its box is
-interpolated linearly between the two enclosing masks, and the occlusion estimate is the share
-of that box covered by the other tracked masks of the row. Declared approximations: a box
-instead of the silhouette, linear motion inside the gap, no depth ordering, and an untracked
-occluder is not seen.
+A gap is a maximal run of rows without a usable mask that has a visible row before and after it.
+The object stays in frame through the gap unless a mask enclosing it touches the image border.
+Inside the gap its box is interpolated linearly between the two enclosing masks, and the
+occlusion estimate is the share of that box covered by the other tracked masks of the row.
+Declared approximations: a box instead of the silhouette, linear motion inside the gap, no depth
+ordering, and an untracked occluder is not seen.
 
-The estimate is decisive only at its ends (J1 of the it1 judgement): a covered share >= the
-occlusion threshold explains the gap, a share of exactly 0 does not, and anything in between is
-unknown (NaN), so the check abstains instead of counting a disappearance perception cannot tell.
+The estimate is decisive only at its ends: a covered share >= the occlusion threshold explains
+the gap, a share of exactly 0 does not, and anything in between is unknown (NaN), so the check
+abstains instead of counting a disappearance perception cannot tell.
+
+On visible rows the same box share, restricted to the tracked objects nearer the camera, tells
+whether the object's own mask may be cut by one of them (``nearer_cover``).
 """
 
 from __future__ import annotations
@@ -90,7 +92,7 @@ def covered_fraction(box: Box, others: BoolArray) -> float:
     height, width = others.shape
     c0, c1 = max(0, round(box.x0)), min(width, round(box.x1))
     r0, r1 = max(0, round(box.y0)), min(height, round(box.y1))
-    area = max(0, c1 - c0) * max(0, r1 - r0)
+    area: int = max(0, c1 - c0) * max(0, r1 - r0)
     if area == 0:
         return math.nan
     return float(others[r0:r1, c0:c1].sum()) / area
@@ -135,3 +137,24 @@ def _fill_gap(
         covered = np.delete(masks[row], n, axis=0).any(axis=0)
         in_frame[row, n] = True
         occlusion[row, n] = decisive_occlusion(covered_fraction(box, covered), occluded_at)
+
+
+def nearer_cover(masks: BoolArray, depth: FloatArray, visible: BoolArray) -> FloatArray:
+    """(T, N) share of each mask box (masks (T, N, H, W)) covered by the masks of the other
+    objects strictly nearer on the row, by ``depth`` on visible rows with a finite depth; 0
+    without a nearer one, NaN for an empty mask or an object without such a depth."""
+    shown = np.asarray(visible, dtype=bool) & np.isfinite(depth)
+    z = np.where(shown, np.asarray(depth, dtype=np.float64), math.nan)
+    cover = np.full(z.shape, math.nan)
+    for row in range(z.shape[0]):
+        for n in range(z.shape[1]):
+            cover[row, n] = _nearer_share(masks[row], z[row], n)
+    return cover
+
+
+def _nearer_share(masks: BoolArray, z: FloatArray, n: int) -> float:
+    box = mask_box(masks[n])
+    if box is None or not math.isfinite(z[n]):
+        return math.nan
+    nearer = z < z[n]
+    return covered_fraction(box, masks[nearer].any(axis=0))

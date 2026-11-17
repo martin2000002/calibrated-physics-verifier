@@ -15,9 +15,9 @@ from typing import Any
 import pytest
 from cli_runner import CliResult, CliRunner
 
-from physverify.cli import context
-from physverify.cli.commands import timing
+from physverify.app import plugins, timing
 from physverify.extraction.weights import ALLOW_PATTERNS, hub_cache
+from physverify.generation import wan21
 from physverify.schema.clip import ClipManifest
 from physverify.timing.records import (
     EXTRACT_SPAN_S,
@@ -26,9 +26,10 @@ from physverify.timing.records import (
     TargetStatus,
     generate_measure,
 )
-from physverify.timing.report import RESULTS, SAMPLES, STATS, SUMMARY, TOTAL_LABEL, load_results
-from physverify.timing.services import TimingServices
+from physverify.timing.report import SUMMARY, TOTAL_LABEL
+from physverify.timing.results_io import RESULTS, SAMPLES, STATS, load_results
 from physverify.timing.settings import load_timing
+from physverify.timing.target_services import TimingServices
 
 FAKE_DATASET = "fake_ds"
 SCRIPTED_COST = {generate_measure(1, "per_video_s"): 10.0, EXTRACT_SPAN_S: 4.0, VERIFY_WALL_S: 1.0}
@@ -43,20 +44,22 @@ TimingCli = Callable[..., CliResult]
 def install(
     monkeypatch: pytest.MonkeyPatch, make_services: Callable[..., TimingServices]
 ) -> Install:
-    """Registries with only the given timing targets and the fake dataset."""
+    """Registries with only the given timing targets and the fake dataset; no checks, so no
+    profile's [check_variants] selection applies."""
     dataset = make_services().datasets[FAKE_DATASET]
 
     def register(*targets: type[Any]) -> None:
         registry = {cls.name: cls for cls in targets}
         patched: Mapping[str, Callable[[], Mapping[str, Any]]] = {
-            **context.PLUGIN_KINDS,
+            **plugins.PLUGIN_KINDS,
             "timing_targets": lambda: registry,
             "datasets": lambda: {FAKE_DATASET: dataset},
             "providers": dict,
             "checks": dict,
             "policies": dict,
         }
-        monkeypatch.setattr(context, "PLUGIN_KINDS", MappingProxyType(patched))
+        monkeypatch.setattr(plugins, "PLUGIN_KINDS", MappingProxyType(patched))
+        monkeypatch.setattr(plugins, "CONFIGURED", MappingProxyType({}))
 
     return register
 
@@ -92,9 +95,7 @@ def run_dir_of(output: str) -> Path:
     return Path(line.removeprefix("run: "))
 
 
-def test_the_command_is_implemented(timing_cli: TimingCli) -> None:
-    assert timing.IMPLEMENTED
-    assert timing.OWNER == "A3"
+def test_the_command_has_help(timing_cli: TimingCli) -> None:
     result = timing_cli("timing", "--help")
     assert result.code == 0
     for command in ("list", "env", "fetch", "run", "summarize", "budget"):
@@ -167,7 +168,7 @@ def test_the_selection_is_read_only_when_a_target_needs_it(
 ) -> None:
     """Like wan21_generate, an earlier target can create the clips that the next one selects."""
     produced: list[str] = []
-    fake = context.PLUGIN_KINDS["datasets"]()[FAKE_DATASET]
+    fake = plugins.PLUGIN_KINDS["datasets"]()[FAKE_DATASET]
 
     def late_clips(self: Any, subset: str | None = None) -> list[ClipManifest]:
         return list(fake.clips(self, subset)) if produced else []
@@ -179,8 +180,8 @@ def test_the_selection_is_read_only_when_a_target_needs_it(
     own = fake.clips(None)[:1]
     install(make_fake_target("producer", script=produce, own_clips=own), make_fake_target("cpu_a"))
     late = type("LateDataset", (fake,), {"clips": late_clips})
-    kinds = {**context.PLUGIN_KINDS, "datasets": lambda: {FAKE_DATASET: late}}
-    monkeypatch.setattr(context, "PLUGIN_KINDS", MappingProxyType(kinds))
+    kinds = {**plugins.PLUGIN_KINDS, "datasets": lambda: {FAKE_DATASET: late}}
+    monkeypatch.setattr(plugins, "PLUGIN_KINDS", MappingProxyType(kinds))
     argv = ("--target", "producer", "--target", "cpu_a", "--dataset", FAKE_DATASET, *QUICK)
     result = timing_cli("timing", "run", *argv)
     assert result.code == 0, result.out + result.err
@@ -278,13 +279,13 @@ def test_fetch_snapshots_before_verifying_so_a_cut_download_resumes(
 ) -> None:
     spec = SimpleNamespace(ref="org/wan/model_index.json", revision="rev1")
     calls: list[tuple[Any, ...]] = []
-    monkeypatch.setattr(timing, "wan_weight_spec", lambda gen: spec)
+    monkeypatch.setattr(wan21, "wan_weight_spec", lambda gen: spec)
 
     def verify(weight: Any, paths: Any, downloader: Any) -> Path:
         calls.append(("fetch", weight))
         return Path("w")
 
-    monkeypatch.setattr(timing, "fetch", verify)
+    monkeypatch.setattr(wan21, "fetch", verify)
 
     class Downloader:
         def hf_snapshot(self, repo: str, revision: str, cache: Path, allow: Any) -> Path:
@@ -299,7 +300,7 @@ def test_fetch_snapshots_before_verifying_so_a_cut_download_resumes(
 
     settings = make_settings()
     paths, gen = settings.paths, load_timing(settings).generation
-    assert timing.fetch_generator(gen, paths, Downloader()) == Path("w")
+    assert wan21.fetch_generator(gen, paths, Downloader()) == Path("w")
     assert calls == [
         ("snapshot", "org/wan", "rev1", hub_cache(paths), (*ALLOW_PATTERNS, "model_index.json")),
         ("fetch", spec),

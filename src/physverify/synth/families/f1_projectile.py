@@ -1,4 +1,4 @@
-"""f1: two balls launched at frame 0, moving nearly in the image plane (ADR 0004 §3.4)."""
+"""f1: two balls launched at frame 0, moving nearly in the image plane."""
 
 from __future__ import annotations
 
@@ -8,12 +8,11 @@ from typing import ClassVar
 import numpy as np
 from pydantic import BaseModel
 
+from physverify.core.models import expect_params
 from physverify.schema.scene import ObjectSpec, SceneSpec
-from physverify.synth.layout import palette
-from physverify.synth.scene_kit import (
+from physverify.synth.family_toolkit import (
     FamilyCommon,
     RejectedSampleError,
-    checked,
     clip_times,
     framed_scene,
     gravity_vector,
@@ -26,6 +25,7 @@ from physverify.synth.scene_kit import (
     sphere_path,
     with_retries,
 )
+from physverify.synth.placement import palette
 
 NAME = "f1_projectile"
 LABEL = "ball"
@@ -49,7 +49,7 @@ class ProjectileFamily:
     Params: ClassVar[type[BaseModel]] = Params
 
     def sample(self, rng: np.random.Generator, params: BaseModel) -> SceneSpec:
-        chosen = checked(params, Params)
+        chosen = expect_params(params, Params)
         return with_retries(NAME, rng, lambda r: _draw(r, chosen))
 
 

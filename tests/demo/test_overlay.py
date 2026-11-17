@@ -106,6 +106,17 @@ def test_overlay_marks_the_failure_only_inside_its_span(write_video: Callable[..
     assert "PROVISIONAL" in bar_text(report) and "thr-1" in bar_text(report)
 
 
+def test_badge_widens_to_fit_a_long_reason(write_video: Callable[..., Path]) -> None:
+    row = _row("R4_missing", "ABSTAIN").model_copy(
+        update={"abstain_reasons": ["INTERVAL_CROSSES_THRESHOLD"]}
+    )
+    report = _report(write_video(height=HEIGHT, width=640)).model_copy(update={"checks": [row]})
+    out = overlay_frames(np.zeros((1, HEIGHT, 640, 3), dtype=np.uint8), report, STYLE)
+    top = STYLE.bar_height + STYLE.margin
+    lit = np.flatnonzero((out[0, top + 2] == UNDECIDED_COLOR).all(axis=1))
+    assert lit.max() > STYLE.margin + STYLE.badge_width + 50
+
+
 def test_side_by_side_matches_heights() -> None:
     left = np.zeros((5, 96, 128, 3), dtype=np.uint8)
     right = np.zeros((4, 48, 32, 3), dtype=np.uint8)

@@ -1,4 +1,4 @@
-"""PISA real drops (ADR 0007 §4.2): prompt queries, seeded selection, verified member extraction."""
+"""PISA real drops: prompt queries, seeded selection, verified member extraction."""
 
 from __future__ import annotations
 
@@ -11,17 +11,18 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
+from settings_factory import SettingsFactory
 
 from physverify.config.models import Settings
+from physverify.core.digests import file_sha256
+from physverify.core.download import MANIFEST_FILE, ChecksumError, part_path, read_manifest
 from physverify.core.errors import MissingInputError, UsageError
-from physverify.datasets._download import MANIFEST_FILE, ChecksumError, part_path, read_manifest
 from physverify.datasets.pisa_real import (
     INDEX_FILE,
     PisaRealDataset,
     derive_queries,
     select_ids,
 )
-from physverify.extraction.weights import sha256_of
 from physverify.schema.clip import ObjectQuery, TimeSource
 
 SIZE = (32, 24)
@@ -33,8 +34,6 @@ PROMPTS = {
     "0002": "The red cup is dropped.",
     "0003": "A white bottle tumbles and rolls.",
 }
-
-SettingsFactory = Callable[..., Settings]
 
 
 class Opener:
@@ -88,9 +87,6 @@ def dest_of(settings: Settings) -> Path:
     return settings.paths.raw_dir / PisaRealDataset.name
 
 
-# --- Pure helpers -----------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("prompt", "phrase"),
     [
@@ -121,9 +117,6 @@ def test_selection_is_seeded_and_puts_size_priors_first() -> None:
     assert sorted(select_ids(prompts, 0, 0, has_prior)) == sorted(prompts)
 
 
-# --- Fetch and clips --------------------------------------------------------------------------
-
-
 def test_fetch_extracts_the_selected_clips_and_records_them(
     settings: Settings, movie: bytes
 ) -> None:
@@ -142,7 +135,7 @@ def test_fetch_extracts_the_selected_clips_and_records_them(
     assert [f.relative for f in manifest.files] == [
         f"{i}/{m}" for i in expected for m in ("movie.mp4", "clip_info.json")
     ]
-    assert all(f.sha256 == sha256_of(dest / f.relative) for f in manifest.files)
+    assert all(f.sha256 == file_sha256(dest / f.relative) for f in manifest.files)
 
 
 def test_a_second_fetch_reuses_the_intact_files(settings: Settings, movie: bytes) -> None:
@@ -202,7 +195,7 @@ def test_a_corrupt_member_is_never_promoted(settings: Settings, movie: bytes) ->
 
 
 def test_clips_before_fetch_point_to_the_fetch_command(settings: Settings) -> None:
-    with pytest.raises(MissingInputError, match="data fetch pisa_real"):
+    with pytest.raises(MissingInputError, match="download fetch pisa_real"):
         PisaRealDataset(settings, opener=refuse).clips("local")
 
 

@@ -1,4 +1,4 @@
-"""PISA real drops (ADR 0007 §4.2, §5.6): ``movie.mp4`` and ``clip_info.json`` of selected clips,
+"""PISA real drops: ``movie.mp4`` and ``clip_info.json`` of selected clips,
 read by HTTP range from ``pisabench/real.zip`` at a pinned revision. There is no ground truth;
 the capture rate ``real_fps`` is declared, not measured.
 """
@@ -17,31 +17,30 @@ from typing import TYPE_CHECKING, ClassVar
 import numpy as np
 from pydantic import Field
 
-from physverify.config.models import FrozenModel, SizePriorTable
-from physverify.core.errors import MissingInputError, UsageError
-from physverify.core.log import get_logger
-from physverify.core.video import Mp4VideoSource
-from physverify.datasets._base import GroundTruthStore, VideoSource
-from physverify.datasets._download import (
+from physverify.config.models import SIZE_PRIORS_SECTION, SizePriorTable
+from physverify.core.atomic import write_text_atomic
+from physverify.core.digests import file_sha256
+from physverify.core.download import (
     MANIFEST_FILE,
     FetchedFile,
     FetchManifest,
     extract_member,
     intact,
-    load_annotations,
     read_manifest,
-    relative_to_data,
     remote_zip,
-    resolve_data_path,
     retrying,
     write_manifest,
 )
+from physverify.core.errors import MissingInputError, UsageError
+from physverify.core.log import get_logger
+from physverify.core.models import FrozenModel
+from physverify.core.video import Mp4VideoSource
+from physverify.datasets._base import GroundTruthStore, VideoSource
+from physverify.datasets._layout import load_annotations, relative_to_data, resolve_data_path
 from physverify.datasets._queries import derive_queries
-from physverify.diagnosis.atomic_io import write_text_atomic
-from physverify.extraction.providers._common import lookup_label
-from physverify.extraction.providers.scale_size_prior import SIZE_PRIORS_SECTION
-from physverify.extraction.weights import sha256_of
 from physverify.schema.clip import ClipManifest, ObjectQuery, Split, TimeSource
+from physverify.sizing.model import prior_aliases
+from physverify.sizing.priors import lookup_label, prior_keys
 
 if TYPE_CHECKING:
     from physverify.config.models import Settings
@@ -54,7 +53,7 @@ ARCHIVE_ROOT = "real"
 MOVIE = "movie.mp4"
 CLIP_INFO = "clip_info.json"
 INDEX_FILE = "index.json"
-FETCH_HINT = "physverify data fetch pisa_real"
+FETCH_HINT = "physverify download fetch pisa_real"
 CLIP_INFO_PATTERN = re.compile(rf"^{ARCHIVE_ROOT}/([^/]+)/{re.escape(CLIP_INFO)}$")
 
 log = get_logger("datasets.pisa_real")
@@ -116,7 +115,8 @@ class PisaRealDataset:
 
     def __init__(self, settings: Settings, opener: ArchiveOpener | None = None) -> None:
         self._s = settings.section(SECTION, PisaRealSettings)
-        self._priors = settings.section(SIZE_PRIORS_SECTION, SizePriorTable).root
+        priors = settings.section(SIZE_PRIORS_SECTION, SizePriorTable).root
+        self._prior_keys = prior_keys(priors, prior_aliases())
         paths = settings.paths
         self._root = paths.raw_dir / self.name
         self._data_dir = paths.data_dir
@@ -131,7 +131,7 @@ class PisaRealDataset:
 
     def has_prior(self, prompt: str) -> bool:
         return any(
-            lookup_label(q.phrase, self._priors) is not None
+            lookup_label(q.phrase, self._prior_keys) is not None
             for q in derive_queries(prompt, self._s.fall_verbs)
         )
 
@@ -210,7 +210,7 @@ class PisaRealDataset:
             return record
         size = extract_member(archive.get(), f"{ARCHIVE_ROOT}/{relative}", target)
         log.info("%s: %d bytes", relative, size)
-        return FetchedFile(relative=relative, size=size, sha256=sha256_of(target))
+        return FetchedFile(relative=relative, size=size, sha256=file_sha256(target))
 
     def _manifest(
         self, clip_id: str, queries: Mapping[str, tuple[ObjectQuery, ...]]

@@ -5,7 +5,6 @@ from __future__ import annotations
 EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_USAGE = 2
-EXIT_NOT_IMPLEMENTED = 3
 EXIT_LOCK_BUSY = 75
 
 
@@ -29,14 +28,14 @@ class ResourceBudgetError(PhysverifyError):
     exit_code = EXIT_USAGE
 
 
-class NotImplementedCommandError(PhysverifyError):
-    exit_code = EXIT_NOT_IMPLEMENTED
-
-
 class LockBusyError(PhysverifyError):
     """The heavy-job lock is held by another process and the timeout expired."""
 
     exit_code = EXIT_LOCK_BUSY
+
+
+class TimingError(PhysverifyError):
+    pass
 
 
 class MissingInputError(PhysverifyError):

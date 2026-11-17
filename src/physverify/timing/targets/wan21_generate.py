@@ -1,4 +1,4 @@
-"""Per-video cost of the thesis generator, Wan2.1-T2V-1.3B, on the H200 (ADR 0008, D7-D9).
+"""Per-video cost of the thesis generator, Wan2.1-T2V-1.3B, on the H200.
 
 Each configured prompt is one clip. A call generates it once per batch size B and reports, as
 ``generate.b{B}.*``: ``wall_s`` (device sync to device sync), ``per_video_s = wall_s / B``,
@@ -11,28 +11,24 @@ B > 1 drops that batch size for the rest of the run (noted in ``describe``); at 
 from __future__ import annotations
 
 import gc
-import importlib.util
 from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any, ClassVar, Final
 
-import numpy as np
 from numpy.typing import NDArray
 
 from physverify.config.models import Settings
-from physverify.datasets.local_video import (
-    MANIFEST_FILE,
-    ClipEntry,
-    LocalManifest,
-    LocalVideoDataset,
-    to_queries,
-)
-from physverify.schema.clip import ClipManifest, Split, TimeSource
-from physverify.synth.store import atomic_write_bytes
-from physverify.timing._base import TimingContext
-from physverify.timing.generation import (
+from physverify.core.atomic import write_bytes_atomic
+from physverify.core.errors import TimingError
+from physverify.core.local_manifest import MANIFEST_FILE, ClipEntry, LocalManifest, to_queries
+from physverify.core.video import VIDEO_SUFFIX, write_mp4
+from physverify.datasets.local_video import LocalVideoDataset
+from physverify.generation.frames import to_uint8
+from physverify.generation.settings import GenerationSettings, PromptSpec
+from physverify.generation.wan21 import (
     StepTimer,
+    batch_frames,
     call_kwargs,
     is_out_of_memory,
     load_wan_pipeline,
@@ -41,26 +37,18 @@ from physverify.timing.generation import (
     step_measures,
     torch_generator,
 )
+from physverify.schema.clip import ClipManifest, Split, TimeSource
+from physverify.timing._base import TimingContext
 from physverify.timing.hooks import TargetHooks
-from physverify.timing.mp4 import RGB_CHANNELS, VIDEO_SUFFIX, to_uint8, write_mp4
-from physverify.timing.records import (
-    GENERATE_LOAD_CUDA_MB,
-    GENERATE_LOAD_S,
-    TimingError,
-    generate_measure,
-)
-from physverify.timing.services import TimingServices
-from physverify.timing.settings import GenerationSettings, PromptSpec, load_timing
+from physverify.timing.records import GENERATE_LOAD_CUDA_MB, GENERATE_LOAD_S, generate_measure
+from physverify.timing.settings import load_timing
+from physverify.timing.target_services import TimingServices
+from physverify.timing.targets._modules import module_found
 
-BATCH_NDIM: Final = 5  # (videos, frames, height, width, channels)
 MISSING_DIFFUSERS: Final = "diffusers is not installed: sync the 'generation' dependency group"
 
 PipeFactory = Callable[[Path, GenerationSettings, str], Any]
 GeneratorFactory = Callable[[str, int], Any]
-
-
-def module_found(name: str) -> bool:
-    return importlib.util.find_spec(name) is not None
 
 
 def subset_dir(settings: Settings, gen: GenerationSettings) -> Path:
@@ -82,16 +70,6 @@ def prompt_clip(prompt: PromptSpec, directory: Path, gen: GenerationSettings) ->
         object_queries=to_queries(prompt.queries),
         prompt=prompt.text,
     )
-
-
-def batch_frames(output: Any, batch_size: int) -> NDArray[Any]:
-    frames = np.asarray(output.frames)
-    if frames.ndim != BATCH_NDIM or len(frames) != batch_size or frames.shape[-1] != RGB_CHANNELS:
-        raise TimingError(
-            f"expected {batch_size} RGB videos (B, T, H, W, 3) from the pipeline, "
-            f"got {frames.shape}"
-        )
-    return frames
 
 
 class Wan21Generate(TargetHooks):
@@ -246,7 +224,7 @@ class Wan21Generate(TargetHooks):
         self._written.setdefault(prompt.id, ClipEntry(video=video.name, queries=prompt.queries))
         manifest = LocalManifest(clips=list(self._written.values()))
         payload = manifest.model_dump_json(exclude_none=True, indent=2).encode("utf-8")
-        atomic_write_bytes(video.parent / MANIFEST_FILE, payload)
+        write_bytes_atomic(video.parent / MANIFEST_FILE, payload)
         return clock() - start
 
 

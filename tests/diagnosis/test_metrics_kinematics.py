@@ -1,19 +1,19 @@
-"""kinematics/derivatives: velocity and acceleration errors, split around impacts (ADR 0007 §7)."""
+"""kinematics/derivatives: velocity and acceleration errors, split around impacts."""
 
 from __future__ import annotations
 
 import dataclasses
 import math
 from collections.abc import Mapping
-from types import MappingProxyType
 
 import numpy as np
 import pytest
+from metric_cases import metric_case
 from numpy.typing import NDArray
 from synthetic_clip import manifest
 
-from physverify.diagnosis.cases import MetricCase, MetricOutcome
-from physverify.diagnosis.metrics.kinematics_derivs import DerivativeMetric
+from physverify.diagnosis.measurement_cases import MetricOutcome
+from physverify.diagnosis.metrics.kinematics_derivatives import DerivativeMetric
 from physverify.diagnosis.settings import MetricSettings
 from physverify.schema.constants import ENV_ID, STANDARD_GRAVITY
 from physverify.schema.contacts import ContactKind, ContactRecord, ContactTable, ManifoldKind
@@ -72,7 +72,7 @@ def predicted(
     acceleration[:, 0, 2] += acc_error
     return dataclasses.replace(
         base,
-        velocity=base.velocity + [velocity_bias, 0.0, 0.0],
+        velocity=base.velocity + np.array([velocity_bias, 0.0, 0.0]),
         acceleration=acceleration,
         velocity_sigma=np.full((FRAMES, 1, 3), sigma),
         acceleration_sigma=np.full((FRAMES, 1, 3), sigma),
@@ -110,15 +110,7 @@ def measure(
     truth_table: ObjectStateTable,
     context: Mapping[Stage, StageOutput] | None = None,
 ) -> MetricOutcome:
-    case = MetricCase(
-        clip=manifest(),
-        pred=pred,
-        truth=truth_table,
-        context=MappingProxyType(dict(context or {})),
-        gt=None,
-        options=OPTIONS,
-        plan=None,
-    )
+    case = metric_case(pred, truth_table, options=OPTIONS, context=context)
     return DerivativeMetric(OPTIONS).samples(case)
 
 
@@ -134,7 +126,7 @@ def test_velocity_bias_in_reference_speeds() -> None:
 def test_slow_objects_are_normalized_by_length_over_duration() -> None:
     bias, speed = 0.05, 0.01
     slow = truth(speed)
-    pred = dataclasses.replace(slow, velocity=slow.velocity + [bias, 0.0, 0.0])
+    pred = dataclasses.replace(slow, velocity=slow.velocity + np.array([bias, 0.0, 0.0]))
     v_ref = LENGTH / float(slow.t[-1] - slow.t[0])
     vel = measure(pred, slow).samples["vel_rel"].reshape(FRAMES, 3)
     np.testing.assert_allclose(vel[:, 0], bias / v_ref, atol=TOL)
@@ -164,6 +156,31 @@ def test_impact_frames_are_split_from_free_flight() -> None:
     assert free.shape[0] == FRAMES - int(NEAR.sum())
     np.testing.assert_allclose(impact[:, 2], 2.0, atol=TOL)
     np.testing.assert_allclose(free[:, 2], 0.1, atol=TOL)
+
+
+def resting_until(frame: float) -> ContactTable:
+    table = contacts(ContactKind.RESTING)
+    record = dataclasses.replace(table.records[0], t_start=0.0, t_end=frame)
+    return dataclasses.replace(table, records=(record,))
+
+
+def test_flight_velocity_error_excludes_resting_rows() -> None:
+    resting = np.arange(FRAMES) <= 5
+    errors = np.where(resting, 0.1, 0.2) * np.array([1.0, -1.0])[np.arange(FRAMES) % 2]
+    base = truth()
+    pred = dataclasses.replace(base, velocity=base.velocity + errors[:, None, None])
+    plain = measure(pred, truth())
+    outcome = measure(pred, truth(), {Stage.CONTACTS: resting_until(5.0)})
+
+    def rms(values: NDArray[np.float64]) -> float:
+        return float(np.sqrt(np.mean(values**2)))
+
+    flight = outcome.samples["vel_rel_flight"].reshape(-1, 3)
+    assert flight.shape[0] == FRAMES - int(resting.sum())
+    rest_rms = rms(outcome.samples["vel_rel"].reshape(FRAMES, 3)[resting][:, 0])
+    assert rms(flight[:, 0]) == pytest.approx(2.0 * rest_rms)
+    np.testing.assert_array_equal(outcome.samples["vel_rel"], plain.samples["vel_rel"])
+    assert plain.samples["vel_rel_flight"].size == 0
 
 
 def test_resting_contacts_are_not_impacts() -> None:

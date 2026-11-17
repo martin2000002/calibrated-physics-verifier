@@ -1,23 +1,29 @@
-"""Stage-by-stage extraction over many clips with a lazy heavy lock (ADR 0005, 3.4)."""
+"""Stage-by-stage extraction over many clips with a lazy heavy lock."""
 
 from __future__ import annotations
 
 import gc
-import resource
 import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Final, Protocol
+from typing import Final
 
 from physverify.config.models import PathsSettings
+from physverify.core.cache_keys import error_profile_hash, sampling_hash, upstream_keys
 from physverify.core.errors import MissingInputError, ResourceBudgetError
-from physverify.core.hashing import error_profile_hash, sampling_hash, upstream_keys
 from physverify.core.log import get_logger
-from physverify.datasets._base import DatasetSource
-from physverify.extraction._base import StageContext, StageEvent, StageObserver, StageProvider
+from physverify.datasets._base import DatasetSource, dataset_identity
+from physverify.extraction._base import (
+    PluginRegistry,
+    StageContext,
+    StageEvent,
+    StageObserver,
+    StageProvider,
+    build_provider,
+)
 from physverify.extraction.cache import (
     StageCache,
     plan_entry_filter,
@@ -25,6 +31,8 @@ from physverify.extraction.cache import (
     stage_key,
     step_params_hash,
 )
+from physverify.extraction.error_profile import load_error_profile, plan_profile_keys, stale_entries
+from physverify.extraction.pipeline_resources import LazyLock, RssProbe
 from physverify.extraction.plan import ResolvedPlan, StagePlan
 from physverify.extraction.weights import missing_weights
 from physverify.schema.clip import ClipManifest, FrameSampling, resolve_sampling
@@ -40,80 +48,8 @@ PENDING_SOURCE_KEY: Final = "pending"
 
 DOMAIN_ERRORS: Final = (MissingInputError, ResourceBudgetError, SchemaError, ValueError)
 LIGHT_DEVICE: Final = "cpu"
-KIB_PER_MIB: Final = 1024.0
 
 log = get_logger("extraction.pipeline")
-
-
-class LazyLock:
-    """Enters the heavy lock on the first ``ensure()``; a fully cached run never builds it."""
-
-    def __init__(self, factory: Callable[[], AbstractContextManager[object]]) -> None:
-        self._factory = factory
-        self._held: AbstractContextManager[object] | None = None
-        self._acquisitions = 0
-
-    def ensure(self) -> None:
-        if self._held is not None:
-            return
-        manager = self._factory()
-        manager.__enter__()
-        self._held = manager
-        self._acquisitions += 1
-
-    def release(self) -> None:
-        held, self._held = self._held, None
-        if held is not None:
-            held.__exit__(None, None, None)
-
-    @property
-    def acquisitions(self) -> int:
-        return self._acquisitions
-
-    @property
-    def held(self) -> bool:
-        return self._held is not None
-
-
-class RssProbe(Protocol):
-    def reset(self) -> None: ...
-
-    def peak_mb(self) -> float: ...
-
-
-class ProcRssProbe:
-    """Per-stage peak RSS from ``VmHWM`` after resetting it through ``clear_refs``.
-
-    ``exact`` turns False when the reset or the read fails; the fallback ``ru_maxrss`` is the
-    process-lifetime peak, an upper bound of the stage peak."""
-
-    def __init__(self, proc: Path = Path("/proc/self")) -> None:
-        self._proc = proc
-        self.exact = True
-
-    def reset(self) -> None:
-        try:
-            (self._proc / "clear_refs").write_text("5", encoding="ascii")
-        except OSError:
-            self.exact = False
-
-    def peak_mb(self) -> float:
-        if self.exact:
-            hwm_kb = self._vm_hwm_kb()
-            if hwm_kb is not None:
-                return hwm_kb / KIB_PER_MIB
-            self.exact = False
-        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / KIB_PER_MIB
-
-    def _vm_hwm_kb(self) -> float | None:
-        try:
-            lines = (self._proc / "status").read_text(encoding="ascii").splitlines()
-        except OSError:
-            return None
-        for line in lines:
-            if line.startswith("VmHWM:"):
-                return float(line.split()[1])
-        return None
 
 
 @dataclass(frozen=True)
@@ -140,12 +76,41 @@ class PipelineDeps:
     error_profile: ErrorProfile | None
     observer: StageObserver | None
     rss: RssProbe
+    registry: PluginRegistry
     clock: Callable[[], float] = time.perf_counter
+
+    @classmethod
+    def build(
+        cls,
+        paths: PathsSettings,
+        cache_root: Path,
+        lock: Callable[[], AbstractContextManager[object]],
+        *,
+        device: str,
+        threads: int,
+        observer: StageObserver | None,
+        rss: RssProbe,
+        registry: PluginRegistry,
+    ) -> PipelineDeps:
+        """Deps over the stage cache at ``cache_root``, the lazily entered ``lock`` and the error
+        profile at ``paths.error_profile``, loaded when the file exists."""
+        return cls(
+            cache=StageCache(cache_root),
+            lock=LazyLock(lock),
+            paths=paths,
+            device=device,
+            threads=threads,
+            error_profile=load_error_profile(paths.error_profile),
+            observer=observer,
+            rss=rss,
+            registry=registry,
+        )
 
 
 @dataclass
 class _Cell:
     clip: ClipManifest
+    dataset: str | None
     sampling: FrameSampling
     gt_version: str | None
     keys: dict[Stage, str]
@@ -170,11 +135,13 @@ class ExtractionPipeline:
         self._deps = deps
         self._names = dict(plan.names)
         self._filter = plan_entry_filter(plan)
+        self._params = {step.stage: step.params for step in plan.stages}
 
     def run(self, dataset: DatasetSource, clips: Sequence[ClipManifest]) -> ExtractionReport:
         self._warn_rejected_entries()
         progress = _Progress()
-        cells = [cell for clip in clips if (cell := self._prepare(dataset, clip, progress))]
+        identity = dataset_identity(dataset)
+        cells = [c for clip in clips if (c := self._prepare(dataset, identity, clip, progress))]
         self._check_weights(cells)
         try:
             for index, step in enumerate(self._plan.stages):
@@ -190,18 +157,15 @@ class ExtractionPipeline:
     def _warn_rejected_entries(self) -> None:
         """Loud, once per entry: a profile or params mismatch turns that sigma unknown (NaN)."""
         profile = self._deps.error_profile
-        keys = {
-            key for step in self._plan.stages for key in profile_keys(step.provider, self._names)
-        }
         if profile is None:
-            if keys:
+            if plan_profile_keys(self._plan):
                 log.warning(
                     "no error profile is loaded for profile %s (paths.error_profile is missing); "
                     "every measured sigma is unknown (run `diagnose stages --write-profile`)",
                     self._filter.profile,
                 )
             return
-        for entry in profile.rejected(keys, self._filter):
+        for entry in stale_entries(self._plan, profile):
             log.warning(
                 "error profile entry %s/%s %s was measured under profile %s with params_hash %s "
                 "but the plan is profile %s with params_hash %s; it is ignored and its sigma is "
@@ -216,7 +180,11 @@ class ExtractionPipeline:
             )
 
     def _prepare(
-        self, dataset: DatasetSource, clip: ClipManifest, progress: _Progress
+        self,
+        dataset: DatasetSource,
+        identity: str | None,
+        clip: ClipManifest,
+        progress: _Progress,
     ) -> _Cell | None:
         gt_stages = self._plan.ground_truth_stages()
         missing = [stage for stage in gt_stages if stage not in clip.gt_stages]
@@ -225,7 +193,8 @@ class ExtractionPipeline:
             progress.fail(clip, missing[0], error)
             return None
         try:
-            cell = _Cell(clip, resolve_sampling(clip, self._plan.sampling), None, {}, {})
+            sampling = resolve_sampling(clip, self._plan.sampling)
+            cell = _Cell(clip, identity, sampling, None, {}, {})
         except DOMAIN_ERRORS as exc:
             progress.fail(clip, self._plan.stages[0].stage, exc)
             return None
@@ -255,10 +224,11 @@ class ExtractionPipeline:
             gt_version=cell.gt_version if step.provider.is_ground_truth else None,
             error_profile=self._deps.error_profile,
             device=self._deps.device,
+            dataset=cell.dataset,
         )
 
     def _check_weights(self, cells: Sequence[_Cell]) -> None:
-        """D9: fail before taking the lock when a heavy provider that must run lacks weights."""
+        """Fail before taking the lock when a heavy provider that must run lacks weights."""
         needed = [
             step.provider
             for step in self._plan.stages
@@ -302,14 +272,17 @@ class ExtractionPipeline:
             progress.keys[(cell.clip.clip_id, step.stage)] = cell.keys[step.stage]
             self._notify_end(event)
             alive.append(cell)
-        del instance
-        gc.collect()
+        if instance is not None:
+            # Frees a model before the next stage loads its own; a stage served wholly from the
+            # cache built nothing, and a full collection costs more as the heap grows.
+            del instance
+            gc.collect()
         return alive
 
     def _instantiate(self, step: StagePlan) -> StageProvider:
         if step.provider.heavy:
             self._deps.lock.ensure()
-        return step.provider(step.params)
+        return build_provider(step.provider, step.params, self._deps.registry)
 
     def _device(self, step: StagePlan) -> str:
         return self._deps.device if step.provider.heavy else LIGHT_DEVICE
@@ -330,6 +303,7 @@ class ExtractionPipeline:
             upstream=upstream,
             plan=self._names,
             entry_filter=self._filter,
+            stage_params=self._params,
             gt=dataset.ground_truth(cell.clip) if step.provider.is_ground_truth else None,
             error_profile=self._deps.error_profile,
             device=self._deps.device,
@@ -361,7 +335,7 @@ class ExtractionPipeline:
     def _bind(
         stage: Stage, output: StageOutput, upstream: Mapping[Stage, StageOutput], cell: _Cell
     ) -> StageOutput:
-        """D7: LIFT carries its own key; SCALE, KINEMATICS and CONTACTS must point back to it."""
+        """LIFT carries its own key; SCALE, KINEMATICS and CONTACTS must point back to it."""
         check_stage_output(stage, output)
         lift_key = cell.keys[Stage.LIFT]
         if stage is Stage.LIFT and isinstance(output, ObjectStateTable):

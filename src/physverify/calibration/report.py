@@ -4,29 +4,33 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 
-from physverify.calibration.heldout_h1 import n_met
-from physverify.calibration.schema import (
+from physverify.calibration.artifact import (
+    READINGS,
     CalibrationArtifact,
     CheckCalibration,
     CheckMonotonicity,
-    Ci,
     DatasetRef,
     DetectionLimit,
     EvaluationReport,
     EvaluationStratum,
-    H1PrimaryView,
     HeldoutCheck,
-    HeldoutH1Check,
+    HeldoutMonotonicityCheck,
     Monotonicity,
-    Rate,
+    PrimaryScenesView,
+    Stratified,
     Stratum,
+    Weight,
 )
+from physverify.calibration.heldout_monotonicity import n_met
+from physverify.core.markdown import number, table
+from physverify.stats.intervals import Ci, Rate
 
 CALIBRATION_MD = "calibration.md"
 CURVES_CSV = "curves.csv"
 EVALUATION_MD = "evaluation.md"
+EVALUATION_FILE = "evaluation.json"
 CURVE_COLUMNS = (
     "level",
     "profile",
@@ -46,7 +50,7 @@ ESTIMATE_NOTE = (
 
 
 def number_text(value: float | None, digits: int = 3) -> str:
-    return "-" if value is None else f"{value:.{digits}g}"
+    return number(value, f".{digits}g", "-")
 
 
 def ci_text(ci: Ci) -> str:
@@ -64,11 +68,6 @@ def detection_limit_text(ld: DetectionLimit) -> str:
     opened = f" open {','.join(ld.ci_open)}" if ld.ci_open else ""
     reason = f" {ld.reason}" if ld.reason else ""
     return f"{number_text(ld.value)} {ci_text(ld.ci)} {ld.censored}{opened}{reason} (estimate)"
-
-
-def _table(headers: Sequence[str], rows: Iterable[Sequence[str]]) -> list[str]:
-    lines = ["| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
-    return lines + ["| " + " | ".join(row) + " |" for row in rows]
 
 
 def _check_row(check_id: str, c: CheckCalibration) -> list[str]:
@@ -112,14 +111,16 @@ CHECK_HEADERS = (
 def _stratum_lines(s: Stratum) -> list[str]:
     agg = s.aggregate
     lines = [f"## {s.level.value} / {s.profile} (row_step {s.row_step}, k_sigma {s.k_sigma})", ""]
-    lines += _table(CHECK_HEADERS, (_check_row(c, s.checks[c]) for c in sorted(s.checks)))
+    lines += table(CHECK_HEADERS, (_check_row(c, s.checks[c]) for c in sorted(s.checks)))
     lines += [
         "",
-        f"Score threshold s* = {number_text(agg.score_threshold)}"
-        f"{' (in-sample, optimistic)' if agg.score_threshold_in_sample else ''} "
-        f"(sufficient: {agg.sufficient}, "
-        f"{agg.n_clean_scenes} clean / {agg.n_perturbed_clips} perturbed clips); "
-        f"AUROC {number_text(agg.auroc.value)} {ci_text(agg.auroc.ci)}.",
+        (
+            f"Score threshold s* = {number_text(agg.score_threshold)}"
+            f"{' (in-sample, optimistic)' if agg.score_threshold_in_sample else ''} "
+            f"(sufficient: {agg.sufficient}, "
+            f"{agg.n_clean_scenes} clean / {agg.n_perturbed_clips} perturbed clips); "
+            f"AUROC {number_text(agg.auroc.value)} {ci_text(agg.auroc.ci)}."
+        ),
         "",
     ]
     return lines
@@ -130,9 +131,11 @@ def calibration_markdown(artifact: CalibrationArtifact) -> str:
     lines = [
         f"# Calibration {artifact.run_id} ({artifact.status})",
         "",
-        f"Dataset {d.name} {d.version} subset {d.subset} split {d.split}: {d.n_clips} clips, "
-        f"{d.n_scenes} scenes. Commit {artifact.commit}; alpha {artifact.settings.alpha}, "
-        f"beta {artifact.settings.beta}, ci {artifact.settings.ci}.",
+        (
+            f"Dataset {d.name} {d.version} subset {d.subset} split {d.split}: {d.n_clips} clips, "
+            f"{d.n_scenes} scenes. Commit {artifact.commit}; alpha {artifact.settings.alpha}, "
+            f"beta {artifact.settings.beta}, ci {artifact.settings.ci}."
+        ),
         "",
         ESTIMATE_NOTE,
         "",
@@ -168,7 +171,7 @@ def curves_csv(artifact: CalibrationArtifact) -> str:
 
 def _evaluation_stratum(s: EvaluationStratum) -> list[str]:
     lines = [f"## {s.level.value} / {s.profile}", ""]
-    lines += _table(
+    lines += table(
         ("check", "fit status", "tau", "FPR clean", "FPR clean (decided)", "FPR off-target"),
         (
             [
@@ -184,7 +187,7 @@ def _evaluation_stratum(s: EvaluationStratum) -> list[str]:
     )
     if s.scene_kendall:
         lines += ["", "Per-scene Kendall tau_b over levels:", ""]
-        lines += _table(
+        lines += table(
             ("scene", "check", "tau_b", "levels", "split"),
             (
                 [k.scene_id, k.check_id, number_text(k.kendall_tau_b), str(k.n_levels), k.split]
@@ -192,15 +195,17 @@ def _evaluation_stratum(s: EvaluationStratum) -> list[str]:
             ),
         )
     if s.monotonicity:
-        lines += ["", "Pooled Kendall tau_b of the calib clips (D8):", ""]
-        lines += _table(
+        lines += ["", "Pooled Kendall tau_b of the calib clips:", ""]
+        lines += table(
             ("check", "tau_b", "h1_pass", "pairs", "scenes"),
             ([m.check_id, *_tau_cells(m.monotonicity)] for m in s.monotonicity),
         )
-    lines += _heldout_h1(s.heldout_h1, "every scene (secondary when a primary view follows)")
+    lines += _heldout_monotonicity(
+        s.heldout_h1, "every scene (secondary when a primary view follows)"
+    )
     if s.real or s.real_clip_flags:
         lines += ["", "Real video (false-positive control):", ""]
-        lines += _table(
+        lines += table(
             ("dataset", "check", "FPR"),
             ([r.dataset, r.check_id, rate_text(r.fpr)] for r in (*s.real, *s.real_clip_flags)),
         )
@@ -211,9 +216,11 @@ def evaluation_markdown(report: EvaluationReport) -> str:
     lines = [
         f"# Evaluation {report.run_id}",
         "",
-        f"Artifact {report.artifact_path} (sha256 {report.artifact_sha256[:16]}, "
-        f"run {report.artifact_run_id}); dataset {report.dataset.name} subset "
-        f"{report.dataset.subset}: {report.dataset.n_clips} clips.",
+        (
+            f"Artifact {report.artifact_path} (sha256 {report.artifact_sha256[:16]}, "
+            f"run {report.artifact_run_id}); dataset {report.dataset.name} subset "
+            f"{report.dataset.subset}: {report.dataset.n_clips} clips."
+        ),
         "",
         ESTIMATE_NOTE,
         "",
@@ -221,19 +228,21 @@ def evaluation_markdown(report: EvaluationReport) -> str:
     for stratum in report.strata:
         lines += _evaluation_stratum(stratum)
     if report.h1_primary is not None:
-        lines += _h1_primary(report.h1_primary, report.strata, report.dataset)
+        lines += _primary_view(report.h1_primary, report.strata, report.dataset)
     return "\n".join(lines)
 
 
-def _h1_primary(
-    view: H1PrimaryView, everything: Sequence[EvaluationStratum], dataset: DatasetRef
+def _primary_view(
+    view: PrimaryScenesView, everything: Sequence[EvaluationStratum], dataset: DatasetRef
 ) -> list[str]:
-    """Side by side: the primary scenes (ADR 0015 1.4) against every scene."""
+    """Side by side: the primary scenes against every scene."""
     lines = [
         f"## H1 primary (scenes {', '.join(view.scenes)}) vs all scenes",
         "",
-        f"Primary: {view.dataset.n_clips} clips, {view.dataset.n_scenes} scenes. "
-        f"All: {dataset.n_clips} clips, {dataset.n_scenes} scenes.",
+        (
+            f"Primary: {view.dataset.n_clips} clips, {view.dataset.n_scenes} scenes. "
+            f"All: {dataset.n_clips} clips, {dataset.n_scenes} scenes."
+        ),
         "",
     ]
     for primary in view.strata:
@@ -244,36 +253,62 @@ def _h1_primary(
         if whole is not None:
             lines += _side_by_side(primary, whole)
             lines += _pooled_side_by_side(primary.monotonicity, whole.monotonicity)
-        lines += _heldout_h1(primary.heldout_h1, f"the primary scenes ({primary.level.value})")
+        lines += _heldout_monotonicity(
+            primary.heldout_h1, f"the primary scenes ({primary.level.value})"
+        )
     return lines
 
 
-def _heldout_h1(checks: Sequence[HeldoutH1Check], scope: str) -> list[str]:
-    """J7: frozen tau and sigma correction, the artifact's bootstrap; met = both lower bounds
-    above 0. Every check is listed, without a multiplicity correction."""
+def _heldout_monotonicity(checks: Sequence[HeldoutMonotonicityCheck], scope: str) -> list[str]:
+    """Frozen tau and sigma correction, the artifact's bootstrap; met = the dev score's clause.
+    Every check is listed, without a multiplicity correction."""
     if not checks:
         return []
     lines = [
         "",
-        f"Held-out H1 over {scope}: {n_met(checks)} of {len(checks)} checks meet "
-        "tau_b^lo > 0 and J^lo > 0 (no multiplicity correction):",
+        (
+            f"Held-out monotonicity over {scope}: {n_met(checks)} of {len(checks)} checks meet "
+            "tau_b^lo > 0, J^lo > 0 and, with families, stratified J^lo > 0 and AUROC^lo > 0.5 "
+            "in both readings (no multiplicity correction):"
+        ),
         "",
     ]
-    lines += _table(
-        ("check", "tau_b", "h1_pass", "pairs", "scenes", "J", "positives", "negatives", "met"),
+    lines += table(
+        (
+            *("check", "tau_b", "h1_pass", "pairs", "scenes", "J", "positives", "negatives"),
+            *("stratified J", *(f"stratified AUROC {r.value} (floor)" for r in READINGS), "met"),
+        ),
         (
             [
                 c.check_id,
                 *_tau_cells(c.monotonicity),
-                f"{number_text(c.j.informedness)} {ci_text(c.j.informedness_ci)}",
+                _j_cell(c.j),
                 str(c.j.n_positive),
                 str(c.j.n_negative),
-                str(c.meets_both),
+                *_stratified_cells(c.stratified),
+                str(c.counted),
             ]
             for c in checks
         ),
     )
     return [*lines, ""]
+
+
+def _stratified_cells(s: Stratified | None) -> list[str]:
+    if s is None:
+        return ["-"] * (1 + len(READINGS))
+    return [
+        _j_cell(s.j_cv),
+        *(
+            f"{number_text(s.auroc_cv[r].value)} {ci_text(s.auroc_cv[r].ci)} "
+            f"({number_text(s.family_floor.get(r))})"
+            for r in READINGS
+        ),
+    ]
+
+
+def _j_cell(w: Weight | None) -> str:
+    return "-" if w is None else f"{number_text(w.informedness)} {ci_text(w.informedness_ci)}"
 
 
 def _tau_cells(m: Monotonicity) -> list[str]:
@@ -293,13 +328,13 @@ def _medians(m: Monotonicity) -> str:
 def _pooled_side_by_side(
     primary: Sequence[CheckMonotonicity], whole: Sequence[CheckMonotonicity]
 ) -> list[str]:
-    """h1_pass is the lower CI bound of tau_b above 0 (ADR 0009 change 4); the medians are
+    """h1_pass is the lower CI bound of tau_b above 0; the medians are
     descriptive and do not condition it."""
     if not primary:
         return []
     by_id = {m.check_id: m.monotonicity for m in whole}
-    lines = ["Pooled Kendall tau_b of the calib clips (D8), primary vs all scenes:", ""]
-    lines += _table(
+    lines = ["Pooled Kendall tau_b of the calib clips, primary vs all scenes:", ""]
+    lines += table(
         (
             "check",
             "tau_b primary",
@@ -326,7 +361,7 @@ def _pooled_side_by_side(
 def _side_by_side(primary: EvaluationStratum, whole: EvaluationStratum) -> list[str]:
     by_id = {c.check_id: c for c in whole.checks}
     lines = [f"### {primary.level.value} / {primary.profile}", ""]
-    lines += _table(
+    lines += table(
         (
             "check",
             "tau",

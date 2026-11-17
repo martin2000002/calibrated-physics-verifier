@@ -13,10 +13,10 @@ import pytest
 from records import perturbation, scene
 
 from physverify.config.models import Settings
-from physverify.core.errors import PhysverifyError, UsageError
+from physverify.core.errors import PhysverifyError, TimingError, UsageError
 from physverify.schema.clip import ClipManifest, Split
 from physverify.synth.generate import save_plan
-from physverify.synth.gt_export import DATASET_NAME
+from physverify.synth.gt.export import DATASET_NAME
 from physverify.synth.plan import DatasetPlan, ScenePlan, VariantPlan
 from physverify.synth.settings import dataset_root, load_dataset_settings
 from physverify.synth.store import (
@@ -27,9 +27,9 @@ from physverify.synth.store import (
     DatasetStore,
 )
 from physverify.timing._base import TimingContext
-from physverify.timing.records import RENDER_PER_FRAME_S, RENDER_WALL_S, TimingError, check_measures
+from physverify.timing.records import RENDER_PER_FRAME_S, RENDER_WALL_S, check_measures
 from physverify.timing.report import SCRATCH_DIR, timing_dir
-from physverify.timing.services import TimingServices
+from physverify.timing.target_services import TimingServices
 from physverify.timing.targets.kubric_render import (
     FRAMES_S,
     OVERHEAD_S,
@@ -163,10 +163,10 @@ def test_unavailable_reasons_come_in_order(setup: Setup) -> None:
     missing_docker = setup.target(which=lambda name: None, image_check=refuse)
     assert missing_docker.unavailable(setup.ctx) == "docker is not on PATH"
     missing_image = setup.target(image_check=lambda image: False)
-    assert "physverify dataset pull-image" in str(missing_image.unavailable(setup.ctx))
-    assert "physverify dataset generate" in str(setup.target().unavailable(setup.ctx))
+    assert "physverify synth pull-image" in str(missing_image.unavailable(setup.ctx))
+    assert "physverify synth generate" in str(setup.target().unavailable(setup.ctx))
     write_dataset(setup.settings, applied=False)
-    assert "physverify dataset perturb" in str(setup.target().unavailable(setup.ctx))
+    assert "physverify synth perturb" in str(setup.target().unavailable(setup.ctx))
 
 
 def test_unavailable_when_the_run_dir_cannot_be_mounted(setup: Setup) -> None:

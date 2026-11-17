@@ -1,45 +1,24 @@
-"""Small statistics shared by the calibration steps (ADR 0009 D5-D11)."""
+"""Small statistics shared by the calibration steps."""
 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from scipy.optimize import brentq
 from scipy.special import expit
-from scipy.stats import binomtest, chi2, mannwhitneyu
+from scipy.stats import chi2
 
-from physverify.calibration.schema import Ci, Rate
-from physverify.diagnosis.factorial import bootstrap
 from physverify.physics.uncertainty import robust_scale
+from physverify.stats.bootstrap import ClusterBlock, scene_bootstrap
+from physverify.stats.intervals import Ci, Rate, clopper_pearson, rate
 
 FloatArray = NDArray[np.float64]
 NEWTON_STEPS = 100
 NEWTON_TOL = 1e-10
-
-
-def clopper_pearson(k: int, n: int, ci: float) -> Ci:
-    if n <= 0:
-        return Ci()
-    interval = binomtest(k, n).proportion_ci(confidence_level=ci, method="exact")
-    return Ci(low=float(interval.low), high=float(interval.high))
-
-
-def clopper_pearson_lower(k: int, n: int, confidence: float) -> float:
-    """One-sided exact lower bound of a binomial rate at ``confidence`` (0 when n = 0)."""
-    if n <= 0:
-        return 0.0
-    interval = binomtest(k, n, alternative="greater").proportion_ci(
-        confidence_level=confidence, method="exact"
-    )
-    return float(interval.low)
-
-
-def rate(k: int, n: int, ci: float) -> Rate:
-    return Rate(value=k / n if n > 0 else None, ci=clopper_pearson(k, n, ci), k=k, n=n)
 
 
 def conformal_index(n: int, alpha: float) -> int:
@@ -62,7 +41,7 @@ def conformal_quantile(values: ArrayLike, alpha: float) -> Conformal:
     as the largest sample instead of vanishing; when it is the chosen rank the quantile is
     undefined (None, insufficient). NaN cannot be ranked: it is dropped and counted."""
     raw = np.asarray(values, dtype=np.float64).ravel()
-    ordered = np.sort(raw[~np.isnan(raw)])
+    ordered = np.sort(_rankable(raw))
     n, dropped = int(ordered.size), int(raw.size - ordered.size)
     if not n:
         return Conformal(None, False, n, dropped)
@@ -72,47 +51,6 @@ def conformal_quantile(values: ArrayLike, alpha: float) -> Conformal:
     if not math.isfinite(value):
         return Conformal(None, False, n, dropped)
     return Conformal(value, sufficient, n, dropped)
-
-
-def grouped_folds(groups: Sequence[str], k: int, seed: int) -> tuple[frozenset[str], ...]:
-    """At most ``k`` disjoint sets of whole groups (scenes), shuffled by ``seed``."""
-    unique = sorted(set(groups))
-    if not unique:
-        return ()
-    order = np.random.default_rng(seed).permutation(len(unique))
-    n_folds = min(k, len(unique))
-    folds: list[set[str]] = [set() for _ in range(n_folds)]
-    for position, index in enumerate(order):
-        folds[position % n_folds].add(unique[int(index)])
-    return tuple(frozenset(fold) for fold in folds)
-
-
-@dataclass(frozen=True)
-class SceneBlock[T]:
-    """Adapter for ``diagnosis.factorial.bootstrap``: its ``clip_id`` is the scene."""
-
-    clip_id: str
-    item: T
-
-
-def scene_bootstrap[T](
-    blocks: Sequence[SceneBlock[T]],
-    statistic: Callable[[Sequence[T]], Mapping[str, float]],
-    n: int,
-    seed: int,
-    ci: float,
-) -> dict[str, Ci]:
-    """Percentile intervals from resampling whole scenes (a drawn twice scene counts twice);
-    ``non_finite`` counts the replicates whose statistic was undefined."""
-    result = bootstrap(blocks, lambda sample: statistic([b.item for b in sample]), n, seed, ci)
-    return {
-        key: Ci(
-            low=_or_none(i.low),
-            high=_or_none(i.high),
-            non_finite=result.non_finite.get(key, 0),
-        )
-        for key, i in result.intervals.items()
-    }
 
 
 RATE_KEY = "rate"
@@ -132,7 +70,7 @@ def clustered_rate(flags: Sequence[tuple[str, bool]], n_boot: int, seed: int, ci
         return base.model_copy(
             update={"ci": bound, "n_scenes": scenes, "ci_method": "clopper_pearson_scenes"}
         )
-    blocks = [SceneBlock(scene, flag) for scene, flag in flags]
+    blocks = [ClusterBlock(scene, flag) for scene, flag in flags]
     interval = scene_bootstrap(
         blocks, lambda s: {RATE_KEY: float(np.mean(s))}, n_boot, seed, ci
     ).get(RATE_KEY, Ci())
@@ -142,12 +80,16 @@ def clustered_rate(flags: Sequence[tuple[str, bool]], n_boot: int, seed: int, ci
 
 
 def auroc(positives: ArrayLike, negatives: ArrayLike) -> float:
-    """P(m_pos > m_neg) + P(tie) / 2 (Mann-Whitney U / n_pos n_neg); NaN if a side is empty."""
-    pos, neg = _finite(positives), _finite(negatives)
+    """P(m_pos > m_neg) + P(tie) / 2 (Mann-Whitney U / n_pos n_neg); NaN if a side is empty.
+    As in ``conformal_quantile``, +inf ranks highest and -inf lowest (equal infinities tie);
+    only NaN is dropped."""
+    pos, neg = _rankable(positives), _rankable(negatives)
     if not pos.size or not neg.size:
         return math.nan
-    u = mannwhitneyu(pos, neg, alternative="two-sided").statistic
-    return float(u) / (pos.size * neg.size)
+    ordered = np.sort(neg)
+    below = np.searchsorted(ordered, pos, side="left")
+    ties = np.searchsorted(ordered, pos, side="right") - below
+    return float(below.sum() + 0.5 * ties.sum()) / (pos.size * neg.size)
 
 
 def ece(p: ArrayLike, y: ArrayLike, weights: ArrayLike | None = None, bins: int = 10) -> float:
@@ -295,10 +237,11 @@ def median_or_none(values: ArrayLike) -> float | None:
     return float(np.median(finite)) if finite.size else None
 
 
+def _rankable(values: ArrayLike) -> FloatArray:
+    array = np.asarray(values, dtype=np.float64).ravel()
+    return array[~np.isnan(array)]
+
+
 def _finite(values: ArrayLike) -> FloatArray:
     array = np.asarray(values, dtype=np.float64).ravel()
     return array[np.isfinite(array)]
-
-
-def _or_none(value: float) -> float | None:
-    return value if math.isfinite(value) else None

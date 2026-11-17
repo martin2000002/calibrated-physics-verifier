@@ -1,4 +1,4 @@
-"""calibration.json: round trip, versioning, staleness and the threshold projection (AC5, AC11)."""
+"""calibration.json: round trip, versioning, staleness and the threshold projection."""
 
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ import pytest
 from calibration_cases import artifact_of, check_calibration, fitted_artifact, stratum_model
 from stratum_cases import FIXTURE_CHECKS_HASH, write_artifact
 
-from physverify.calibration.loader import (
+from physverify.calibration.artifact import CALIBRATION_VERSION, CheckCalibration
+from physverify.calibration.artifact_io import (
     CalibrationError,
     MixedRowStepError,
     StaleCalibrationError,
@@ -19,15 +20,12 @@ from physverify.calibration.loader import (
     parse_calibration,
     projection_name,
     unique_row_step,
-    usable_stratum,
 )
-from physverify.calibration.schema import CALIBRATION_VERSION, CheckCalibration
 from physverify.schema.checks import InputLevel
-from physverify.verification.runner import (
+from physverify.verification.thresholding import (
     CALIBRATED,
     ThresholdTable,
     load_thresholds,
-    thresholds_label,
 )
 
 
@@ -48,7 +46,7 @@ def test_the_artifact_round_trips_byte_for_byte(text: str) -> None:
 
 
 def test_the_json_has_no_nan_or_infinity(text: str) -> None:
-    """AC5: unknown values are null, never NaN."""
+    """Unknown values are null, never NaN."""
     assert "NaN" not in text and "Infinity" not in text
     json.loads(text, parse_constant=lambda c: pytest.fail(f"non-finite constant {c}"))
 
@@ -101,7 +99,7 @@ def test_a_missing_stratum_names_the_ones_present(text: str) -> None:
 
 
 def test_the_projection_is_a_calibrated_threshold_table(tmp_path: Path, text: str) -> None:
-    """AC11: only ok checks get a tau; `verify` labels the table calibrated:<source>."""
+    """Only ok checks get a tau; `verify` labels the table calibrated:<source>."""
     calibration = load_calibration(write(tmp_path, text))
     stratum = calibration.stratum(InputLevel.ORACLE, "fast")
     projection = stratum.thresholds_projection()
@@ -111,8 +109,8 @@ def test_the_projection_is_a_calibrated_threshold_table(tmp_path: Path, text: st
     out = tmp_path / projection_name(InputLevel.ORACLE, "fast")
     out.write_text(json.dumps(projection), encoding="utf-8")
     loaded = load_thresholds(out, {"R1": 9.0, "R3a": 9.0})
-    assert loaded["status"] == CALIBRATED
-    assert thresholds_label(loaded).startswith(f"{CALIBRATED}:calibration.json#oracle/fast@")
+    assert loaded.status == CALIBRATED
+    assert loaded.label.startswith(f"{CALIBRATED}:calibration.json#oracle/fast@")
 
 
 def test_non_ok_checks_have_no_tau_nor_weight() -> None:
@@ -143,9 +141,12 @@ def test_the_stratum_carries_the_checks_hash(text: str) -> None:
 def usable(
     path: Path, *, checks_hash: str = "checks", row_step: int = 1, profile: str = "fast"
 ) -> str | None:
-    return usable_stratum(
-        path, InputLevel.ORACLE, profile, checks_hash=checks_hash, row_step=row_step
-    )
+    """The problem that makes the oracle stratum unusable, None when it opens."""
+    try:
+        open_stratum(path, InputLevel.ORACLE, profile, checks_hash=checks_hash, row_step=row_step)
+    except CalibrationError as exc:
+        return str(exc)
+    return None
 
 
 def test_a_stratum_with_one_ok_check_is_usable(tmp_path: Path, text: str) -> None:
@@ -237,23 +238,13 @@ def test_no_ok_check_with_weight_is_unusable(tmp_path: Path) -> None:
 
 
 def test_require_calibrated_turns_an_insufficient_artifact_unusable(tmp_path: Path) -> None:
-    """Judge change 4: the artifact status is a state of the fit, not a configuration error."""
+    """The artifact status is a state of the fit, not a configuration error."""
     path = write_artifact(tmp_path / "c.json", status="insufficient")
     assert opened(path) is not None
     with pytest.raises(UnusableStratumError, match="not 'calibrated'"):
         opened(path, require_calibrated=True)
     calibrated = write_artifact(tmp_path / "d.json", status="calibrated")
     assert opened(calibrated, require_calibrated=True) is not None
-
-
-def test_usable_stratum_is_the_message_of_open_stratum(tmp_path: Path) -> None:
-    path = write_artifact(tmp_path / "c.json", ready=False)
-    with pytest.raises(UnusableStratumError) as caught:
-        opened(path)
-    message = usable_stratum(
-        path, InputLevel.PERCEIVED, "fast", checks_hash=FIXTURE_CHECKS_HASH, row_step=1
-    )
-    assert message == str(caught.value)
 
 
 def test_unique_row_step_ignores_unknown_and_refuses_a_mix() -> None:

@@ -13,18 +13,19 @@ from safetensors.torch import load_file
 
 from physverify.config.models import Settings
 from physverify.core.errors import UsageError
-from physverify.datasets.local_video import QueryEntry
-from physverify.finetune.generate import (
+from physverify.core.local_manifest import QueryEntry
+from physverify.finetune.candidates import (
     CandidateGenerator,
     LatentCapture,
     adapter_tag,
     save_safetensors,
 )
+from physverify.finetune.layout import CampaignStore
 from physverify.finetune.records import BASE_TAG, CandidateRecord, PromptRecord, read_record
-from physverify.finetune.settings import FinetuneSettings, generator_settings, load_finetune
-from physverify.finetune.store import CampaignStore
-from physverify.timing.generation import call_kwargs
-from physverify.timing.settings import GenerationSettings
+from physverify.finetune.settings import FinetuneSettings, load_finetune
+from physverify.generation.settings import GenerationSettings
+from physverify.generation.wan21 import call_kwargs
+from physverify.timing.settings import load_timing
 
 STEPS = 3
 GENERATOR_FIELDS = (
@@ -78,7 +79,7 @@ def _prompt(i: int) -> PromptRecord:
 
 @pytest.fixture
 def gen(settings: Settings) -> GenerationSettings:
-    return generator_settings(settings).model_copy(update={"num_inference_steps": STEPS})
+    return load_timing(settings).generation.model_copy(update={"num_inference_steps": STEPS})
 
 
 @pytest.fixture
@@ -235,6 +236,6 @@ def _field_names(model: type[BaseModel]) -> set[str]:
 
 
 def test_generator_parameters_are_only_in_timing(repo_root: Path) -> None:
-    text = (repo_root / "configs" / "finetune.toml").read_text(encoding="utf-8")
+    text = (repo_root / "configs" / "studies" / "finetune.toml").read_text(encoding="utf-8")
     assert not [name for name in GENERATOR_FIELDS if f"{name} =" in text]
     assert not set(GENERATOR_FIELDS) & _field_names(FinetuneSettings)

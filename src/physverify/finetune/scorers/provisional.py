@@ -8,26 +8,22 @@ checks (or those in ``only``) the score is their geometric mean,
 so two failing candidates still rank by how badly they fail. Linear propagation gives
 ``sigma = (score / n) sqrt(sum_j ((sigma_j / tau_j) / (1 + rho_j))^2)``; a term clamped at
 ``rho_j = 0`` contributes 0 (the clamp is flat there) and any other unknown ``sigma_j`` makes
-sigma None. It is not a calibrated probability (ADR 0012, amendment 1).
+sigma None. It is not a calibrated probability.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import ClassVar
 
+from physverify.checks._base import Check
 from physverify.config.models import Settings
 from physverify.finetune.scorers._base import AggregateScore
 from physverify.schema.checks import CheckResult, Verdict
 from physverify.verification.decisive import decisive
-from physverify.verification.runner import (
-    VERIFICATION_SECTION,
-    VerificationSettings,
-    load_thresholds,
-    thresholds_label,
-)
+from physverify.verification.runner import guarded_thresholds
 
 NO_DECIDED = "no_decided_check"
 DECIDED_VERDICTS = frozenset({Verdict.PASS, Verdict.FAIL})
@@ -123,16 +119,15 @@ class ProvisionalScorer:
     version: ClassVar[str] = "2"
     calibrated: ClassVar[bool] = False
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, checks: Mapping[str, type[Check]]) -> None:
         self._settings = settings
+        self._checks = checks
 
     def unavailable(self) -> str | None:
         return None
 
     def thresholds(self) -> str:
-        verification = self._settings.section(VERIFICATION_SECTION, VerificationSettings)
-        table = load_thresholds(self._settings.paths.thresholds, verification.thresholds)
-        return thresholds_label(table)
+        return guarded_thresholds(self._settings, self._checks).label
 
     def score(
         self, results: Sequence[CheckResult], only: frozenset[str] | None = None

@@ -1,4 +1,4 @@
-"""Held-out error of the size model against baselines, with intervals by video (ADR 0010 §2.3).
+"""Held-out error of the size model against baselines, with intervals by video.
 
 r = log(L_hat / L). B0 is the frozen prior every unknown label gets today; B1 is the per-class
 log-normal without the conformal factor (sigma_c as fitted)."""
@@ -12,11 +12,12 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from physverify.calibration.schema import Ci
-from physverify.calibration.stats import SceneBlock, scene_bootstrap
 from physverify.config.models import SizePrior
+from physverify.core.markdown import FIXED3
 from physverify.sizing.model import SizeModelTable, class_prior
 from physverify.sizing.samples import SizeSample, log_lengths
+from physverify.stats.bootstrap import ClusterBlock, scene_bootstrap
+from physverify.stats.intervals import Ci
 
 FloatArray = NDArray[np.float64]
 MODEL, B0, B1 = "model", "b0_frozen_prior", "b1_unit_factor"
@@ -77,7 +78,7 @@ def grouped_intervals(
     ci: float,
 ) -> dict[str, Ci]:
     """Percentile intervals of ``statistic(sample indices)`` over resamples of whole groups."""
-    blocks = [SceneBlock(group, i) for i, group in enumerate(groups)]
+    blocks = [ClusterBlock(group, i) for i, group in enumerate(groups)]
     return scene_bootstrap(
         blocks, lambda index: statistic(np.asarray(index, dtype=np.intp)), n_boot, seed, ci
     )
@@ -162,3 +163,27 @@ def evaluate(
         "total": summary(errors, [s.video_id for s in known], n_boot=n_boot, seed=seed, ci=ci),
         "per_class": per_class,
     }
+
+
+def eval_lines(report: dict[str, Any]) -> list[str]:
+    total = report["total"]
+    lines = [f"test: {report['n_objects']} objects, {report['n_videos']} videos (estimates)"]
+    for name in (MODEL, *(k for k in total if k != MODEL and not k.startswith("rms_log_"))):
+        m = total[name]
+        lines.append(
+            f"  {name}: median|L/L-1| {interval_text(m['median_abs_rel'])}  "
+            f"rms log {interval_text(m['rms_log'])}  "
+            f"cover 1s {interval_text(m['cover_1s'])}  2s {interval_text(m['cover_2s'])}"
+        )
+    lines.extend(
+        f"  {key}: {interval_text(total[key])}" for key in total if key.startswith("rms_log_")
+    )
+    return lines
+
+
+def interval_text(entry: dict[str, Any]) -> str:
+    low, high = (_number(bound) for bound in entry["ci"])
+    return f"{entry['value']:.3f} [{low}, {high}]"
+
+
+_number = FIXED3

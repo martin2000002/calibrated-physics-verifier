@@ -1,4 +1,5 @@
-"""Hand-made calibration artifacts shared by the A8 tests and by its consumers (H2, H3): one
+"""Hand-made calibration artifacts shared by the calibration tests and by its consumers
+(human-agreement study, generator comparison): one
 stratum builder, so every test of the stratum gate sees the same artifact and messages."""
 
 from __future__ import annotations
@@ -6,28 +7,27 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from physverify.calibration.loader import Stratum as StratumView
-from physverify.calibration.schema import (
+from physverify.calibration.artifact import (
     Aggregate,
     ArtifactStatus,
     Auroc,
     CalibrationArtifact,
     CheckCalibration,
     CheckStatus,
-    Ci,
     DatasetRef,
     DetectionLimit,
     Fpr,
     Monotonicity,
     Probability,
-    Rate,
     SettingsSnapshot,
     SigmaCorrection,
     StageSigma,
     Stratum,
     Weight,
 )
+from physverify.calibration.artifact_io import Stratum as StratumView
 from physverify.schema.checks import InputLevel
+from physverify.stats.intervals import Ci, Rate
 
 DATASET = "calib_fixture"
 PROFILE = "fast"
@@ -144,6 +144,7 @@ def artifact_of(
     *,
     status: ArtifactStatus = "insufficient",
     checks_hash: str = FIXTURE_CHECKS_HASH,
+    device: str | None = "cpu",
 ) -> CalibrationArtifact:
     return CalibrationArtifact(
         status=status,
@@ -167,6 +168,7 @@ def artifact_of(
         ),
         strata=tuple(strata),
         stage_sigma=StageSigma(path=None, hash=None),
+        device=device,
     )
 
 
@@ -177,6 +179,7 @@ def write_artifact(
     status: ArtifactStatus = "insufficient",
     profile: str = PROFILE,
     checks_hash: str = FIXTURE_CHECKS_HASH,
+    device: str | None = "cpu",
 ) -> Path:
     """A perceived stratum of ``profile`` with R1 ok (tau 1); ``ready`` = a sufficient aggregate,
     otherwise the stratum loads but cannot score (``UnusableStratumError``)."""
@@ -186,7 +189,7 @@ def write_artifact(
     }
     cut = 0.5 if ready else None
     stratum = stratum_model(checks, InputLevel.PERCEIVED, cut, profile)
-    artifact = artifact_of((stratum,), status=status, checks_hash=checks_hash)
+    artifact = artifact_of((stratum,), status=status, checks_hash=checks_hash, device=device)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(artifact.to_json(), encoding="utf-8")
     return path

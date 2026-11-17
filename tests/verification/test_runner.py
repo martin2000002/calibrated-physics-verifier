@@ -5,19 +5,30 @@ from __future__ import annotations
 import csv
 import json
 import math
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import check_scenarios as sc
 import pytest
+from settings_factory import SettingsFactory
 
-from physverify.checks._base import Check, CheckInputs
-from physverify.checks._common import CommonParams, abstain, unscored
+from physverify.app import plugins
+from physverify.app.plugins import PLUGIN_KINDS
+from physverify.calibration.settings import calibration_settings
+from physverify.checks._base import Check, CheckInputs, abstain, unscored
+from physverify.checks._params import CommonParams
+from physverify.config.models import Settings
+from physverify.core.errors import ConfigError
+from physverify.extraction.settings import SECTION as EXTRACTION
+from physverify.extraction.settings import ExtractionSettings
 from physverify.schema.checks import AbstainReason, CheckResult, InputLevel, Verdict
 from physverify.schema.clip import ClipManifest
-from physverify.schema.io import read_jsonl
+from physverify.schema.io import read_jsonl, stable_hash
+from physverify.schema.stages import Stage
+from physverify.verification._base import POLICIES
+from physverify.verification.check_set import CHECKS_SECTION, ChecksSettings, active_checks_hash
 from physverify.verification.inputs import ClipInputs
 from physverify.verification.policies.raw import RawPolicy
 from physverify.verification.policies.threshold import ThresholdPolicy
@@ -28,9 +39,13 @@ from physverify.verification.runner import (
     TableRow,
     VerificationReport,
     VerificationRunner,
+    VerificationSettings,
     aggregate,
+    configured_suite,
     write_report,
 )
+from physverify.verification.sweep import CheckUnit
+from physverify.verification.thresholding import THRESHOLD_POLICY, ThresholdTable
 
 Behavior = Callable[[type[Check], CheckInputs], Sequence[CheckResult]]
 REASONS = AbstainReason
@@ -87,11 +102,11 @@ NINE = (
     make_check("F8", scored(("a", 0.5, math.nan))),
     make_check("F9", scored(("a", 0.1, 0.0), ("b", 0.9, 0.0))),
 )
-THRESHOLDS = {
-    "status": "provisional",
-    "source": "test",
-    "checks": {cid: {"tau": 1.0} for cid in ("F1", "F5", "F7", "F8")},
-}
+STALE_TABLE = "calibrated with other check versions, parameters or variants"
+FORMER_FAST_CHECKS_HASH = "d01a5232ec8cb0ab038923811724d8e725347616e5d5a0aa123b90f1e3536448"
+"""The fast ``checks_hash`` as f133fc8 computed it (parameters alone), over the current parameters:
+891fd358... there, until R4_size gained ``axis_errors``."""
+THRESHOLDS = ThresholdTable.provisional(dict.fromkeys(("F1", "F5", "F7", "F8"), 1.0))
 
 
 class ListSource:
@@ -215,5 +230,159 @@ def test_outputs_round_trip(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("status", list(RowStatus))
-def test_row_status_values_are_the_adr_ones(status: RowStatus) -> None:
+def test_row_status_values_are_the_declared_ones(status: RowStatus) -> None:
     assert status.value in {"scored", "abstained", "no_event", "error"}
+
+
+def test_configured_suite_builds_the_registered_checks_and_the_chosen_policy(
+    make_settings: SettingsFactory,
+) -> None:
+    checks, policies = PLUGIN_KINDS["checks"](), PLUGIN_KINDS["policies"]()
+    suite = configured_suite(make_settings(), checks, policies, policy=RawPolicy.name)
+    assert [type(check).check_id for check in suite.checks] == list(checks)
+    assert isinstance(suite.policy, RawPolicy)
+    assert suite.verification.policy == RawPolicy.name
+    assert not suite.thresholds.calibrated
+    assert isinstance(suite.runner(), VerificationRunner)
+    with pytest.raises(ConfigError, match="unknown verdict policy 'nope'"):
+        configured_suite(make_settings(), checks, policies, policy="nope")
+
+
+def test_a_provisional_tau_in_another_unit_than_its_check_stops_the_suite(
+    make_settings: SettingsFactory,
+) -> None:
+    policies = PLUGIN_KINDS[POLICIES.name]()
+    whitened = make_settings("check_variants.R5a=whitened")
+    with pytest.raises(ConfigError, match=r"R5a \(tau in accel_rel_diff, check reports accel_wald"):
+        configured_suite(whitened, plugins.configured("checks", whitened), policies)
+    declared = make_settings(
+        "check_variants.R5a=whitened",
+        "verification.thresholds.R5a=11.34",
+        "verification.threshold_units.R5a=accel_wald_chi2_3",
+    )
+    suite = configured_suite(declared, plugins.configured("checks", declared), policies)
+    assert suite.thresholds.tau_of("R5a") == 11.34
+    same_unit = make_settings("check_variants.R4_size=v3", "check_variants.R4_jump=rigid2")
+    assert not configured_suite(
+        same_unit, plugins.configured("checks", same_unit), policies
+    ).thresholds.calibrated
+    with pytest.raises(ConfigError, match=r"R1 \(tau in seconds, check reports pen_over_size"):
+        mislabelled = make_settings("verification.threshold_units.R1=seconds")
+        configured_suite(mislabelled, plugins.configured("checks", mislabelled), policies)
+
+
+def test_the_precise_profile_runs_the_whitened_fall_with_a_threshold_in_its_unit(
+    make_settings: SettingsFactory,
+) -> None:
+    policies = PLUGIN_KINDS[POLICIES.name]()
+    precise = make_settings(profile="precise")
+    checks = plugins.configured("checks", precise)
+    assert checks["R5a"] is plugins.build("check_variants")["R5a/whitened"]
+    assert configured_suite(precise, checks, policies).thresholds.tau_of("R5a") == 11.34
+    v1 = make_settings("check_variants.R5a=default", profile="precise")
+    mismatch = r"R5a \(tau in accel_wald_chi2_3, check reports accel_rel"
+    with pytest.raises(ConfigError, match=mismatch):
+        configured_suite(v1, plugins.configured("checks", v1), policies)
+
+
+ARMS = Path(__file__).resolve().parents[2] / "scripts" / "h200" / "perception_arms.tsv"
+
+
+def _arm_swaps(name: str) -> list[str]:
+    rows = ARMS.read_text(encoding="utf-8").splitlines()
+    arms = dict(row.split("\t") for row in rows if row and not row.startswith("#"))
+    return arms[name].split()
+
+
+def test_the_k_arm_runs_the_line_of_sight_falls_under_precise(
+    make_settings: SettingsFactory,
+) -> None:
+    k = make_settings(*_arm_swaps("k"), profile="precise")
+    checks = plugins.configured("checks", k)
+    variants = plugins.build("check_variants")
+    assert checks["R5a"] is variants["R5a/los_tilt"]
+    assert checks["R5b"] is variants["R5b/los_ballistic"]
+    suite = configured_suite(k, checks, PLUGIN_KINDS["policies"]())
+    assert suite.thresholds.tau_of("R5a") == 13.28
+    assert calibration_settings(k).tolerance_of(CheckUnit.of(checks["R5a"])) == 1e-5
+    assert k.section(EXTRACTION, ExtractionSettings).plan[Stage.DEPTH] == "vda_large"
+
+
+def test_the_k_variants_without_the_tau_and_units_of_the_arm_are_refused_under_precise(
+    make_settings: SettingsFactory,
+) -> None:
+    swaps = [s for s in _arm_swaps("k") if s.startswith(("extraction.", "check_variants."))]
+    bare = make_settings(*swaps, profile="precise")
+    with pytest.raises(
+        ConfigError, match=r"R5a \(tau in accel_wald_chi2_3, check reports accel_tilt"
+    ):
+        configured_suite(bare, plugins.configured("checks", bare), PLUGIN_KINDS["policies"]())
+
+
+@pytest.mark.parametrize("recorded", ["default", "whitened", None])
+def test_a_calibrated_table_judges_only_the_checks_it_was_fitted_with(
+    make_settings: SettingsFactory, recorded: str | None
+) -> None:
+    policies = PLUGIN_KINDS[POLICIES.name]()
+    default = make_settings()
+    fitted = None if recorded is None else make_settings(f"check_variants.R5a={recorded}")
+    write_table(
+        default,
+        None
+        if fitted is None
+        else active_checks_hash(fitted, plugins.configured("checks", fitted)),
+    )
+    checks = plugins.configured("checks", default)
+    if recorded == "default":
+        assert configured_suite(default, checks, policies).thresholds.calibrated
+        return
+    with pytest.raises(ConfigError, match=STALE_TABLE):
+        configured_suite(default, checks, policies)
+
+
+def test_a_table_calibrated_before_check_versions_is_refused(
+    make_settings: SettingsFactory,
+) -> None:
+    """The hash a table recorded before versions entered ``checks_hash`` (the
+    parameters alone, as on f133fc8) no longer matches, so verify refuses the table."""
+    policies = PLUGIN_KINDS[POLICIES.name]()
+    settings = make_settings()
+    checks = plugins.configured("checks", settings)
+    former = former_checks_hash(checks, settings.section(CHECKS_SECTION, ChecksSettings).root)
+    assert former == FORMER_FAST_CHECKS_HASH
+    write_table(settings, former)
+    with pytest.raises(ConfigError, match=STALE_TABLE):
+        configured_suite(settings, checks, policies)
+
+
+def former_checks_hash(checks: Mapping[str, type[Check]], overrides: Mapping[str, Any]) -> str:
+    """``checks_hash`` as f133fc8 computed it, before versions: the effective parameters alone."""
+    return stable_hash(
+        {
+            check_id
+            if getattr(check, "variant", None) is None
+            else f"{check_id}/{check.variant}": (
+                check.Params.model_validate(overrides.get(check_id, {})).model_dump(mode="json")
+            )
+            for check_id, check in sorted(checks.items())
+        }
+    )
+
+
+def write_table(settings: Settings, checks_hash: str | None) -> None:
+    """A calibrated threshold table recorded with ``checks_hash``, where verify reads it."""
+    table = ThresholdTable(
+        status="calibrated",
+        source="calibration.json#oracle/fast@run",
+        checks={},
+        checks_hash=checks_hash,
+    )
+    path = settings.paths.thresholds
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(table.model_dump(mode="json")), encoding="utf-8")
+
+
+def test_the_default_policy_is_the_registered_threshold_policy() -> None:
+    policies = PLUGIN_KINDS[POLICIES.name]()
+    assert VerificationSettings().policy == THRESHOLD_POLICY
+    assert policies[THRESHOLD_POLICY] is ThresholdPolicy

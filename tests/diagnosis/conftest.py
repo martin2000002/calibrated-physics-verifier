@@ -1,7 +1,7 @@
-"""Diagnosis test fixtures (ADR 0007 §7): no network, calib/eval copies of the analytic clip,
+"""Diagnosis test fixtures: no network, calib/eval copies of the analytic clip,
 DETECT/TRACK/DEPTH fakes with known injected errors, a fake check suite and builders.
 
-The light stages (CAMERA .. CONTACTS) are A5's real providers.
+The light stages (CAMERA .. CONTACTS) are the extractor's real providers.
 """
 
 from __future__ import annotations
@@ -10,7 +10,6 @@ import dataclasses
 import datetime as dt
 import functools
 import math
-import socket
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import nullcontext
 from pathlib import Path
@@ -19,33 +18,42 @@ from typing import Any, ClassVar
 
 import numpy as np
 import pytest
+from network import no_network as no_network
 from numpy.typing import NDArray
 from pydantic import BaseModel
+from settings_factory import SettingsFactory
 from synthetic_clip import DATASET, SyntheticFixtureDataset, build_clip, manifest
+from wiring import checks
 
+from physverify.app.plugins import PLUGIN_KINDS
+from physverify.app.plugins import build as plugin_registry
 from physverify.checks._base import CheckInputs
-from physverify.cli.context import PLUGIN_KINDS
-from physverify.config.loader import load_settings
 from physverify.config.models import RuntimeSettings, Settings
 from physverify.datasets._base import ArrayGroundTruthStore, DatasetSource
-from physverify.diagnosis.cases import SampledMetric
-from physverify.diagnosis.chain import ChainRunner
-from physverify.diagnosis.checks_port import CheckSuite
+from physverify.diagnosis.chain_runner import ChainRunner
 from physverify.diagnosis.context import DiagnosisContext
+from physverify.diagnosis.measurement_cases import SampledMetric
 from physverify.diagnosis.settings import diagnosis_settings
+from physverify.diagnosis.verification_adapter import CheckSuite
 from physverify.extraction import pipeline as extraction_pipeline
-from physverify.extraction._base import StageContext, StageProvider, WeightSpec, provider_key
+from physverify.extraction._base import (
+    ProviderParams,
+    StageContext,
+    StageProvider,
+    WeightSpec,
+    provider_key,
+)
 from physverify.extraction.cache import StageCache
-from physverify.extraction.pipeline import LazyLock, PipelineDeps
-from physverify.extraction.providers._common import ProviderParams, expect_params
+from physverify.extraction.pipeline import PipelineDeps
+from physverify.extraction.pipeline_resources import LazyLock
+from physverify.extraction.providers._common import expect_params
 from physverify.runtime.runs import RunContext
-from physverify.schema.checks import AbstainReason, CheckResult, InputLevel, Verdict
+from physverify.schema.checks import AbstainReason, CheckResult, Verdict
 from physverify.schema.clip import ClipManifest, Split
 from physverify.schema.error_profile import ErrorProfile
-from physverify.schema.outputs import StageOutput
 from physverify.schema.perception import DepthKind, DepthMap, Detections, MaskTrack
 from physverify.schema.stages import Stage
-from physverify.verification.inputs import perceived_inputs
+from physverify.verification.inputs import ClipInputs
 
 FAKE = "diag_fake"
 PERCEIVED_ID_PREFIX = "p_"
@@ -56,7 +64,8 @@ EVAL_C = 2.0
 FAKE_PLAN = tuple(
     f"extraction.plan.{s.value}={FAKE}" for s in (Stage.DETECT, Stage.TRACK, Stage.DEPTH)
 )
-"""``--set`` overrides that put the fakes in the plan (every other stage keeps A5's provider)."""
+"""``--set`` overrides that put the fakes in the plan (every other stage keeps the extractor's
+provider)."""
 
 FIXED_NOW = dt.datetime(2026, 9, 24, 12, 0, tzinfo=dt.UTC)
 RUN_ID = "20260924T120000Z-diagtest"
@@ -64,19 +73,8 @@ RUN_ID = "20260924T120000Z-diagtest"
 FAKE_CHECK_ID = "fake_distance"
 FAKE_REL_SIGMA = 0.05
 
-SettingsFactory = Callable[..., Settings]
 DepsFactory = Callable[..., PipelineDeps]
 Evaluator = Callable[[CheckInputs], Sequence[CheckResult]]
-
-
-def _refuse(*args: Any, **kwargs: Any) -> Any:
-    raise RuntimeError("diagnosis tests must not touch the network")
-
-
-@pytest.fixture(autouse=True)
-def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(socket.socket, "connect", _refuse)
-    monkeypatch.setattr(socket.socket, "connect_ex", _refuse)
 
 
 @pytest.fixture(autouse=True)
@@ -84,9 +82,6 @@ def no_collect_between_stages(monkeypatch: pytest.MonkeyPatch) -> None:
     """The pipeline's per-stage ``gc.collect`` frees real frames; on these tiny clips it only
     costs ~0.1 s per stage, most of the level-1 tests' wall time."""
     monkeypatch.setattr(extraction_pipeline, "gc", SimpleNamespace(collect=lambda: 0))
-
-
-# --- Calib and eval copies of the analytic clip ----------------------------------------------
 
 
 def calib_manifest() -> ClipManifest:
@@ -117,14 +112,12 @@ class SplitFixtureDataset:
         return None
 
 
-# --- DETECT / TRACK / DEPTH fakes: fixture truth plus a known error --------------------------
-
-
 @functools.cache
 def fixture_truth() -> ArrayGroundTruthStore:
     return build_clip(RuntimeSettings()).ground_truth
 
 
+# The detect, track and depth fakes return the fixture truth plus a known error.
 class FakeParams(ProviderParams):
     fail_clip: str = ""
 
@@ -268,9 +261,6 @@ class FakeDepth(_Fake):
 FAKES: tuple[type[StageProvider], ...] = (FakeDetect, FakeTrack, FakeDepth)
 
 
-# --- Fake check suite -------------------------------------------------------------------------
-
-
 def mean_distance(inputs: CheckInputs) -> list[CheckResult]:
     """Per object, mean distance to the origin of its frame (meters when a scale is present)."""
     states = inputs.states
@@ -310,7 +300,8 @@ def threshold_decision(result: CheckResult, tau: float) -> CheckResult:
 
 @dataclasses.dataclass
 class FakeCheckSuite:
-    """``CheckSuite`` stand-in: real ``CheckInputs``, an injectable evaluator, optional taus.
+    """``CheckSuite`` stand-in: real (main-plan) ``CheckInputs``, an injectable evaluator, optional
+    taus.
 
     ``thresholds=None`` means no verdict policy (``decide`` returns None); a check without a tau
     stays UNSCORED. ``truth`` maps clip ids to scripted oracle inputs.
@@ -322,21 +313,14 @@ class FakeCheckSuite:
     truth: Mapping[str, CheckInputs] = dataclasses.field(default_factory=dict)
     evaluated: list[CheckInputs] = dataclasses.field(default_factory=list)
 
-    def inputs(
-        self,
-        clip: ClipManifest,
-        outputs: Mapping[Stage, StageOutput],
-        names: Mapping[Stage, str],
-        level: InputLevel,
-    ) -> CheckInputs:
-        return perceived_inputs(clip, outputs, names, level)
+    def truth_inputs(self, dataset: DatasetSource, clip: ClipManifest) -> ClipInputs | None:
+        inputs = self.truth.get(clip.clip_id)
+        return None if inputs is None else ClipInputs(clip, inputs, None)
 
-    def truth_inputs(self, dataset: DatasetSource, clip: ClipManifest) -> CheckInputs | None:
-        return self.truth.get(clip.clip_id)
-
-    def evaluate(self, inputs: CheckInputs) -> Sequence[CheckResult]:
-        self.evaluated.append(inputs)
-        return tuple(self.evaluator(inputs))
+    def evaluate(self, item: ClipInputs) -> Sequence[CheckResult]:
+        assert item.inputs is not None
+        self.evaluated.append(item.inputs)
+        return tuple(self.evaluator(item.inputs))
 
     def decide(self, results: Sequence[CheckResult]) -> Sequence[CheckResult] | None:
         if self.thresholds is None:
@@ -345,9 +329,6 @@ class FakeCheckSuite:
         return tuple(
             threshold_decision(r, taus[r.check_id]) if r.check_id in taus else r for r in results
         )
-
-
-# --- Fixtures ---------------------------------------------------------------------------------
 
 
 class FakeRss:
@@ -392,14 +373,12 @@ def eval_error_providers(
 
 
 @pytest.fixture
-def make_settings(config_dir: Path, environ: dict[str, str]) -> SettingsFactory:
-    """Settings from the repo configs; the fakes are in the plan unless ``fakes=False``."""
+def make_settings(make_settings: SettingsFactory) -> SettingsFactory:
+    """The shared factory with the fakes prepended to the plan unless ``fakes=False``."""
 
     def build(*overrides: str, fakes: bool = True, profile: str | None = None) -> Settings:
         plan = FAKE_PLAN if fakes else ()
-        return load_settings(
-            config_dir, environ=environ, profile=profile, overrides=(*plan, *overrides)
-        )
+        return make_settings(*plan, *overrides, profile=profile)
 
     return build
 
@@ -416,6 +395,7 @@ def make_deps() -> DepsFactory:
             error_profile=profile,
             observer=None,
             rss=FakeRss(),
+            registry=plugin_registry,
         )
 
     return build
@@ -433,7 +413,9 @@ def make_chain(
     split_dataset: SplitFixtureDataset,
 ) -> Callable[..., ChainRunner]:
     def build(settings: Settings, profile: ErrorProfile | None = None) -> ChainRunner:
-        return ChainRunner(settings, providers, make_deps(settings, profile), split_dataset)
+        return ChainRunner(
+            settings, providers, checks(), make_deps(settings, profile), split_dataset
+        )
 
     return build
 
@@ -471,7 +453,7 @@ def make_diagnosis_context(
     fixed_clock: Callable[[], dt.datetime],
     run_context: RunContext,
 ) -> Callable[..., DiagnosisContext]:
-    """Context over the split fixture; ``metrics`` defaults to none, ``suite`` to no A7."""
+    """Context over the split fixture; ``metrics`` defaults to none, ``suite`` to no check suite."""
 
     def build(
         settings: Settings,
@@ -485,8 +467,9 @@ def make_diagnosis_context(
         return DiagnosisContext(
             settings=settings,
             diag=diagnosis_settings(settings),
-            resolve_dataset=lambda name: registry[name](settings),
+            dataset_for=lambda name: registry[name](settings),
             providers=providers if stage_providers is None else stage_providers,
+            checks=checks(),
             metrics=dict(metrics or {}),
             deps=make_deps(settings, profile),
             suite=suite,

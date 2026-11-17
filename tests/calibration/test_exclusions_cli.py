@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
@@ -15,19 +14,15 @@ from calibration_cases import CHECKS, clip, result, synthetic_report
 from calibration_cases import record as perturbation
 from cli_runner import CliRunner
 from exclusion_cases import PRECISE, R2_PERT, evaluation, r5a_check, real_fpr, record, rules
+from steps_sh import steps_read
 from stratum_cases import artifact_of, check_calibration, stratum_model
+from wiring import active_checks_hash, checks
 
-from physverify.calibration.exclusion_record import ExclusionInputError, parse_record
-from physverify.calibration.loader import default_artifact_path, parse_calibration
-from physverify.calibration.settings import active_checks_hash, check_registry
-from physverify.cli import context
+from physverify.app import plugins
+from physverify.app.exclusions import families_without_target
+from physverify.calibration.artifact_io import default_artifact_path, parse_calibration
+from physverify.calibration.exclusions.inputs import arm_run, r2_clip_ids, replacement
 from physverify.cli.commands import exclusions
-from physverify.cli.commands.exclusions import (
-    arm_run,
-    families_without_target,
-    r2_clip_ids,
-    replacement,
-)
 from physverify.config.loader import load_settings
 from physverify.config.models import Settings
 from physverify.core.errors import UsageError
@@ -36,6 +31,7 @@ from physverify.finetune.settings import load_finetune
 from physverify.schema.checks import InputLevel, Verdict
 from physverify.schema.clip import ClipManifest
 from physverify.schema.scene import MagnitudeKind
+from physverify.verification.exclusion_record import ExclusionInputError, parse_record
 from physverify.verification.runner import (
     CHECKS_HASH_FILE,
     RowStatus,
@@ -71,8 +67,8 @@ def _run(  # type: ignore[no-untyped-def]
     return folder
 
 
-def test_the_command_is_registered_and_implemented() -> None:
-    assert exclusions.NAME == "exclusions" and exclusions.IMPLEMENTED
+def test_the_command_is_registered() -> None:
+    assert exclusions.NAME == "exclusions"
 
 
 def test_r2_clips_are_the_clean_and_r2_clips_of_the_family() -> None:
@@ -203,10 +199,10 @@ def _r2_report(detector: str) -> VerificationReport:
 
 @pytest.fixture
 def world(config_dir: Path, environ: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> Settings:
-    kinds: Mapping[str, Any] = context.PLUGIN_KINDS
+    kinds: Mapping[str, Any] = plugins.PLUGIN_KINDS
     datasets = kinds["datasets"]
     patched = {**kinds, "datasets": lambda: {**datasets(), R2Dataset.name: R2Dataset}}
-    monkeypatch.setattr(context, "PLUGIN_KINDS", MappingProxyType(patched))
+    monkeypatch.setattr(plugins, "PLUGIN_KINDS", MappingProxyType(patched))
     settings = load_settings(config_dir, environ=environ)
     checks = {"R2": check_calibration(tau=1.0), "R5a": r5a_check()}
     stratum = stratum_model(checks, InputLevel.PERCEIVED, 0.5, PRECISE)
@@ -248,7 +244,7 @@ def test_decide_writes_the_record_check_scope_merges(cli: CliRunner, world: Sett
     assert not target.exists()
     written = _decide(cli, world)
     assert written.code == 0, written.err
-    scope = check_scope(world, check_registry())
+    scope = check_scope(world, checks())
     assert scope.record is not None and f"sha256 {scope.record_sha256}" in written.out
     assert scope.record.inputs.r2_base_run == "base"
     r2 = [e for e in scope.record.evidence if e.rule == "1.2"]
@@ -298,21 +294,14 @@ def test_show_prints_the_record_and_its_sha(cli: CliRunner, world: Settings) -> 
 def test_the_runners_read_the_hash_check_scope_carries(
     cli: CliRunner, world: Settings, tmp_path: Path
 ) -> None:
-    """Juicio J12: record_sha_of (run_freeze.sh's RECORD_SHA, freeze.json's record_sha) on the
-    printed line is the stable hash the H2 pre-registration and run_h2.sh compare."""
+    """record_sha_of (run_freeze.sh's RECORD_SHA, freeze.json's record_sha) on the printed line is
+    the stable hash the human-agreement pre-registration and run_human_agreement.sh compare."""
     _written(cli, world)
     log = tmp_path / "show.log"
     log.write_text(cli("exclusions", "show").out, encoding="utf-8")
-    steps = Path(__file__).resolve().parents[2] / "scripts" / "h200" / "_steps.sh"
-    read = subprocess.run(
-        ["bash", "-c", 'source "$1" && record_sha_of "$2"', "_", str(steps), str(log)],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    scope = check_scope(world, check_registry())
+    scope = check_scope(world, checks())
     assert scope.record_sha256 is not None
-    assert read.stdout.strip() == scope.record_sha256
+    assert steps_read(log, "record_sha_of", str(log)) == scope.record_sha256
 
 
 def test_show_without_a_record_is_a_usage_error(cli: CliRunner, world: Settings) -> None:

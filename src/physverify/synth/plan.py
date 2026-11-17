@@ -20,6 +20,14 @@ def scene_id_of(family: str, index: int) -> str:
     return f"{family}-s{index:03d}"
 
 
+def family_of(scene_id: str) -> str | None:
+    """The family ``scene_id_of`` was given for ``scene_id``; None for any other scene id."""
+    family, sep, index = scene_id.rpartition("-s")
+    if not (sep and family and index.isascii() and index.isdigit()):
+        return None
+    return family if scene_id_of(family, int(index)) == scene_id else None
+
+
 def clip_id_of(scene_id: str, perturbation: str, level: int) -> str:
     return f"{scene_id}__{NONE}" if perturbation == NONE else f"{scene_id}__{perturbation}_L{level}"
 
@@ -71,7 +79,7 @@ class DatasetPlan:
         if pending is not None:
             raise ConfigError(
                 f"dataset {self.version} has ground-truth revision {self.gt_revision}, this "
-                f"checkout {GT_REVISION}: run `physverify dataset migrate --name {pending}` "
+                f"checkout {GT_REVISION}: run `physverify synth migrate --name {pending}` "
                 "before building on it"
             )
         if self.gt_revision > GT_REVISION:
@@ -87,7 +95,7 @@ class DatasetPlan:
         if name not in self.subsets:
             raise UsageError(
                 f"subset {name!r} is not planned yet: "
-                f"run `physverify dataset generate --subset {name}`"
+                f"run `physverify synth generate --subset {name}`"
             )
         wanted = set(self.subsets[name])
         variants = tuple(v for v in self.variants if v.clip_id in wanted)
@@ -109,7 +117,7 @@ class DatasetPlan:
                 f"dataset {self.version} was planned with other settings: bump [dataset] version "
                 "before changing anything that alters clip content (a plan made before "
                 "velocity_convention existed is migrated by "
-                "`physverify dataset migrate --name velocity-<convention>`)"
+                "`physverify synth migrate --name velocity-<convention>`)"
             )
         self.check_gt_revision()
         other.check_gt_revision()

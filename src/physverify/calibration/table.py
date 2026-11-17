@@ -1,20 +1,23 @@
-"""One calibration row per (clip, check) with its role (ADR 0009 D3, Juicio 1)."""
+"""One calibration row per (clip, check) with its role."""
 
 from __future__ import annotations
 
 import math
+from collections import Counter
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TypeGuard
 
-from physverify.calibration.loader import MixedRowStepError
-from physverify.calibration.loader import unique_row_step as unique_step
+from physverify.calibration.artifact_io import MixedRowStepError
+from physverify.calibration.artifact_io import unique_row_step as unique_step
 from physverify.core.errors import PhysverifyError
 from physverify.schema.checks import CheckResult, InputLevel
 from physverify.schema.clip import ClipManifest, Split
 from physverify.schema.scene import MagnitudeKind, PerturbationRecord
 from physverify.synth.perturbations.none import NAME as NONE
-from physverify.synth.plan import scene_id_of
+from physverify.synth.plan import family_of
+from physverify.synth.scene_scope import scene_of
 from physverify.verification.runner import RowStatus, VerificationReport
 from physverify.verification.sweep import CheckIdentity, perturbation_name, target_check_ids
 
@@ -35,7 +38,8 @@ class Role(StrEnum):
 @dataclass(frozen=True)
 class CalibrationRow:
     """``magnitude`` is the clip's max over subjects (what tau is fitted on); ``subjects`` the
-    per-subject results the clip verdict judges; ``mu`` the injected magnitude (A4)."""
+    per-subject results the clip verdict judges; ``mu`` the injected magnitude (synthetic Kubric
+    dataset)."""
 
     clip_id: str
     scene_id: str
@@ -63,14 +67,14 @@ class CalibrationRow:
         return self.status is RowStatus.SCORED and self.magnitude is not None
 
 
-def scene_of(clip: ClipManifest) -> str:
-    return clip.scene_id or clip.clip_id
-
-
 def in_family(scene_id: str, family: str) -> bool:
-    """Whether ``scene_id`` is ``scene_id_of(family, index)`` for its trailing index."""
-    index = scene_id[len(scene_id.rstrip("0123456789")) :]
-    return bool(index) and scene_id_of(family, int(index)) == scene_id
+    """Whether ``scene_id`` is ``scene_id_of(family, index)`` for some index."""
+    return family_of(scene_id) == family
+
+
+def is_perturbed(record: PerturbationRecord | None) -> TypeGuard[PerturbationRecord]:
+    """A clip is perturbed when it carries a record other than the identity's (``none``)."""
+    return record is not None and record.name != NONE
 
 
 def role_of(
@@ -80,7 +84,7 @@ def role_of(
     couplings: Collection[tuple[str, str]],
 ) -> Role:
     record = clip.perturbation
-    if record is None or record.name == NONE:
+    if not is_perturbed(record):
         return Role.CLEAN
     if check_id in target_check_ids(record, checks):
         return Role.POSITIVE if _injected(record) else Role.OFF_TARGET
@@ -102,7 +106,8 @@ def build_rows(
     *,
     split: Split | None = None,
 ) -> tuple[CalibrationRow, ...]:
-    """Rows of ``report``; with ``split`` every clip must belong to it (D12: error, not warning)."""
+    """Rows of ``report``; with ``split`` every clip must belong to it (calib and eval never mix:
+    error, not warning)."""
     clips = {clip.clip_id: clip for clip in report.clips}
     if split is not None:
         _require_split(clips.values(), split)
@@ -153,15 +158,33 @@ def _require_split(clips: Collection[ClipManifest], split: Split) -> None:
 
 
 def unique_row_step(rows: Sequence[CalibrationRow]) -> int:
-    """D4: one time step per stratum (ADR 0006 R9); clips without a time axis are ignored."""
+    """One time step per stratum (tau depends on the time base); clips without a time axis are
+    ignored."""
     try:
         return unique_step(row.row_step for row in rows)
     except MixedRowStepError as exc:
         raise CalibrationDataError(str(exc)) from exc
 
 
+def require_one_unit(rows: Sequence[CalibrationRow], unit: str | None = None) -> None:
+    """Rows ranked or judged together are in one magnitude unit (``unit`` when given): rows of
+    another implementation of the check (a variant, a host run spliced in) never mix."""
+    if rows:
+        require_units(f"{rows[0].check_id} rows", [row.unit for row in rows], unit)
+
+
+def require_units(what: str, units: Sequence[str], unit: str | None = None) -> None:
+    """``units`` are one magnitude unit (``unit`` when given); else a CalibrationDataError
+    naming ``what``."""
+    counts = Counter(units)
+    if len(counts) > 1 or (unit is not None and counts and unit not in counts):
+        wanted = "" if unit is None else f" (the check reports {unit})"
+        raise CalibrationDataError(f"{what} mix magnitude units {dict(counts)}{wanted}")
+
+
 def require_one_clean_per_scene(rows: Sequence[CalibrationRow]) -> None:
-    """D5/D8 take one clean clip per scene (exchangeable scenes); two would double-count one."""
+    """The threshold and the monotonicity take one clean clip per scene (exchangeable scenes); two
+    would double-count one."""
     seen: dict[tuple[str, str], str] = {}
     for row in rows:
         if row.role is not Role.CLEAN:

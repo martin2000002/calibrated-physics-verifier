@@ -1,4 +1,4 @@
-"""Per-clip stage-error statistics, per-scene tables and scene-bootstrap deltas (ADR 0014).
+"""Per-clip stage-error statistics, per-scene tables and scene-bootstrap deltas.
 
 A collected file keeps, per clip and metric, the sufficient statistics of every sample quantity
 ([n, sum, sum of squares] over finite samples) and every rate ([numerator, denominator]), so
@@ -15,15 +15,15 @@ from typing import Any, Literal
 
 import numpy as np
 
-from physverify.calibration.stats import SceneBlock, scene_bootstrap
-from physverify.calibration.table import scene_of
-from physverify.diagnosis.atomic_io import write_text_atomic
-from physverify.diagnosis.cases import MetricOutcome, SampledMetric
-from physverify.diagnosis.chain import ChainRunner
+from physverify.core.atomic import write_text_atomic
+from physverify.diagnosis.chain_runner import ChainRunner
 from physverify.diagnosis.error_profile_writer import StageSamples
+from physverify.diagnosis.measurement_cases import MetricOutcome, SampledMetric
 from physverify.diagnosis.settings import DiagnosisSettings
 from physverify.diagnosis.stage_errors import clips_of, measure, stage_pairs
 from physverify.schema.clip import ClipManifest
+from physverify.stats.bootstrap import ClusterBlock, scene_bootstrap
+from physverify.synth.scene_scope import scene_of
 
 Stat = Literal["rms", "mean", "rate"]
 Kind = Literal["samples", "ratios"]
@@ -186,7 +186,7 @@ def scene_delta(
     left = by_scene(select_rows(base, query.split, query.metric), kind, query.quantity)
     right = by_scene(select_rows(candidate, query.split, query.metric), kind, query.quantity)
     blocks = [
-        SceneBlock(clip_id=s, item=(left[s], right[s])) for s in sorted(set(left) & set(right))
+        ClusterBlock(clip_id=s, item=(left[s], right[s])) for s in sorted(set(left) & set(right))
     ]
 
     def statistic(items: Sequence[tuple[Stats, Stats]]) -> dict[str, float]:
@@ -215,8 +215,10 @@ def table_lines(collected: Collected) -> list[str]:
     for split, metric in sorted({(r["split"], r["metric"]) for r in collected.rows}):
         rows = select_rows(collected.rows, split, metric)
         for kind in ("samples", "ratios"):
-            for quantity in sorted({q for r in rows for q in r[kind]}):
-                lines.append(table_line(collected.label, split, metric, kind, quantity, rows))
+            quantities = sorted({q for r in rows for q in r[kind]})
+            lines.extend(
+                table_line(collected.label, split, metric, kind, q, rows) for q in quantities
+            )
     return lines
 
 

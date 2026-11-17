@@ -1,4 +1,4 @@
-"""depth/vda_metric_small: metric head, own checkpoint, stored as relative depth (ADR 0014 §2.2)."""
+"""depth/vda_metric_small: metric head, own checkpoint, stored as relative depth."""
 
 from __future__ import annotations
 
@@ -10,14 +10,14 @@ from numpy.typing import NDArray
 from support import make_context, run_provider
 from synthetic_clip import SyntheticClip
 
-from physverify.extraction.providers import depth_vda, depth_vda_metric
-from physverify.extraction.providers.depth_vda import (
+from physverify.extraction.providers import _vda, depth_vda_metric_small
+from physverify.extraction.providers._vda import (
     CHECKPOINT,
     CODE,
     SMALL_ENCODER,
     VideoDepthAnythingSmall,
 )
-from physverify.extraction.providers.depth_vda_metric import (
+from physverify.extraction.providers.depth_vda_metric_small import (
     METRIC_CHECKPOINT,
     VideoDepthAnythingMetricSmall,
 )
@@ -38,9 +38,9 @@ def fake_loads(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         calls.append(kwargs)
         return ConstantDepthModel()
 
-    for module in (depth_vda, depth_vda_metric):
+    for module in (_vda, depth_vda_metric_small):
         monkeypatch.setattr(module, "load_model", load)
-    monkeypatch.setattr(depth_vda, "set_torch_threads", lambda threads: None)
+    monkeypatch.setattr(_vda, "set_torch_threads", lambda threads: None)
     return calls
 
 

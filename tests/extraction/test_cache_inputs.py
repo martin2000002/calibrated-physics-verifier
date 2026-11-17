@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from pydantic import BaseModel
 
-from physverify.core.hashing import error_profile_hash, params_hash
+from physverify.core.cache_keys import error_profile_hash, params_hash
 from physverify.extraction._base import GROUND_TRUTH, StageProvider
 from physverify.extraction.cache import stage_key
 from physverify.extraction.plan import StagePlan
@@ -145,6 +145,7 @@ def key(case: str, **changes: Any) -> str:
         "gt_version": "gt-v1" if provider.is_ground_truth else None,
         "error_profile": PROFILE,
         "device": "cuda",
+        "dataset": None,
     }
     kwargs.update(changes)
     return stage_key(StagePlan(provider.stage, provider, FakeParams()), **kwargs)

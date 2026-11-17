@@ -1,4 +1,4 @@
-"""In-frame state and occlusion inside interior mask gaps (it1 change A, J1: T1-T5, T2b)."""
+"""In-frame state and occlusion inside interior mask gaps."""
 
 from __future__ import annotations
 
@@ -8,15 +8,16 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from support import SettingsFactory, make_context, run_provider
+from settings_factory import SettingsFactory
+from support import make_context, run_provider
 from synthetic_clip import SyntheticClip
+from wiring import checks, resolve_plan
 
+from physverify.app.plugins import PLUGIN_KINDS
 from physverify.checks._base import CheckInputs
-from physverify.checks.r4_integrity import PermanenceCheck, PermanenceParams
-from physverify.cli.context import PLUGIN_KINDS
+from physverify.checks.r4_missing_permanence import PermanenceCheck, PermanenceParams
 from physverify.core.errors import ConfigError
 from physverify.extraction._base import GROUND_TRUTH, StageProvider
-from physverify.extraction.plan import occlusion_thresholds, resolve_plan
 from physverify.extraction.providers._visibility import (
     Box,
     covered_fraction,
@@ -32,7 +33,12 @@ from physverify.schema.contacts import ContactTable
 from physverify.schema.perception import MaskTrack
 from physverify.schema.stages import STAGE_ORDER, Stage
 from physverify.schema.states import CoordFrame, LengthUnit, ObjectStateTable
-from physverify.verification.runner import CHECKS_SECTION, ChecksSettings, build_checks
+from physverify.verification.check_set import (
+    CHECKS_SECTION,
+    ChecksSettings,
+    build_checks,
+    occlusion_thresholds,
+)
 
 AT = 0.9
 SIZE = 64
@@ -113,18 +119,20 @@ def test_helpers_find_gaps_boxes_borders_and_cover() -> None:
     assert math.isnan(covered_fraction(Box(5, 5, 5, 9), square(0, 0)))
 
 
-def test_t1_an_isolated_interior_gap_is_in_frame_and_unoccluded(
+def test_an_isolated_interior_gap_is_in_frame_and_unoccluded(
     fixture_clip: SyntheticClip,
 ) -> None:
     visible, in_frame, occlusion = visibility(moving_object())
     rows = slice(*GAP)
     assert bool(in_frame[rows, 0].all()) and bool((occlusion[rows, 0] == 0.0).all())
     (result,) = r4_missing(fixture_clip, table_of(visible, in_frame, occlusion))
-    assert result.magnitude == GAP[1] - GAP[0]
+    seconds = (GAP[1] - GAP[0]) * fixture_clip.manifest.seconds_per_frame
+    assert result.magnitude == pytest.approx(seconds, rel=1e-12)
+    assert result.details["missing_frames"] == GAP[1] - GAP[0]
     assert result.frame_span == (GAP[0], GAP[1] - 1)
 
 
-def test_t2_a_mask_covering_the_interpolated_box_explains_the_gap(
+def test_a_mask_covering_the_interpolated_box_explains_the_gap(
     fixture_clip: SyntheticClip,
 ) -> None:
     cover = np.stack([square(8, 18, 30) for _ in range(ROWS)])
@@ -150,7 +158,7 @@ def test_t2b_a_half_covered_box_is_unknown_and_the_object_abstains(
 
 
 @pytest.mark.parametrize("side", ["before", "after"])
-def test_t3_an_enclosing_mask_on_the_border_keeps_the_gap_out_of_frame(side: str) -> None:
+def test_an_enclosing_mask_on_the_border_keeps_the_gap_out_of_frame(side: str) -> None:
     masks = moving_object()
     row = GAP[0] - 1 if side == "before" else GAP[1]
     masks[row] = square(0, 20)
@@ -159,7 +167,7 @@ def test_t3_an_enclosing_mask_on_the_border_keeps_the_gap_out_of_frame(side: str
     assert bool(np.isnan(occlusion[slice(*GAP), 0]).all())
 
 
-def test_t4_gaps_at_the_ends_and_a_never_seen_object_are_out_of_frame() -> None:
+def test_gaps_at_the_ends_and_a_never_seen_object_are_out_of_frame() -> None:
     masks = moving_object()
     masks[:2] = False
     masks[-2:] = False
@@ -174,9 +182,6 @@ def test_visible_cells_keep_in_frame_and_an_unknown_occlusion() -> None:
     visible, in_frame, occlusion = visibility(moving_object())
     assert bool(in_frame[visible].all())
     assert bool(np.isnan(occlusion[visible]).all())
-
-
-# --- T5: LIFT version 2 ------------------------------------------------------------------------
 
 
 def gapped_track(fixture_clip: SyntheticClip) -> Mapping[Stage, object]:
@@ -203,7 +208,7 @@ def lift(fixture_clip: SyntheticClip, upstream: Mapping[Stage, object], **params
     return table
 
 
-def test_t5_visible_cells_match_and_none_is_version_one(fixture_clip: SyntheticClip) -> None:
+def test_visible_cells_match_and_none_is_version_one(fixture_clip: SyntheticClip) -> None:
     upstream = gapped_track(fixture_clip)
     new = lift(fixture_clip, upstream)
     old = lift(fixture_clip, upstream, gap_visibility="none")
@@ -222,7 +227,7 @@ def test_t5_visible_cells_match_and_none_is_version_one(fixture_clip: SyntheticC
 
 
 def test_the_lift_version_and_params_separate_the_cache() -> None:
-    assert BackprojectLift.version == "3"
+    assert BackprojectLift.version == "9"
     params = BackprojectLift.Params()
     assert params.gap_visibility == "interpolate"  # type: ignore[attr-defined]
     assert params.temporal_filter == "none"  # type: ignore[attr-defined]
@@ -258,7 +263,7 @@ def test_a_split_occlusion_threshold_fails_at_plan_resolution(
     real_providers: Mapping[str, type[StageProvider]],
     overrides: tuple[str, ...],
 ) -> None:
-    """Audit m3: the effective configuration, --set included, must agree."""
+    """The effective configuration, --set included, must agree."""
     with pytest.raises(ConfigError, match="gap_occluded_at"):
         resolve_plan(make_settings(*overrides), real_providers, dataset="kubric_synthetic")
 
@@ -266,7 +271,7 @@ def test_a_split_occlusion_threshold_fails_at_plan_resolution(
 def test_one_moved_threshold_everywhere_is_accepted(
     make_settings: SettingsFactory, real_providers: Mapping[str, type[StageProvider]]
 ) -> None:
-    moved = [f"checks.{c}.occluded_at=0.8" for c in occlusion_thresholds(make_settings())]
+    moved = [f"checks.{c}.occluded_at=0.8" for c in occlusion_thresholds(make_settings(), checks())]
     settings = make_settings(*moved, "extraction.providers.lift.backproject.gap_occluded_at=0.8")
     plan = resolve_plan(settings, real_providers, dataset="kubric_synthetic")
     assert plan.step(Stage.LIFT).params.gap_occluded_at == 0.8  # type: ignore[attr-defined]

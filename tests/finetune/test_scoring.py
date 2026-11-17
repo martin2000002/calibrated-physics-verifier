@@ -9,10 +9,21 @@ from typing import Any
 import numpy as np
 import pytest
 
-from physverify.calibration.apply import ClipScore
+from physverify.app import plugins
+from physverify.app.finetune import cache_guard
+from physverify.calibration.api import CalibrationApi
+from physverify.calibration.apply import ClipScore, violation_probability, vote, weighted_score
 from physverify.config.models import Settings
-from physverify.core.errors import UsageError
-from physverify.datasets.local_video import QueryEntry
+from physverify.core.errors import ConfigError, UsageError
+from physverify.core.local_manifest import QueryEntry
+from physverify.finetune.candidate_scoring import (
+    ScoringDeps,
+    pending,
+    rescorer,
+    score_candidates,
+    stale_scores,
+)
+from physverify.finetune.layout import CampaignStore
 from physverify.finetune.records import (
     CandidateRecord,
     CandidateScore,
@@ -22,16 +33,7 @@ from physverify.finetune.records import (
 )
 from physverify.finetune.scorers.calibrated import CalibratedScorer, to_aggregate
 from physverify.finetune.scorers.provisional import ProvisionalScorer, provisional_score
-from physverify.finetune.scoring import (
-    ScoringDeps,
-    pending,
-    rescorer,
-    score_candidates,
-    scorer_registry,
-    stale_scores,
-)
 from physverify.finetune.seeds import WHOLE
-from physverify.finetune.store import CampaignStore
 from physverify.schema.checks import CheckResult, Verdict
 from physverify.schema.clip import ClipManifest, Split, TimeSource
 from physverify.schema.states import ObjectStateTable
@@ -143,8 +145,8 @@ def states(make_states: Callable[..., ObjectStateTable]) -> ObjectStateTable:
     return make_states(position, np.ones((4, 1, 3)), ["ball"])
 
 
-def test_both_scorers_are_registered() -> None:
-    assert sorted(scorer_registry()) == ["calibrated", "provisional"]
+def test_the_scorers_are_registered() -> None:
+    assert sorted(plugins.build("scorers")) == ["calibrated", "graded", "provisional"]
 
 
 def test_scoring_writes_stamped_scores_and_resumes(
@@ -161,8 +163,9 @@ def test_scoring_writes_stamped_scores_and_resumes(
         clips=lambda subset: [_clip(r.clip_id) for r in store.candidates("base")],
         source=FakeSource(states),
         runner=runner,
+        guard=cache_guard(settings, False),
     )
-    scorer = ProvisionalScorer(settings)
+    scorer = ProvisionalScorer(settings, {})
     scores = score_candidates(store, "base", [prompt], scorer, deps)
     assert len(scores) == 3 and runner.runs == 1
     first = scores[0]
@@ -189,8 +192,9 @@ def _scored_store(
         clips=lambda subset: [_clip(r.clip_id) for r in store.candidates("base")],
         source=FakeSource(states),
         runner=runner,
+        guard=cache_guard(settings, False),
     )
-    scorer = ProvisionalScorer(settings)
+    scorer = ProvisionalScorer(settings, {})
     score_candidates(store, "base", [prompt], scorer, deps)
     return store, deps, scorer
 
@@ -336,16 +340,17 @@ def test_the_provisional_scorer_is_version_two() -> None:
     assert ProvisionalScorer.version == "2"
 
 
-def test_a_missing_calibration_module_makes_the_scorer_unavailable(
+def test_a_calibration_that_cannot_load_makes_the_scorer_unavailable(
     tmp_path: Path, settings: Settings, prompt: PromptRecord, make_result: Result
 ) -> None:
-    def missing(name: str) -> Any:
-        raise ImportError(f"No module named {name!r}")
+    def missing() -> Any:
+        raise ConfigError("no calibration chain")
 
-    scorer = CalibratedScorer(settings, import_module=missing)
+    scorer = CalibratedScorer(settings, {}, api_loader=missing)
     assert scorer.unavailable() is not None
     store = CampaignStore(tmp_path / "ft", tmp_path / "raw", "c")
-    deps = ScoringDeps(lambda s: [], FakeSource(None), FakeRunner(make_result))  # type: ignore[arg-type]
+    source = FakeSource(None)  # type: ignore[arg-type]
+    deps = ScoringDeps(lambda s: [], source, FakeRunner(make_result), cache_guard(settings, False))
     with pytest.raises(UsageError, match="unavailable"):
         score_candidates(store, "base", [prompt], scorer, deps)
 
@@ -361,6 +366,7 @@ def _clip_score(**update: Any) -> ClipScore:
         "n_failed": 1,
         "decided_checks": ("R1", "R2"),
         "abstained_checks": ("R3a",),
+        "unweighted_checks": (),
         "per_check": {"R1": 0.9, "R2": 0.4},
     }
     return ClipScore(**{**fields, **update})
@@ -374,7 +380,7 @@ def test_the_calibrated_scorer_wraps_score_clip(settings: Settings, make_result:
         calls.append((got, k, only))
         return _clip_score()
 
-    scorer = _scorer(settings, _calibration_modules(score_clip, stratum))
+    scorer = _scorer(settings, _calibration_api(score_clip, stratum))
     assert scorer.unavailable() is None
     assert scorer.thresholds() == (
         f"calibrated:thresholds.json#perceived/precise@run7@checks:{HASH[:12]}"
@@ -399,40 +405,41 @@ def _stratum() -> SimpleNamespace:
     return SimpleNamespace(
         source="thresholds.json#perceived/precise@run7",
         time_base_problem=lambda profile, step: None,
+        device_problem=lambda device: None,
         check_status=lambda: {"source": "thresholds.json#perceived/precise@run7"},
     )
 
 
-def _scorer(settings: Settings, modules: dict[str, Any]) -> CalibratedScorer:
-    def active_checks_hash(got: Settings, registry: Any) -> str:
-        assert got is settings and registry == {"R1": object}
-        return HASH
-
-    modules["physverify.calibration.settings"] = SimpleNamespace(
-        active_checks_hash=active_checks_hash,
-        calibration_settings=lambda s: SimpleNamespace(require_calibrated_artifact=False),
-    )
+def _scorer(settings: Settings, api: CalibrationApi[Any]) -> CalibratedScorer:
     return CalibratedScorer(
         settings,
-        import_module=modules.__getitem__,  # type: ignore[arg-type]
-        checks=lambda: {"R1": object},  # type: ignore[dict-item]
+        api_loader=lambda: api,
+        checks={"R1": object},  # type: ignore[dict-item]
     )
 
 
-def _calibration_modules(score_clip: Any, stratum: Any) -> dict[str, Any]:
+def _calibration_api(score_clip: Any, stratum: Any) -> CalibrationApi[Any]:
     def open_stratum(path: Path, level: Any, profile: str, **options: Any) -> Any:
         assert options["checks_hash"] == HASH and not options["require_calibrated"]
         return stratum
 
-    return {
-        "physverify.calibration.apply": SimpleNamespace(score_clip=score_clip),
-        "physverify.calibration.loader": SimpleNamespace(
-            default_artifact_path=lambda s: Path("cal/thresholds.json"),
-            open_stratum=open_stratum,
-            unique_row_step=lambda steps: max(steps),
-            CalibrationError=FakeCalibrationError,
-        ),
-    }
+    def active_checks_hash(got: Settings, registry: Any) -> str:
+        assert registry == {"R1": object}
+        return HASH
+
+    return CalibrationApi(
+        open_stratum=open_stratum,
+        default_artifact_path=lambda s: Path("cal/thresholds.json"),
+        active_checks_hash=active_checks_hash,
+        require_calibrated=lambda s: False,
+        score_clip=score_clip,
+        unique_row_step=max,
+        error=FakeCalibrationError,
+        unusable_error=FakeCalibrationError,
+        violation_probability=violation_probability,
+        vote=vote,
+        weighted_score=weighted_score,
+    )
 
 
 def test_all_zero_weights_map_to_an_abstention() -> None:

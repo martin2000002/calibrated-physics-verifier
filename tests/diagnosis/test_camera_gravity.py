@@ -1,32 +1,24 @@
-"""it2 T13: camera/gravity, the perceived pose's gravity against the true one."""
+"""camera/gravity, the perceived pose's gravity against the true one."""
 
 from __future__ import annotations
 
 import math
-from types import MappingProxyType
 
 import numpy as np
 import pytest
+from metric_cases import METRIC_OPTIONS as OPTIONS
+from metric_cases import metric_case
 from numpy.typing import NDArray
-from synthetic_clip import manifest
 
-from physverify.cli.context import PLUGIN_KINDS
-from physverify.diagnosis.cases import MetricCase, MetricOutcome
+from physverify.app.plugins import PLUGIN_KINDS
 from physverify.diagnosis.error_profile_writer import PROFILE_QUANTITIES
+from physverify.diagnosis.measurement_cases import MetricOutcome
 from physverify.diagnosis.metrics.camera_gravity import CameraGravityMetric
-from physverify.diagnosis.settings import MetricSettings
-from physverify.extraction.providers._gravity_pose import pose_from_gravity
+from physverify.extraction.gravity_pose import pose_from_gravity
 from physverify.schema.clip import FrameSampling
 from physverify.schema.perception import CameraModel, IntrinsicsSource
-from physverify.synth.layout import camera_axes
+from physverify.synth.placement import camera_axes
 
-OPTIONS = MetricSettings(
-    boundary_tol_frac=0.008,
-    depth_alignment="clip",
-    depth_eps_frac=1e-3,
-    contact_min_tiou=0.3,
-    impact_half_window_s=0.125,
-)
 DECLARED_POSE_SIGMA_DEG = 2.0
 TOL = 1e-9
 SAMPLING = FrameSampling(
@@ -56,32 +48,24 @@ def camera(pose: NDArray[np.float64] | None, source: IntrinsicsSource) -> Camera
 
 
 def measure(pred: CameraModel, truth_tilt_deg: float) -> MetricOutcome:
-    case = MetricCase(
-        clip=manifest(),
-        pred=pred,
-        truth=camera(tilted_pose(truth_tilt_deg), IntrinsicsSource.GROUND_TRUTH),
-        context=MappingProxyType({}),
-        gt=None,
-        options=OPTIONS,
-        plan=None,
-    )
+    case = metric_case(pred, camera(tilted_pose(truth_tilt_deg), IntrinsicsSource.GROUND_TRUTH))
     return CameraGravityMetric(OPTIONS).samples(case)
 
 
-def test_t13_a_true_pose_has_zero_angle() -> None:
+def test_a_true_pose_has_zero_angle() -> None:
     outcome = measure(camera(tilted_pose(25.0), IntrinsicsSource.ESTIMATED), 25.0)
     assert outcome.samples["gravity_angle_deg"] == pytest.approx([0.0], abs=1e-6)
     assert outcome.samples["gravity_z"] == pytest.approx([0.0], abs=1e-6)
 
 
-def test_t13_without_a_pose_the_angle_is_empty_and_the_level_angle_is_the_tilt() -> None:
+def test_without_a_pose_the_angle_is_empty_and_the_level_angle_is_the_tilt() -> None:
     outcome = measure(camera(None, IntrinsicsSource.ASSUMED_FOV), 25.0)
     assert outcome.samples["gravity_angle_deg"].size == 0
     assert outcome.samples["gravity_z"].size == 0
     assert outcome.samples["level_angle_deg"] == pytest.approx([25.0], abs=TOL)
 
 
-def test_t13_an_estimated_pose_off_by_four_degrees_is_two_declared_sigma() -> None:
+def test_an_estimated_pose_off_by_four_degrees_is_two_declared_sigma() -> None:
     tilt = math.radians(29.0)
     pose = pose_from_gravity(np.array([0.0, math.cos(tilt), math.sin(tilt)]))
     outcome = measure(camera(pose, IntrinsicsSource.ESTIMATED), 25.0)

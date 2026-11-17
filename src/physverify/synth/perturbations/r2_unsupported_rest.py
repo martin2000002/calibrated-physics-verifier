@@ -1,5 +1,5 @@
 """R2: the top body of a stack shifted along a face normal of its support until its centre of mass
-lies outside the support polygon (ADR 0004 §3.5)."""
+lies outside the support polygon."""
 
 from __future__ import annotations
 
@@ -8,34 +8,34 @@ from typing import ClassVar
 
 import numpy as np
 
-from physverify.physics.geometry import Solid, characteristic_length, contact_manifold
+from physverify.physics.contact_manifold import contact_manifold
+from physverify.physics.geometry import Solid, characteristic_length
 from physverify.schema.constants import ENV_ID
 from physverify.schema.contacts import ContactTable
 from physverify.schema.scene import MagnitudeKind, PerturbationRecord, SceneSpec
 from physverify.schema.states import ObjectStateTable
-from physverify.synth.layout import UP, solve_offset
-from physverify.synth.perturb import PerturbationNotApplicableError
-from physverify.synth.perturbations._base import PerturbationTarget
-from physverify.synth.perturbations._edit import (
-    PluginBase,
-    Vec,
-    centres_in_image,
-    clearance,
-    half_width,
-    horizontal_face_normals,
-    object_friction,
-    pick,
-    provisional_record,
-    shift_records,
-    translated,
-)
-from physverify.synth.perturbations._measure import overhang_on
-from physverify.synth.perturbations._windows import (
+from physverify.synth.frame_windows import (
     on_top_pairs,
     solid_at,
     supports_nothing,
     touching,
 )
+from physverify.synth.magnitudes import overhang_on
+from physverify.synth.perturb import PerturbationNotApplicableError
+from physverify.synth.perturbations._base import PerturbationTarget
+from physverify.synth.perturbations._state_edit import (
+    PluginBase,
+    Vec,
+    half_width,
+    horizontal_face_normals,
+    object_friction,
+    pick,
+    provisional_record,
+    require_clear_shift,
+    shift_records,
+    translated,
+)
+from physverify.synth.placement import UP, solve_offset
 from physverify.synth.settings import PerturbationCommon
 
 NAME = "r2_unsupported_rest"
@@ -117,18 +117,16 @@ class UnsupportedRest(PluginBase[Params]):
     def _check(
         self, scene: SceneSpec, moved: ObjectStateTable, top: int, support: int, magnitude: float
     ) -> None:
-        def body(t: int) -> Solid:
-            return solid_at(moved, top, t)
-
-        if (
-            clearance(moved, body, top, range(moved.n_frames), skip=(support,), with_floor=True)
-            < self.params.min_clearance_m
-        ):
-            raise PerturbationNotApplicableError(
-                f"{NAME}: the shifted body comes too close to another body"
-            )
-        if not centres_in_image(scene, moved.position[:, top]):
-            raise PerturbationNotApplicableError(f"{NAME}: the shifted body leaves the image")
+        require_clear_shift(
+            scene,
+            moved,
+            top,
+            support,
+            self.params.min_clearance_m,
+            with_floor=True,
+            too_close=f"{NAME}: the shifted body comes too close to another body",
+            leaves=f"{NAME}: the shifted body leaves the image",
+        )
         mid = moved.n_frames // 2
         ids = moved.object_ids.astype(str)
         friction = object_friction(scene, str(ids[top])) * object_friction(scene, str(ids[support]))

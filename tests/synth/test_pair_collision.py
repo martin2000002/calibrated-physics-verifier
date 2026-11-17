@@ -1,4 +1,4 @@
-"""WP-I: a ball-ball collision keeps a row's velocity only when a floor record overlaps the
+"""A ball-ball collision keeps a row's velocity only when a floor record overlaps the
 interval between the row and t_c or the body is within the contact tolerance of the floor there;
 every other row is extrapolated ballistically to t_c."""
 
@@ -10,16 +10,14 @@ from typing import Any
 
 import numpy as np
 import pytest
+from reference.legacy_contact_rules import floor_reach, legacy_collision_velocities
 
-from physverify.physics.measures.r3_collision import kinetic_energy_gain
+from physverify.physics.measures.collision_energy import kinetic_energy_gain
 from physverify.schema.constants import ENV_ID
 from physverify.schema.contacts import ContactKind, ContactRecord, ContactTable
 from physverify.schema.states import ObjectStateTable, PrimitiveKind
-from physverify.synth.migration_audit import floor_reach, legacy_collision_velocities
-from physverify.synth.perturb import instantiate
-from physverify.synth.perturbations._ballistics import impact_velocity
-from physverify.synth.perturbations._edit import edit_object, gravity_of, radius_of, spheres
-from physverify.synth.perturbations._measure import (
+from physverify.synth.ballistics import impact_velocity
+from physverify.synth.magnitudes import (
     collision_row,
     collision_velocities,
     floor_gap,
@@ -27,6 +25,8 @@ from physverify.synth.perturbations._measure import (
     row_on_floor,
     row_overlaps_floor,
 )
+from physverify.synth.perturb import instantiate
+from physverify.synth.perturbations._state_edit import edit_object, gravity_of, radius_of, spheres
 
 TOL = 1e-12
 CONTACT_TOL = 0.002

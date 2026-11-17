@@ -1,4 +1,5 @@
-"""The extraction target: warm and timed replica cells over a scratch cache, A5's own timings."""
+"""The extraction target: warm and timed replica cells over a scratch cache, the extractor's own
+timings."""
 
 from __future__ import annotations
 
@@ -10,13 +11,15 @@ from typing import Any
 
 import pytest
 from synthetic_clip import SyntheticFixtureDataset
+from wiring import resolve_plan
 
-from physverify.cli.context import PLUGIN_KINDS
+from physverify.app.plugins import PLUGIN_KINDS
 from physverify.config.models import Settings
+from physverify.core.errors import TimingError
 from physverify.datasets._base import DatasetSource
-from physverify.extraction._base import StageEvent, StageProvider
+from physverify.extraction._base import StageEvent
 from physverify.extraction.pipeline import ClipFailure, ExtractionReport, PipelineDeps
-from physverify.extraction.plan import ResolvedPlan, resolve_plan
+from physverify.extraction.plan import ResolvedPlan
 from physverify.runtime.heavy import NullLock
 from physverify.schema.clip import ClipManifest
 from physverify.schema.stages import STAGE_ORDER, Stage
@@ -27,13 +30,12 @@ from physverify.timing.records import (
     EXTRACT_PEAK_RSS_MB,
     EXTRACT_SPAN_S,
     EXTRACT_WALL_S,
-    TimingError,
     check_measures,
 )
 from physverify.timing.replica import TIMED, WARM, replica_id
 from physverify.timing.report import SCRATCH_DIR, timing_dir
-from physverify.timing.services import ClipSelection, TimingServices
-from physverify.timing.targets.extract_pipeline import (
+from physverify.timing.target_services import ClipSelection, TimingServices
+from physverify.timing.targets._extract_pipeline import (
     ExtractPipeline,
     cold_extra,
     stage_measures,
@@ -92,14 +94,12 @@ class ScriptedFactory:
         return pipeline
 
 
-def no_plan(settings: Settings, providers: Mapping[str, type[StageProvider]], dataset: str) -> Any:
+def no_plan(settings: Settings, services: TimingServices, dataset: str) -> Any:
     return None
 
 
-def ground_truth_plan(
-    settings: Settings, providers: Mapping[str, type[StageProvider]], dataset: str
-) -> ResolvedPlan:
-    return resolve_plan(settings, providers, dataset=dataset, gt_stages=STAGE_ORDER)
+def ground_truth_plan(settings: Settings, services: TimingServices, dataset: str) -> ResolvedPlan:
+    return resolve_plan(settings, services.providers, dataset=dataset, gt_stages=STAGE_ORDER)
 
 
 def context(settings: Settings, tmp_path: Path, observer: Journal | None = None) -> TimingContext:
@@ -202,7 +202,7 @@ def test_the_lock_is_lazy_and_never_built_without_a_heavy_stage(
     assert built == []
 
 
-def test_real_pipeline_copies_a5_timings_bit_for_bit(
+def test_real_pipeline_copies_extractor_timings_bit_for_bit(
     make_settings: Callable[..., Settings],
     make_services: Callable[..., TimingServices],
     tmp_path: Path,

@@ -5,13 +5,13 @@ import check_scenarios as sc
 import numpy as np
 import pytest
 
-from physverify.checks._base import Check, CheckInputs
+from physverify.checks._base import Check
 from physverify.checks.r5a_fall_shape import PLUGINS as R5A_PLUGINS
 from physverify.checks.r5a_fall_shape import FallShapeCheck, FallShapeParams
 from physverify.checks.r5b_gravity_value import PLUGINS as R5B_PLUGINS
 from physverify.checks.r5b_gravity_value import GravityValueCheck, GravityValueParams
-from physverify.physics.measures.r5_gravity import accel_inconsistency, fall_fit
-from physverify.schema.checks import AbstainReason, CheckResult, InputLevel, Verdict
+from physverify.physics.measures.gravity_fit import accel_inconsistency, fall_fit
+from physverify.schema.checks import AbstainReason, CheckResult, Verdict
 from physverify.schema.constants import STANDARD_GRAVITY
 from physverify.schema.scale import ScaleSource
 from physverify.schema.states import PrimitiveKind
@@ -19,20 +19,8 @@ from physverify.schema.states import PrimitiveKind
 G = STANDARD_GRAVITY
 
 
-def inputs(case: sc.Case) -> CheckInputs:
-    return CheckInputs(
-        clip=case.clip,
-        states=case.states,
-        contacts=case.contacts,
-        scale=case.scale,
-        input_level=InputLevel.ORACLE,
-        provenance={},
-        scene=case.scene,
-    )
-
-
 def run(check: Check, case: sc.Case) -> list[CheckResult]:
-    results = check.evaluate(inputs(case))
+    results = check.evaluate(sc.bare_inputs(case))
     native = set(case.states.frame_index.tolist())
     for result in results:
         if result.frame_span is not None:
@@ -60,23 +48,13 @@ def halves(case: sc.Case, change_frame: int) -> float:
     return accel_inconsistency([fit.a for fit in fits])
 
 
-def two_balls(g_j: float) -> sc.Case:
-    t = sc.times()
-    balls = []
-    for name, g, x in (("ball_i", G, -0.5), ("ball_j", g_j, 0.5)):
-        start, v0, a = np.array([x, 0.0, 1.0]), np.array([0.5, 0.0, 3.0]), g * sc.DOWN
-        p, v, acc = sc.piecewise_ballistic(t, 0.0, start, (v0, a), (v0, a))
-        balls.append(sc.SceneObject(name, PrimitiveKind.SPHERE, sc.cube(0.2), p, v, acc))
-    return sc.build("two_balls", balls)
-
-
 def test_plugins_satisfy_the_check_protocol() -> None:
     assert {cls.check_id for cls in (*R5A_PLUGINS, *R5B_PLUGINS)} == {"R5a", "R5b"}
     for cls in (*R5A_PLUGINS, *R5B_PLUGINS):
         assert isinstance(cls(cls.Params()), Check)
 
 
-# --- R5a --------------------------------------------------------------------------------------
+# R5a.
 
 
 @pytest.mark.parametrize("pitch", [0.0, 25.0])
@@ -125,7 +103,7 @@ def test_consecutive_flights_of_a_bounce_agree() -> None:
 
 
 def test_objects_with_different_gravity_are_compared() -> None:
-    results = run(FallShapeCheck(FallShapeParams()), two_balls(1.2 * G))
+    results = run(FallShapeCheck(FallShapeParams()), sc.two_balls(1.2 * G))
     by_subject = {r.subject: r for r in results}
     assert set(by_subject) == {("ball_i",), ("ball_j",), ("ball_i", "ball_j")}
     pair = by_subject[("ball_i", "ball_j")]
@@ -190,7 +168,8 @@ def drifting_ball(amplitude: float, sigma: float = 0.01) -> sc.Case:
 
 def declared_far_too_large(length_sigmas: float = 6.0, noise_lengths: float = 0.01) -> sc.Case:
     """A real fall whose declared position sigma is ``length_sigmas`` body lengths while its
-    actual white noise is ``noise_lengths`` body lengths (the it1 defect, diagnosis section 2)."""
+    actual white noise is ``noise_lengths`` body lengths (a defect a perception iteration found
+    in the extractor diagnosis)."""
     case = sc.parabola()
     length = 2 * sc.BALL_RADIUS
     noise = np.random.default_rng(3).normal(0.0, noise_lengths * length, case.states.position.shape)
@@ -206,7 +185,7 @@ CHECKS = [(FallShapeCheck, FallShapeParams), (GravityValueCheck, GravityValuePar
 
 
 @pytest.mark.parametrize(("check", "params"), CHECKS)
-def test_t8_a_fall_hidden_by_a_declared_absolute_sigma_is_found_on_the_track(
+def test_a_fall_hidden_by_a_declared_absolute_sigma_is_found_on_the_track(
     check: type, params: type
 ) -> None:
     case = declared_far_too_large()
@@ -216,8 +195,8 @@ def test_t8_a_fall_hidden_by_a_declared_absolute_sigma_is_found_on_the_track(
 
 @pytest.mark.parametrize(("check", "params"), CHECKS)
 def test_t9b_slow_drift_below_half_a_length_is_not_a_fall(check: type, params: type) -> None:
-    """D3 does not see a drift that is quadratic over the stencil: only the length floor stops it
-    (J4 iii), as the run without that floor shows."""
+    """The third difference does not see a drift that is quadratic over the stencil: only the
+    length floor stops it, as the run without that floor shows."""
     case = drifting_ball(0.45 * 2 * sc.BALL_RADIUS, sigma=0.002)
     assert run(check(params(travel_noise="track")), case) == []
     no_length = params(travel_noise="track", min_travel_lengths=0.0)
@@ -226,9 +205,7 @@ def test_t9b_slow_drift_below_half_a_length_is_not_a_fall(check: type, params: t
 
 @pytest.mark.parametrize(("check", "params"), CHECKS)
 @pytest.mark.parametrize("case", [sc.parabola(), sc.bounce(), sc.parabola(g_after=1.3 * G)])
-def test_t10_exact_positions_keep_the_length_floor(
-    check: type, params: type, case: sc.Case
-) -> None:
+def test_exact_positions_keep_the_length_floor(check: type, params: type, case: sc.Case) -> None:
     assert bool(np.all(case.states.position_sigma == 0.0))
     track = run(check(params(travel_noise="track")), case)
     declared = run(check(params(travel_noise="declared")), case)
@@ -240,7 +217,7 @@ def test_t10_exact_positions_keep_the_length_floor(
 def test_without_a_known_sigma_the_track_noise_comes_before_the_length_floor(
     check: type, params: type
 ) -> None:
-    """J4 (i), audit m1: no finite sigma, enough stencils -> the track noise sets the floor."""
+    """No finite sigma, enough stencils -> the track noise sets the floor."""
     case = hovering_ball()
     unknown = replace(
         case,
@@ -251,7 +228,7 @@ def test_without_a_known_sigma_the_track_noise_comes_before_the_length_floor(
 
 
 @pytest.mark.parametrize(("check", "params"), CHECKS)
-def test_t11_too_few_stencils_fall_back_to_the_declared_sigma(check: type, params: type) -> None:
+def test_too_few_stencils_fall_back_to_the_declared_sigma(check: type, params: type) -> None:
     case = declared_far_too_large()
     rows = case.states.n_frames - 3
     assert run(check(params(travel_noise="track", min_noise_stencils=rows + 1)), case) == []
@@ -266,7 +243,7 @@ def test_shape_sigma_follows_position_noise() -> None:
     assert math.isnan(shape(nan).sigma)
 
 
-# --- R5b --------------------------------------------------------------------------------------
+# R5b.
 
 
 @pytest.mark.parametrize("step", [1, 2, 3])
@@ -328,3 +305,14 @@ def test_gravity_sigma_adds_the_scale_sigma_in_quadrature() -> None:
 @pytest.mark.parametrize("g_rel", [0.0, 0.5])
 def test_gravity_value_scores_weak_gravity(g_rel: float) -> None:
     assert gravity(sc.parabola(g=g_rel * G)).magnitude == pytest.approx(abs(g_rel - 1.0), abs=1e-9)
+
+
+def test_the_lateral_ratio_sigma_samples_the_gravity_direction() -> None:
+    case = sc.parabola()
+    exact = shape(case)
+    tilted = shape(replace(case, states=replace(case.states, gravity_dir_sigma=math.radians(5.0))))
+    unknown = shape(replace(case, states=replace(case.states, gravity_dir_sigma=math.nan)))
+    assert exact.details["lateral_accel_ratio_sigma"] == 0.0
+    assert tilted.details["lateral_accel_ratio_sigma"] > 0.0
+    assert unknown.details["lateral_accel_ratio_sigma"] is None
+    assert (tilted.magnitude, tilted.sigma) == (exact.magnitude, exact.sigma)

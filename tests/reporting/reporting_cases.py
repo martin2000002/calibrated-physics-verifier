@@ -1,4 +1,4 @@
-"""A fake A8 v2 chain directory over the calibration fixtures, for the results collector."""
+"""A fake calibration chain directory over the calibration fixtures, for the results collector."""
 
 from __future__ import annotations
 
@@ -17,17 +17,15 @@ from calibration_cases import (
     config,
     dataset_ref,
     fit_meta,
+    pair_units,
     synthetic_level,
     synthetic_report,
 )
 
-from physverify.agreement.abstention import AS_PLAUSIBLE
-from physverify.agreement.decision import CalibratedRule, ClipDecisionRule, ProvisionalAnyFail
-from physverify.agreement.pipeline import Comparison, ComparisonInputs, compare
-from physverify.agreement.report import REPORT_DIR, write_comparison
-from physverify.agreement.run_io import VerifyRun
-from physverify.agreement.settings import AgreementSettings
+from physverify.app.sealing import ledger_label
 from physverify.calibration.apply import score_clip
+from physverify.calibration.artifact import EvaluationReport
+from physverify.calibration.artifact_io import Calibration, parse_calibration
 from physverify.calibration.collect import level_data
 from physverify.calibration.evaluate import (
     EvaluationInputs,
@@ -35,38 +33,37 @@ from physverify.calibration.evaluate import (
     PrimaryScope,
     evaluate,
 )
-from physverify.calibration.exclusion_record import ExclusionRecord, InputHashes, RuleEvidence
 from physverify.calibration.fit import FitInputs, fit_calibration
-from physverify.calibration.loader import Calibration, parse_calibration, sha256_of
-from physverify.calibration.scenes import SceneScope
-from physverify.calibration.schema import EvaluationReport
-from physverify.calibration.sigma import SigmaPair
-from physverify.cli.commands._runs import write_json as write_abstain_json
-from physverify.cli.commands.abstain import (
-    Collected,
-    CurveParts,
-    compare_tables,
-    curve_record,
-    fit_record,
-    named_ks,
-    real_rows,
-    sweep,
-)
-from physverify.cli.commands.abstain import artifact_of as abstain_table
+from physverify.calibration.sigma_recalibration import SigmaPair
+from physverify.core.digests import text_sha256
 from physverify.datasets._videophy_tables import VideophyRow
+from physverify.human_agreement.clip_decision import (
+    CalibratedRule,
+    ClipDecisionRule,
+    ProvisionalAnyFail,
+)
+from physverify.human_agreement.comparison import Comparison, ComparisonInputs, compare
+from physverify.human_agreement.report import REPORT_DIR, write_comparison
+from physverify.human_agreement.settings import AgreementSettings
+from physverify.human_agreement.undecided_policy import AS_PLAUSIBLE
+from physverify.human_agreement.verify_run_reader import VerifyRun
+from physverify.reporting.chain import ABSTAIN_CURVE
+from physverify.runtime.runs import write_json as write_abstain_json
 from physverify.schema.checks import CheckResult, InputLevel, Verdict
 from physverify.schema.clip import Split
 from physverify.schema.io import json_ready
+from physverify.selective_risk.curve import Case, CaseCounts
+from physverify.selective_risk.fit import per_check_rows
+from physverify.selective_risk.records import AbstentionRecord, CurveRecord, InjectedLabel, ZSummary
+from physverify.selective_risk.report import CurveParts, curve_record, fit_record, real_rows
+from physverify.selective_risk.report import artifact_of as abstain_table
+from physverify.selective_risk.settings import ABSTENTION_FILE, REPORT_FILE, AbstentionSettings
+from physverify.selective_risk.tables import Collected, compare_tables, named_ks, sweep
+from physverify.synth.plan import family_of
+from physverify.synth.scene_scope import SceneScope
+from physverify.verification.exclusion_record import ExclusionRecord, InputHashes, RuleEvidence
 from physverify.verification.runner import TableRow, VerificationReport
-from physverify.verification.selective_risk import (
-    ABSTENTION_FILE,
-    REPORT_FILE,
-    AbstentionSettings,
-    Case,
-    CaseCounts,
-    per_check_rows,
-    raw_table,
-)
+from physverify.verification.thresholding import ThresholdTable
 
 PRIMARY = ("s000", "s011-s039")
 LAST_STEP = 11
@@ -74,6 +71,8 @@ FIXTURE_ROOT = Path("/fixture")
 ARTIFACT_NAME = "calibration.json"
 SIGMA = 0.005
 ABSTENTION = AbstentionSettings(risk_target=0.2, bootstrap=50, grid_points=10)
+K_SIGMA = 2.0
+"""``k_sigma`` of ``[verification.policies.threshold]``."""
 AGREEMENT = AgreementSettings(
     rule="calibrated",
     primary_policy=AS_PLAUSIBLE,
@@ -88,6 +87,7 @@ AGREEMENT = AgreementSettings(
     dev_subset="h2_dev",
     test_subset="h2_test",
     preregistration="agreement/preregistration.json",
+    min_cut_side_fraction=0.0,
 )
 
 
@@ -108,7 +108,9 @@ def _pairs() -> tuple[SigmaPair, ...]:
     """Measured R1 errors, so that the perceived stratum has a sigma factor and decides."""
     rng = np.random.default_rng(5)
     return tuple(
-        SigmaPair(f"fam-s{i:03d}", "R1", 0.1, 0.1 + float(rng.normal(0, SIGMA)), SIGMA)
+        SigmaPair(
+            f"fam-s{i:03d}", "R1", 0.1, 0.1 + float(rng.normal(0, SIGMA)), SIGMA, *pair_units()
+        )
         for i in range(40)
     )
 
@@ -147,7 +149,7 @@ def evaluation() -> EvaluationReport:
         primary=PrimaryScope(SceneScope(primary_scenes=PRIMARY), dataset_ref()),
     )
     inputs = tuple(_inputs(level) for level in (InputLevel.ORACLE, InputLevel.PERCEIVED))
-    return evaluate(parse_calibration(artifact_text()), inputs, meta, config())
+    return evaluate(parse_calibration(artifact_text()), inputs, meta, config(), family_of)
 
 
 @dataclass(frozen=True)
@@ -158,7 +160,7 @@ class Chain:
     abstention: Path
     curve_run: Path
     record: Path
-    h2_run: Path
+    agreement_run: Path
 
 
 def write(path: Path, text: str) -> Path:
@@ -186,7 +188,7 @@ def build_chain(root: Path, *, device: str = "cpu", codes: Mapping[int, str] = {
         abstention=abstention,
         curve_run=curve_run,
         record=record,
-        h2_run=runs / "h2",
+        agreement_run=runs / "h2",
     )
     write_metrics(chain)
     _chain_files(chain, device, codes)
@@ -200,8 +202,10 @@ def _chain_files(chain: Chain, device: str, codes: Mapping[int, str]) -> None:
     rows = [f"{n}\tstep-{n}\t{codes.get(n, '0')}\t1\t-\n" for n in range(LAST_STEP + 1)]
     write(chain.dir / "steps.tsv", "".join(rows))
     logs = chain.dir / "logs"
-    write(logs / "7-abstain-1.log", "$ pv abstain fit\nk*: 2.0000\n")
-    write(logs / "7-abstain-2.log", f"$ pv abstain curve\neval cases: 3\nrun: {chain.curve_run}\n")
+    write(logs / "7-abstain-1.log", f"$ pv {ledger_label('selective-risk fit')}\nk*: 2.0000\n")
+    write(
+        logs / "7-abstain-2.log", f"$ pv {ABSTAIN_CURVE}\neval cases: 3\nrun: {chain.curve_run}\n"
+    )
 
 
 def _calibration() -> Calibration:
@@ -209,8 +213,9 @@ def _calibration() -> Calibration:
     return parse_calibration(artifact_text(), path=FIXTURE_ROOT / ARTIFACT_NAME)
 
 
-def _projection(level: InputLevel) -> dict[str, Any]:
-    return _calibration().stratum(level, PROFILE).thresholds_projection(FIXTURE_ROOT)
+def _projection(level: InputLevel) -> ThresholdTable:
+    projection = _calibration().stratum(level, PROFILE).thresholds_projection(FIXTURE_ROOT)
+    return ThresholdTable.complete(projection, ARTIFACT_NAME)
 
 
 def _tables() -> dict[str, Any]:
@@ -237,28 +242,33 @@ def _collected(n_scenes: int, seed: int, prefix: str) -> Collected:
 
 
 @functools.cache
-def _abstention_records() -> tuple[dict[str, Any], dict[str, Any]]:
-    """``abstain fit`` and ``abstain curve`` content through their own builders."""
+def _abstention_records() -> tuple[AbstentionRecord, CurveRecord]:
+    """``selective-risk fit`` and ``selective-risk curve`` content through their own builders."""
     tables, calibrated = _tables(), _projection(InputLevel.PERCEIVED)
     calib = _collected(30, 11, "ab-s")
-    fitted = fit_record(calib, sweep(calib, calibrated, ABSTENTION), ABSTENTION, tables)
-    k = fitted["k_star"]
+    swept = sweep(calib, calibrated, ABSTENTION).table
+    fitted = fit_record(calib, swept, ABSTENTION, tables, "kubric_synthetic")
+    k = fitted.k_star
     held = _collected(30, 12, "ah-s")
     parts = CurveParts(
-        per_check=per_check_rows(held.cases, calibrated, named_ks(k), ABSTENTION.ci),
-        injected_label={"rows": 0},
-        z={"n": 0},
-        real_video={"physics_iq": real_rows(_collected(10, 13, "pi-s"), calibrated, k, 0.95)},
+        per_check=per_check_rows(held.cases, calibrated, named_ks(k, K_SIGMA), ABSTENTION.ci),
+        injected_label=InjectedLabel(rows=0),
+        z=ZSummary(n=0),
+        real_video={
+            "physics_iq": real_rows(
+                _collected(10, 13, "pi-s"), calibrated, named_ks(k, K_SIGMA), 0.95
+            )
+        },
     )
-    compared = compare_tables(held, calibrated, raw_table(calibrated), ABSTENTION)
-    return fitted, curve_record(held, compared, k, ABSTENTION, tables, parts)
+    compared = compare_tables(held, calibrated, calibrated.raw(), ABSTENTION)
+    return fitted, curve_record(held, compared, k, tables, parts)
 
 
 def _write_abstention(artifact: Path, curve_run: Path) -> Path:
     fitted, report = _abstention_records()
-    write_abstain_json(curve_run / REPORT_FILE, report)
+    write_abstain_json(curve_run / REPORT_FILE, report.model_dump())
     path = artifact.parent / ABSTENTION_FILE
-    write_abstain_json(path, fitted)
+    write_abstain_json(path, fitted.model_dump())
     return path
 
 
@@ -270,9 +280,9 @@ def _record(calibration_dir: Path, artifact: Path, evaluation_path: Path) -> Pat
         consumed_profile=PROFILE,
         checks_hash="checks",
         inputs=InputHashes(
-            artifact_sha256=sha256_of(artifact.read_text(encoding="utf-8")),
+            artifact_sha256=text_sha256(artifact.read_text(encoding="utf-8")),
             artifact_run_id="run-a",
-            evaluation_sha256=sha256_of(text),
+            evaluation_sha256=text_sha256(text),
             evaluation_run_id="eval-a",
             r2_base_run="r2-base",
             r2_base_report_sha256="b",
@@ -337,13 +347,13 @@ def write_metrics(
     chain: Chain, *, level: InputLevel = InputLevel.PERCEIVED, provisional: bool = False
 ) -> Path:
     """``agreement compare``'s files through ``write_comparison``."""
-    write_comparison(chain.h2_run / REPORT_DIR, _comparison(level, provisional))
-    return chain.h2_run / REPORT_DIR / "metrics.json"
+    write_comparison(chain.agreement_run / REPORT_DIR, _comparison(level, provisional))
+    return chain.agreement_run / REPORT_DIR / "metrics.json"
 
 
 @functools.cache
 def _comparison(level: InputLevel, provisional: bool) -> Comparison:
-    """``compare`` with A8's calibrated rule on the stratum ``level`` (or the provisional rule)."""
+    """``compare`` with the calibrated rule on stratum ``level`` (or the provisional one)."""
     report = synthetic_report(8, 21, split=Split.EVAL, prefix="vp-s", level=InputLevel.PERCEIVED)
     rule: ClipDecisionRule = (
         ProvisionalAnyFail(_projection(InputLevel.PERCEIVED))

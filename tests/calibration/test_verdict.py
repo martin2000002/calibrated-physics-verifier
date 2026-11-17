@@ -27,9 +27,9 @@ from physverify.calibration.apply import (
     rule_for,
     score_clip,
 )
+from physverify.calibration.artifact_io import Stratum as StratumView
 from physverify.calibration.collect import level_data
 from physverify.calibration.fit import FitInputs, fit_calibration, platt_data
-from physverify.calibration.loader import Stratum as StratumView
 from physverify.calibration.table import CalibrationDataError, Role, results_by_row
 from physverify.calibration.thresholds import tpr_by_level, verdict_of
 from physverify.calibration.verdict import DECIDED, NO_EVENT, Rule, clip_verdict
@@ -37,6 +37,7 @@ from physverify.schema.checks import CheckResult, InputLevel, Verdict
 from physverify.schema.clip import Split
 from physverify.verification.policies.threshold import ThresholdPolicy
 from physverify.verification.runner import RowStatus, VerificationReport, aggregate
+from physverify.verification.thresholding import ThresholdTable
 
 RULE = Rule(ThresholdPolicy(), bias=0.0, factor=1.0)
 TAU = 0.08
@@ -98,9 +99,6 @@ def test_a_scored_row_without_its_subject_results_is_rejected() -> None:
 def test_no_tau_or_no_event_leaves_the_check_unscored() -> None:
     assert clip_verdict([result("R1", "c", 0.5)], RULE, None).verdict is Verdict.UNSCORED
     assert clip_verdict([], RULE, TAU) is NO_EVENT
-
-
-# --- parity on a multi-subject synthetic table ---
 
 
 def _subjects(rng: np.random.Generator, first: CheckResult) -> list[CheckResult]:
@@ -197,10 +195,14 @@ def _by_clip(results: Sequence[CheckResult]) -> dict[str, list[CheckResult]]:
     return found
 
 
-# --- parity with the run table: the same verdict and the same decisive magnitude ---
-
 BIASED = Rule(ThresholdPolicy(), bias=0.02, factor=1.5)
-BIASED_THRESHOLDS = {"checks": {"R1": {"tau": TAU, "bias": 0.02, "sigma_factor": 1.5}}}
+BIASED_THRESHOLDS = ThresholdTable.model_validate(
+    {
+        "status": "calibrated",
+        "source": "test",
+        "checks": {"R1": {"tau": TAU, "bias": 0.02, "sigma_factor": 1.5}},
+    }
+)
 NAN = float("nan")
 
 
@@ -227,11 +229,11 @@ def _same(a: float | None, b: float | None) -> bool:
     ("thresholds", "tau", "expected"),
     [
         (BIASED_THRESHOLDS, TAU, {Verdict.PASS, Verdict.FAIL, Verdict.ABSTAIN}),
-        ({}, None, {Verdict.UNSCORED, Verdict.ABSTAIN}),
+        (ThresholdTable.provisional({}), None, {Verdict.UNSCORED, Verdict.ABSTAIN}),
     ],
 )
 def test_clip_verdict_matches_the_run_table_row(
-    thresholds: dict[str, Any], tau: float | None, expected: set[Verdict]
+    thresholds: ThresholdTable, tau: float | None, expected: set[Verdict]
 ) -> None:
     """``clip_verdict`` and ``aggregate`` agree on the verdict and on magnitude (m - bias + bias)
     for random sets with NaN magnitudes, unknown sigmas and missing inputs."""

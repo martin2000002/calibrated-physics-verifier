@@ -14,13 +14,14 @@ import pytest
 from numpy.typing import NDArray
 
 from physverify.config.models import Settings
-from physverify.core.video import Mp4VideoSource
-from physverify.datasets.local_video import MANIFEST_FILE, LocalVideoDataset, to_queries
+from physverify.core.digests import file_sha256
+from physverify.core.errors import TimingError
+from physverify.core.local_manifest import MANIFEST_FILE, to_queries
+from physverify.datasets.local_video import LocalVideoDataset
 from physverify.extraction._base import WeightKind
-from physverify.extraction.weights import sha256_of
-from physverify.schema.clip import ClipManifest, TimeSource
-from physverify.timing._base import TimingContext
-from physverify.timing.generation import (
+from physverify.generation.frames import to_uint8
+from physverify.generation.settings import GenerationSettings
+from physverify.generation.wan21 import (
     FETCH_HINT,
     StepTimer,
     call_kwargs,
@@ -31,16 +32,16 @@ from physverify.timing.generation import (
     torch_generator,
     wan_weight_spec,
 )
-from physverify.timing.mp4 import to_uint8, write_mp4
+from physverify.schema.clip import ClipManifest, TimeSource
+from physverify.timing._base import TimingContext
 from physverify.timing.records import (
     GENERATE_LOAD_CUDA_MB,
     GENERATE_LOAD_S,
-    TimingError,
     check_measures,
     generate_measure,
 )
-from physverify.timing.services import TimingServices
-from physverify.timing.settings import GenerationSettings, load_timing
+from physverify.timing.settings import load_timing
+from physverify.timing.target_services import TimingServices
 from physverify.timing.targets.wan21_generate import MISSING_DIFFUSERS, Wan21Generate
 
 from .conftest import FakeClock, FakeCudaMemory
@@ -157,7 +158,7 @@ def settings(make_settings: Callable[..., Settings], base_settings: Settings) ->
     return make_settings(
         *SMALL,
         f"paths.hf_home={base_settings.paths.hf_home}",
-        f"timing.generation.sha256={sha256_of(index)}",
+        f"timing.generation.sha256={file_sha256(index)}",
     )
 
 
@@ -267,7 +268,7 @@ def test_unavailable_with_an_incomplete_snapshot(
     settings = make_settings(
         *SMALL,
         f"paths.hf_home={base_settings.paths.hf_home}",
-        f"timing.generation.sha256={sha256_of(index)}",
+        f"timing.generation.sha256={file_sha256(index)}",
     )
     reason = rig.target.unavailable(_ctx(settings, tmp_path))
     assert reason is not None
@@ -487,23 +488,6 @@ def test_to_uint8() -> None:
     assert scaled.tolist() == [0, 0, 128, 255, 255]
     with pytest.raises(TimingError):
         to_uint8(np.zeros(3, dtype=np.int16))  # type: ignore[arg-type]
-
-
-def test_write_mp4_round_trip(tmp_path: Path) -> None:
-    frames = to_uint8(_gradient((1, FRAMES, HEIGHT, WIDTH, 3))[0])
-    path = tmp_path / "videos" / "clip.mp4"
-    write_mp4(frames, path, 16)
-    video = Mp4VideoSource(path, max_frame_bytes=10**9)
-    assert (video.n_frames, video.native_size, video.real_fps) == (FRAMES, (WIDTH, HEIGHT), 16.0)
-    read = video.frames(0, FRAMES).astype(float)
-    assert np.abs(read.mean(axis=(1, 2, 3)) - frames.mean(axis=(1, 2, 3))).max() < 4
-    assert [p.name for p in path.parent.iterdir()] == ["clip.mp4"]
-
-
-def test_write_mp4_rejects_non_video_arrays(tmp_path: Path) -> None:
-    with pytest.raises(TimingError):
-        write_mp4(np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8), tmp_path / "a.mp4", 16)
-    assert not list(tmp_path.iterdir())
 
 
 class FakeModel:

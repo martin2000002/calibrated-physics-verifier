@@ -1,4 +1,4 @@
-"""f2: one ball dropped onto the floor and bouncing, plus one cube at rest (ADR 0004 §3.4)."""
+"""f2: one ball dropped onto the floor and bouncing, plus one cube at rest."""
 
 from __future__ import annotations
 
@@ -8,13 +8,12 @@ from typing import ClassVar
 import numpy as np
 from pydantic import BaseModel
 
+from physverify.core.models import expect_params
 from physverify.schema.scene import SceneSpec
 from physverify.schema.states import PrimitiveKind
-from physverify.synth.layout import footprint_radius, palette, rest_height
-from physverify.synth.scene_kit import (
+from physverify.synth.family_toolkit import (
     FamilyCommon,
     box_envelope,
-    checked,
     clip_times,
     framed_scene,
     heading,
@@ -23,6 +22,7 @@ from physverify.synth.scene_kit import (
     sphere_envelope,
     with_retries,
 )
+from physverify.synth.placement import footprint_radius, palette, rest_height
 
 NAME = "f2_bounce"
 
@@ -46,7 +46,7 @@ class BounceFamily:
     Params: ClassVar[type[BaseModel]] = Params
 
     def sample(self, rng: np.random.Generator, params: BaseModel) -> SceneSpec:
-        chosen = checked(params, Params)
+        chosen = expect_params(params, Params)
         return with_retries(NAME, rng, lambda r: _draw(r, chosen))
 
 

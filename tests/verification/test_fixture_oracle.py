@@ -5,18 +5,18 @@ from __future__ import annotations
 import pytest
 from synthetic_clip import SyntheticFixtureDataset
 
-from physverify.cli.context import PLUGIN_KINDS
+from physverify.app.plugins import PLUGIN_KINDS
 from physverify.schema.checks import CheckResult
+from physverify.verification.check_set import ChecksSettings, build_checks
 from physverify.verification.inputs import OracleSource
 from physverify.verification.policies.raw import RawPolicy
 from physverify.verification.runner import (
-    ChecksSettings,
     RowStatus,
     TableRow,
     VerificationReport,
     VerificationRunner,
-    build_checks,
 )
+from physverify.verification.thresholding import ThresholdTable
 
 BOUNDS = {
     "R1": 1e-9,
@@ -33,7 +33,8 @@ NO_EVENT = ("R3a", "R3b")
 def report() -> VerificationReport:
     dataset = SyntheticFixtureDataset()
     checks = build_checks(PLUGIN_KINDS["checks"](), ChecksSettings({}))
-    return VerificationRunner(checks, RawPolicy(), {}).run(OracleSource(dataset), dataset.clips())
+    runner = VerificationRunner(checks, RawPolicy(), ThresholdTable.provisional({}))
+    return runner.run(OracleSource(dataset), dataset.clips())
 
 
 def rows(report: VerificationReport) -> dict[str, TableRow]:

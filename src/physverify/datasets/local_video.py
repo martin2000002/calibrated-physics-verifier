@@ -1,4 +1,4 @@
-"""Hand-copied videos listed in ``<raw_dir>/local_video/<subset>/manifest.json`` (ADR 0005, 3.11).
+"""Hand-copied videos listed in ``<raw_dir>/local_video/<subset>/manifest.json``.
 
 A clip is an mp4 (container rate unless ``real_fps`` is declared) or a directory of numbered
 frames (``real_fps`` required). Its id is the manifest's ``clip_id``, else the file or directory
@@ -8,14 +8,21 @@ There is no ground truth.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
-
 from physverify.core.errors import ConfigError, MissingInputError, UsageError
+from physverify.core.jsonio import read_model
+from physverify.core.local_manifest import (
+    MANIFEST_FILE,
+    ClipEntry,
+    LocalManifest,
+    QueryList,
+    clip_id_of,
+    to_queries,
+)
+from physverify.core.models import FrozenModel
 from physverify.core.video import FrameDirVideoSource, Mp4VideoSource
 from physverify.datasets._base import GroundTruthStore, VideoSource
 from physverify.schema.clip import ClipManifest, ObjectQuery, Split, TimeSource
@@ -23,65 +30,17 @@ from physverify.schema.clip import ClipManifest, ObjectQuery, Split, TimeSource
 if TYPE_CHECKING:
     from physverify.config.models import Settings
 
-MANIFEST_FILE = "manifest.json"
 QUERIES_SUFFIX = ".queries.json"
 DEFAULT_SUBSET = "default"
+NAME = "local_video"
 
 
-class QueryEntry(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    phrase: str = Field(min_length=1)
-    expected_count: int | None = Field(default=None, ge=1)
-
-
-QueryList = list[str | QueryEntry]
-
-
-class ClipEntry(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    video: str = Field(min_length=1)
-    clip_id: str | None = Field(default=None, min_length=1)
-    real_fps: float | None = Field(default=None, gt=0)
-    queries: QueryList | None = None
-
-
-class LocalManifest(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    clips: list[ClipEntry]
-
-
-def to_queries(entries: QueryList) -> tuple[ObjectQuery, ...]:
-    return tuple(
-        ObjectQuery(phrase=e) if isinstance(e, str) else ObjectQuery(e.phrase, e.expected_count)
-        for e in entries
-    )
-
-
-def clip_id_of(entry: ClipEntry) -> str:
-    if entry.clip_id is not None:
-        return entry.clip_id
-    path = Path(entry.video)
-    return path.name if entry.video.endswith("/") else path.stem
-
-
-def _read_model[M: BaseModel](path: Path, model: type[M]) -> M:
-    try:
-        return model.model_validate(json.loads(path.read_text(encoding="utf-8")))
-    except (json.JSONDecodeError, ValidationError) as exc:
-        raise ConfigError(f"{path} is invalid:\n{exc}") from exc
-
-
-class _QueryFile(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
+class _QueryFile(FrozenModel):
     queries: QueryList
 
 
 class LocalVideoDataset:
-    name: ClassVar[str] = "local_video"
+    name: ClassVar[str] = NAME
 
     def __init__(self, settings: Settings) -> None:
         self._root = settings.paths.raw_dir / self.name
@@ -91,9 +50,9 @@ class LocalVideoDataset:
         directory = self._root / (subset or DEFAULT_SUBSET)
         path = directory / MANIFEST_FILE
         if not path.is_file():
-            raise MissingInputError(f"no {MANIFEST_FILE} in {directory} (see ADR 0005, 3.11)")
+            raise MissingInputError(f"no {MANIFEST_FILE} in {directory} (it lists the clips)")
         clips = [
-            self._manifest(directory, entry) for entry in _read_model(path, LocalManifest).clips
+            self._manifest(directory, entry) for entry in read_model(LocalManifest, path).clips
         ]
         ids = [clip.clip_id for clip in clips]
         duplicated = sorted({i for i in ids if ids.count(i) > 1})
@@ -152,7 +111,7 @@ class LocalVideoDataset:
             return to_queries(entry.queries)
         sidecar = directory / f"{clip_id}{QUERIES_SUFFIX}"
         if sidecar.is_file():
-            return to_queries(_read_model(sidecar, _QueryFile).queries)
+            return to_queries(read_model(_QueryFile, sidecar).queries)
         return ()
 
 

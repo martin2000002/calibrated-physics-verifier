@@ -1,9 +1,9 @@
-"""Monte Carlo rates of the kinematic impact detector on noisy tracks (it3 T5, judgement J4).
+"""Monte Carlo rates of the kinematic impact detector on noisy tracks.
 
 Each replicate adds noise to the camera-frame track of one analytic scene, measures the track
 noise as ``contacts/kinematic`` does (``physics.tracks.track_noise``, floored by one pixel of the
 test camera) and runs the detector. White noise is asserted by test_impacts_noise.py; the
-correlated cases (AR(1) noise, two-row depth impulses) are a description (J4), printed by
+correlated cases (AR(1) noise, two-row depth impulses) are only described, not asserted, printed by
 
     PYTHONPATH=src:tests/fixtures:tests/extraction python tests/extraction/impact_noise.py
 """
@@ -18,8 +18,8 @@ import contact_scenes as cs
 import numpy as np
 from numpy.typing import NDArray
 
-from physverify.extraction.providers._attribution import object_sigma
-from physverify.extraction.providers._impacts import Bases, track_impacts
+from physverify.extraction.providers._impact_attribution import object_sigma
+from physverify.extraction.providers._impacts import Bases, ImpactRows, track_impacts
 from physverify.extraction.providers.contacts_kinematic import Params
 
 sc = cs.sc
@@ -69,6 +69,7 @@ def rate(case: sc.Case, noise: Noise, replicates: int = REPLICATES, seed: int = 
     rng = np.random.default_rng(seed)
     states = case.states
     bases: Bases = {}
+    rows = ImpactRows.at(DEFAULTS.side_s, sc.DT)
     focal = float(cs.scene_camera(case).K[0, 0])
     hits = 0
     for _ in range(replicates):
@@ -78,7 +79,7 @@ def rate(case: sc.Case, noise: Noise, replicates: int = REPLICATES, seed: int = 
         noisy = replace(states, position=all_positions)
         sigma = object_sigma(noisy, 0, position[:, 2], focal)
         assert sigma is not None
-        found = track_impacts(states.t, position, sigma, DEFAULTS.side_rows, DEFAULTS.alpha, bases)
+        found = track_impacts(states.t, position, sigma, rows, DEFAULTS.alpha, bases)
         hits += bool(found)
     return hits / replicates
 
@@ -88,7 +89,7 @@ def clean_parabola() -> sc.Case:
 
 
 def description(replicates: int = REPLICATES) -> dict[str, float]:
-    """J4 description: false impacts on a clean parabola under correlated noise."""
+    """Described, not asserted: false impacts on a clean parabola under correlated noise."""
     sigma = 0.01
     out = {
         f"ar1 rho={rho}": rate(clean_parabola(), ar1(sigma, rho), replicates) for rho in (0.5, 0.8)

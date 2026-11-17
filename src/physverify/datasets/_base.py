@@ -6,18 +6,21 @@ a ``FrameSampling`` (nearest neighbour for masks and depth, K scaled by the resi
 
 from __future__ import annotations
 
-import math
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Protocol, runtime_checkable
 
 import numpy as np
 from numpy.typing import NDArray
 
-from physverify.core.errors import MissingInputError
+from physverify.config.plugin_context import PluginKind
+from physverify.core.download import BYTES_PER_MB, MANIFEST_FILE, read_manifest
+from physverify.core.errors import MissingInputError, UsageError
+from physverify.core.output import Echo
 from physverify.core.resample import resize_depth, resize_masks, scale_intrinsics
-from physverify.schema.clip import ClipManifest, FrameSampling
+from physverify.schema.clip import ClipManifest, FrameSampling, ObjectQuery, Split
 from physverify.schema.contacts import ContactTable
 from physverify.schema.perception import (
     CameraModel,
@@ -26,6 +29,7 @@ from physverify.schema.perception import (
     Detections,
     IntrinsicsSource,
     MaskTrack,
+    horizontal_fov_deg,
 )
 from physverify.schema.scene import SceneSpec
 from physverify.schema.stages import STAGE_ORDER, Stage
@@ -69,7 +73,7 @@ class GroundTruthStore(Protocol):
     def masks(self, sampling: FrameSampling) -> MaskTrack: ...
 
     def depth(self, sampling: FrameSampling) -> DepthMap:
-        """Metric z layer (``DepthKind.METRIC_Z``)."""
+        """Metric z layer (``DepthKind.METRIC_Z``) with the camera's true focal (sigma 0)."""
         ...
 
     def camera(self, sampling: FrameSampling) -> CameraModel: ...
@@ -98,6 +102,152 @@ class DatasetSource(Protocol):
     def ground_truth(self, clip: ClipManifest) -> GroundTruthStore | None: ...
 
     def fetch(self, subset: str | None, dest: Path) -> None: ...
+
+
+@dataclass(frozen=True)
+class ScopedSubset:
+    """A configured subset whose clips count only for ``checks`` (a calibration extension)."""
+
+    name: str
+    checks: tuple[str, ...]
+    clips: tuple[ClipManifest, ...]
+
+
+@runtime_checkable
+class ScopedSubsetSource(Protocol):
+    """A dataset that declares check-scoped subsets; plain datasets declare none."""
+
+    def scoped_subsets(self) -> tuple[ScopedSubset, ...]:
+        """Every check-scoped subset by name, with its exported clips (none when unplanned)."""
+        ...
+
+
+@runtime_checkable
+class CacheIdentitySource(Protocol):
+    """A dataset whose clip ids recur across contents (e.g. dataset versions with the same ids);
+    datasets with one content per clip id declare none."""
+
+    def cache_identity(self) -> str:
+        """What tells this content apart from another one with the same name and clip ids."""
+        ...
+
+
+def dataset_identity(source: DatasetSource) -> str | None:
+    """The identity a stage key carries for ``source``; None keeps the keys of plain datasets."""
+    return source.cache_identity() if isinstance(source, CacheIdentitySource) else None
+
+
+DATASETS = PluginKind[type[DatasetSource]]("datasets")
+
+
+DEFAULT_LABEL_SOURCE: Final = "videophy"
+
+
+@dataclass(frozen=True)
+class LabelledVideo:
+    """One generated video with its published labels. ``human_raw`` and ``reference_raw`` keep
+    the published values (NaN when the table has none); binarisation is the comparison's job."""
+
+    part: str
+    version: str
+    split: Split
+    clip_id: str
+    video_url: str
+    caption: str
+    generator: str
+    human_raw: float
+    human_cut: float
+    reference_raw: float
+    reference_cut: float
+    reference_name: str
+    violated_rules: str
+
+
+class HumanLabelSource(DatasetSource, Protocol):
+    """A dataset of generated videos with published human labels and a reference model's
+    scores, which the human-agreement study and the generator comparison read."""
+
+    config_section: ClassVar[str]
+    """The configuration section the source reads; the study's pre-registration hashes it."""
+    fetch_hint: ClassVar[str]
+    """The command that downloads the label tables and videos."""
+
+    @property
+    def queries_path(self) -> Path: ...
+
+    def rows(self, subset: str | None = None) -> list[LabelledVideo]: ...
+
+    def queries(self) -> dict[str, tuple[ObjectQuery, ...]]: ...
+
+    def object_queries(
+        self, row: LabelledVideo, queries: Mapping[str, tuple[ObjectQuery, ...]]
+    ) -> tuple[ObjectQuery, ...]: ...
+
+    def video_file(self, row: LabelledVideo, root: Path | None = None) -> Path: ...
+
+    def recorded_subsets(self) -> dict[str, str | None]:
+        """The recorded sha256 of each hand-reviewed part; empty before the review."""
+        ...
+
+    def reference_table(self, part: str) -> Path:
+        """The table of the reference model's published scores of ``part``."""
+        ...
+
+    def reference_records(self, part: str) -> list[dict[str, str]]: ...
+
+    def review_subset(self, subset: str, *, show: bool, echo: Echo) -> None:
+        """Write the pending hand review of ``subset`` and the draft queries of its captions."""
+        ...
+
+    def record_review(self, subset: str, *, echo: Echo) -> None: ...
+
+    def check_review(self, *, echo: Echo) -> None: ...
+
+
+def select_clips(clips: Sequence[ClipManifest], wanted: Sequence[str]) -> list[ClipManifest]:
+    """``wanted`` in its first-seen order, or every clip when empty."""
+    if not wanted:
+        return list(clips)
+    by_id = {clip.clip_id: clip for clip in clips}
+    unknown = sorted(set(wanted) - set(by_id))
+    if unknown:
+        raise UsageError(f"unknown clip ids {unknown}")
+    return [by_id[clip_id] for clip_id in dict.fromkeys(wanted)]
+
+
+def dataset_from(
+    registry: Mapping[str, type[DatasetSource]], name: str, settings: Settings
+) -> DatasetSource:
+    """Dataset ``name`` of ``registry`` built from ``settings``."""
+    if name not in registry:
+        raise UsageError(f"unknown dataset {name!r}; known: {sorted(registry)}")
+    return registry[name](settings)
+
+
+def fetch_summary(dest: Path, elapsed_s: float) -> str:
+    manifest = read_manifest(dest / MANIFEST_FILE)
+    if manifest is None:
+        return f"{dest.name}: no manifest written ({elapsed_s:.1f} s)"
+    size_mb = sum(f.size for f in manifest.files) / BYTES_PER_MB
+    return (
+        f"{manifest.dataset} [{manifest.subset}]: {len(manifest.clips)} clips, "
+        f"{len(manifest.files)} files, {size_mb:.1f} MB, {elapsed_s:.1f} s -> {dest}"
+    )
+
+
+def fetch_all(
+    classes: Sequence[type[Any]],
+    settings: Settings,
+    subset: str | None,
+    *,
+    echo: Echo,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    for cls in classes:
+        dest = settings.paths.raw_dir / cls.name
+        started = clock()
+        cls(settings).fetch(subset, dest)
+        echo(fetch_summary(dest, clock() - started))
 
 
 @dataclass(frozen=True, eq=False)
@@ -177,15 +327,25 @@ class ArrayGroundTruthStore:
         depth, valid = resize_depth(
             np.where(valid, z, 0.0).astype(np.float32), valid, sampling.size
         )
-        return DepthMap(sampling=sampling, depth=depth, kind=DepthKind.METRIC_Z, valid=valid)
+        return DepthMap(
+            sampling=sampling,
+            depth=depth,
+            kind=DepthKind.METRIC_Z,
+            valid=valid,
+            focal_px=float(self._intrinsics(sampling)[0, 0]),
+            focal_sigma_px=0.0,
+        )
+
+    def _intrinsics(self, sampling: FrameSampling) -> NDArray[np.float64]:
+        return scale_intrinsics(self._native.K, sampling.native_size, sampling.size)
 
     def camera(self, sampling: FrameSampling) -> CameraModel:
-        K = scale_intrinsics(self._native.K, sampling.native_size, sampling.size)  # noqa: N806
+        K = self._intrinsics(sampling)  # noqa: N806
         return CameraModel(
             sampling=sampling,
             K=K,
             source=IntrinsicsSource.GROUND_TRUTH,
-            fov_deg=math.degrees(2.0 * math.atan(sampling.width / (2.0 * K[0, 0]))),
+            fov_deg=horizontal_fov_deg(float(K[0, 0]), sampling.width),
             fov_sigma_deg=0.0,
             world_from_camera=self._native.world_from_camera,
         )

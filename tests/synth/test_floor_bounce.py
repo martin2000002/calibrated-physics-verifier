@@ -1,4 +1,4 @@
-"""WP-H: a floor bounce whose row after the crossing is already under the floor is solved from
+"""A floor bounce whose row after the crossing is already under the floor is solved from
 the row before it; every other bounce resolves exactly as before."""
 
 from __future__ import annotations
@@ -8,13 +8,20 @@ from typing import Any
 
 import numpy as np
 import pytest
+from reference.legacy_contact_rules import bounce_case
 
-from physverify.physics.measures.r3_collision import restitution
+from physverify.physics.measures.collision_energy import restitution
 from physverify.schema.contacts import ContactTable
 from physverify.schema.states import ObjectStateTable
-from physverify.synth.migration_audit import bounce_case
-from physverify.synth.perturbations._ballistics import impact_velocity, time_to_height
-from physverify.synth.perturbations._edit import (
+from physverify.synth.ballistics import impact_velocity, time_to_height
+from physverify.synth.frame_windows import UP
+from physverify.synth.magnitudes import (
+    bounce_crossing,
+    bounce_restitution,
+    floor_bounce,
+    floor_crossing,
+)
+from physverify.synth.perturbations._state_edit import (
     edit_object,
     first_floor_impact,
     gravity_of,
@@ -22,13 +29,6 @@ from physverify.synth.perturbations._edit import (
     restitution_for_edit,
     spheres,
 )
-from physverify.synth.perturbations._measure import (
-    bounce_crossing,
-    bounce_restitution,
-    floor_bounce,
-    floor_crossing,
-)
-from physverify.synth.perturbations._windows import UP
 
 TOL = 1e-12
 Vec = np.ndarray
@@ -37,7 +37,7 @@ Vec = np.ndarray
 def legacy_floor_bounce(
     states: ObjectStateTable, index: int, t_guess: float, g: Vec
 ) -> tuple[float, Vec, Vec] | None:
-    """``floor_bounce`` before WP-H: a row k already under the floor fell back to t_c = t_k."""
+    """``floor_bounce`` before the fix: a row k already under the floor fell back to t_c = t_k."""
     vz = states.velocity[:, index, 2]
     radius = radius_of(states, index)
     base = math.floor(t_guess)
@@ -165,7 +165,7 @@ def test_a_penetrated_first_row_has_no_row_before(f2: Any) -> None:
 
 def test_the_bounce_case_names_the_row_the_crossing_comes_from(f2: Any) -> None:
     g = gravity_of(f2.scene)
-    twin, index, k, t_b = penetrated_twin(f2)
+    twin, index, k, _t_b = penetrated_twin(f2)
     moved = bounce_case(twin, index, float(k), g)
     assert (moved.k, moved.penetrated, moved.status) == (k, True, "previous_row")
     assert moved.depth_m < 0.0

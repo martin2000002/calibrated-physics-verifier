@@ -12,15 +12,14 @@ import inspect
 import pkgutil
 from collections.abc import Callable, Iterator, Mapping
 from types import MappingProxyType, ModuleType
-from typing import Any, TypeVar
+from typing import Any
 
 from physverify.core.errors import DuplicatePluginError, InvalidPluginError, MissingPluginsError
 
-T = TypeVar("T")
 Key = str | Callable[[Any], str]
 
 
-class Registry(Mapping[str, T]):
+class Registry[T](Mapping[str, T]):
     """Read-only name -> plugin mapping."""
 
     def __init__(self, items: Mapping[str, T]) -> None:
@@ -51,16 +50,21 @@ def plugin_modules(package: str) -> list[ModuleType]:
 
 
 def protocol_members(protocol: type) -> frozenset[str]:
-    """Attribute and method names a class must provide to satisfy ``protocol``."""
+    """Attribute and method names a class must provide to satisfy ``protocol``; an attribute the
+    protocol gives a value is optional, its value being the default."""
     members: set[str] = set()
     for base in protocol.__mro__:
         if base is object or not getattr(base, "_is_protocol", False):
             continue
-        members.update(name for name in getattr(base, "__annotations__", {}))
+        defaults = vars(base)
+        members.update(
+            name for name in getattr(base, "__annotations__", {}) if name not in defaults
+        )
         members.update(
             name
             for name, value in vars(base).items()
-            if not name.startswith("_") and (callable(value) or isinstance(value, property))
+            if not name.startswith("_")
+            and (callable(value) or isinstance(value, (property, classmethod, staticmethod)))
         )
     return frozenset(members)
 

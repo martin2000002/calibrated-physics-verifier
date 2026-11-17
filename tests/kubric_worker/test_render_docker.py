@@ -1,5 +1,5 @@
-"""The simulate, contacts and render tasks in the Kubric image on a small real scene (the nine
-points of ADR 0004 §4). Run with ``pytest -m docker`` under the heavy lock."""
+"""The simulate, contacts and render tasks in the Kubric image on a small real
+scene. Run with ``pytest -m docker`` under the heavy lock."""
 
 from __future__ import annotations
 
@@ -21,15 +21,15 @@ from physverify.schema.contacts import ContactKind, ContactTable, ManifoldKind, 
 from physverify.schema.render import RenderLayers
 from physverify.schema.scene import SceneSpec
 from physverify.schema.states import ObjectStateTable
-from physverify.synth.contacts_gt import ClosestSamples, from_raw_events
-from physverify.synth.gt_export import opencv_intrinsics, opencv_world_from_camera
-from physverify.synth.layout import project
+from physverify.synth.gt.camera import opencv_intrinsics, opencv_world_from_camera
+from physverify.synth.gt.contacts import ClosestSamples, from_raw_events
+from physverify.synth.placement import project
 from physverify.synth.settings import DatasetSettings, load_dataset_settings
 from physverify.synth.store import DatasetStore, read_json
 
 pytestmark = pytest.mark.docker
 
-SPEC = Path(__file__).parents[1] / "synth" / "data" / "f2_bounce" / "spec.json"
+SPEC = Path(__file__).parents[1] / "synth" / "data" / "clean" / "f2_bounce" / "spec.json"
 WIDTH, HEIGHT = 96, 64
 HIDDEN = (3, 4, 5)
 SCALED = (6, 7, 8)
@@ -46,7 +46,12 @@ def container(
     docker = shutil.which("docker")
     if docker is None:
         pytest.skip("docker is not installed")
-    if subprocess.run([docker, "image", "inspect", image], capture_output=True).returncode != 0:
+    if (
+        subprocess.run(
+            [docker, "image", "inspect", image], capture_output=True, check=False
+        ).returncode
+        != 0
+    ):
         pytest.skip(f"image {image} is not pulled")
     data_dir = tmp_path / "data"
     runner = DockerRunner(

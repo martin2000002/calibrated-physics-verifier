@@ -1,4 +1,4 @@
-"""Kinematic impacts of one track (ADR 0005 4.9, it3 amendment); not a plugin.
+"""Kinematic impacts of one track; not a plugin.
 
 A contact impulse changes a body's velocity at one instant and never its position, and between
 impacts the only force is constant (gravity, a constant friction), so a track is a parabola with
@@ -31,21 +31,39 @@ from scipy.stats import chi2
 from scipy.stats import f as f_dist
 
 from physverify.physics.kinematics import visible_runs
+from physverify.physics.row_time import reference_seconds, rows_in
+from physverify.physics.ties import TIE_RTOL
 from physverify.physics.tracks import NoiseScale
 
 FloatArray = NDArray[np.float64]
-EDGE_SIDE_ROWS = 3
-"""Fewest rows on one side of a boundary next to the end of a finite run."""
-LOCAL_ROWS = 3
+EDGE_SIDE_S = reference_seconds(3)
+"""Least time on one side of a boundary next to the end of a finite run."""
+LOCAL_S = reference_seconds(3)
 """One impulse per neighbourhood: an accepted boundary must hold the largest gain this close."""
+MIN_SIDE_ROWS = 3
+"""Fewest rows on one side of a boundary at any frame rate (the 24-fps edge side)."""
 DEGREES_OF_FREEDOM = 3
 """One extra coefficient per axis."""
 KINK_COEFFICIENTS = 4
 """Parabola plus kink, per axis."""
-TIE_RTOL = 1e-9
-"""Relative slack under which two kink gains on the same row count as equal."""
 GRID = 9
 """Points per interval of the coarse search for an acceleration change, refined at the best."""
+
+
+@dataclass(frozen=True)
+class ImpactRows:
+    """The impact windows in rows of one table: at most ``side`` rows per side of a boundary, at
+    least ``edge_side`` next to the end of a finite run, one impulse per ``local`` rows."""
+
+    side: int
+    edge_side: int
+    local: int
+
+    @classmethod
+    def at(cls, side_s: float, row_seconds: float) -> ImpactRows:
+        edge = rows_in(EDGE_SIDE_S, row_seconds, MIN_SIDE_ROWS)
+        side = max(edge, rows_in(side_s, row_seconds))
+        return cls(side=side, edge_side=edge, local=rows_in(LOCAL_S, row_seconds))
 
 
 @dataclass(frozen=True)
@@ -238,12 +256,12 @@ def kink_ratios(gains: FloatArray, residuals: FloatArray, known: bool) -> FloatA
     """The kinks' gain per coefficient over the noise variance, for a stack of windows (k, m, 3):
     1 (whitened) for a known scale; otherwise the residual variance of each kink fit in its
     window, never below 1. The window's residual keeps the size of the test when sigma-hat,
-    measured on a few stencils, comes out low (with the plan's chi-square 23 % of clean tracks
-    had a false impact, T5)."""
+    measured on a few stencils, comes out low (with a plain chi-square bound 23 % of clean
+    tracks had a false impact in the tests)."""
     if known:
         return gains / DEGREES_OF_FREEDOM
     rss = (residuals**2).sum(axis=(1, 2)) - gains
-    variance = np.maximum(rss / residual_dof(residuals.shape[1]), 1.0)
+    variance: FloatArray = np.maximum(rss / residual_dof(residuals.shape[1]), 1.0)
     return gains / (DEGREES_OF_FREEDOM * variance)
 
 
@@ -251,13 +269,14 @@ def finite_runs(position: FloatArray) -> tuple[slice, ...]:
     return visible_runs(np.all(np.isfinite(position), axis=-1))
 
 
-def boundaries(position: FloatArray, side_rows: int) -> Iterator[tuple[int, int, int]]:
-    """(row, lo, hi): boundary after ``row`` with window rows lo..hi-1, at most ``side_rows`` per
-    side and at least EDGE_SIDE_ROWS next to the end of a finite run."""
+def boundaries(position: FloatArray, rows: ImpactRows) -> Iterator[tuple[int, int, int]]:
+    """(row, lo, hi): boundary after ``row`` with window rows lo..hi-1, at most ``rows.side`` per
+    side and at least ``rows.edge_side`` next to the end of a finite run."""
+    side, edge = rows.side, rows.edge_side
     for run in finite_runs(position):
         for row in range(run.start, run.stop - 1):
-            lo, hi = max(run.start, row + 1 - side_rows), min(run.stop, row + 1 + side_rows)
-            if row + 1 - lo >= EDGE_SIDE_ROWS and hi - row - 1 >= EDGE_SIDE_ROWS:
+            lo, hi = max(run.start, row + 1 - side), min(run.stop, row + 1 + side)
+            if row + 1 - lo >= edge and hi - row - 1 >= edge:
                 yield row, lo, hi
 
 
@@ -287,10 +306,16 @@ def judge_windows(
     ]
 
 
+def fit_kink(u: FloatArray, s: float, y: FloatArray) -> tuple[FloatArray, FloatArray]:
+    """Design D of p(u) = c0 + c1 u + c2 u^2 + c3 (u - s)_+ and the least-squares c of y."""
+    design = np.column_stack([parabola(u), np.maximum(0.0, u - s)])
+    coef, *_ = np.linalg.lstsq(design, y, rcond=None)
+    return design, coef
+
+
 def kink_fit(window: Window, s: float, sigma: FloatArray) -> tuple[FloatArray, FloatArray]:
     """Velocity change (per second) and the position at the kink, in the track's units."""
-    design = np.column_stack([parabola(window.u), np.maximum(0.0, window.u - s)])
-    coef, *_ = np.linalg.lstsq(design, window.y, rcond=None)
+    _, coef = fit_kink(window.u, s, window.y)
     at_kink = parabola(np.array([s]))[0] @ coef[:3]
     return coef[3] * sigma / window.step, at_kink * sigma
 
@@ -299,14 +324,18 @@ def track_impacts(
     t: FloatArray,
     position: FloatArray,
     noise: NoiseScale,
-    side_rows: int,
+    rows: ImpactRows,
     alpha: float,
     bases: Bases | None = None,
+    *,
+    bonferroni: bool = True,
 ) -> list[Impact]:
     """Impacts of one track (rows with a non-finite position split it into runs). ``bases``
-    caches the window bases by row times; tracks of one clip can share it."""
+    caches the window bases by row times; tracks of one clip can share it. Without
+    ``bonferroni`` the critical quantile is 0: only the shape selection and the local maxima
+    remain, and significance is left to the caller."""
     sigma = noise.sigma
-    candidates = list(boundaries(position, side_rows))
+    candidates = list(boundaries(position, rows))
     cache: Bases = {} if bases is None else bases
     groups: dict[tuple[float, ...], list[Window]] = {}
     for row, lo, hi in candidates:
@@ -317,22 +346,24 @@ def track_impacts(
         basis = cache.get(key)
         if basis is None:
             basis = cache[key] = Basis.of(windows[0].u)
-        critical = critical_ratio(alpha, len(candidates), len(key), noise.known)
+        critical = (
+            critical_ratio(alpha, len(candidates), len(key), noise.known) if bonferroni else 0.0
+        )
         for window, s, ratio in judge_windows(windows, basis, critical, noise.known):
             delta_v, at_kink = kink_fit(window, s, sigma)
             accepted.append(
                 Impact(window.row, window.origin + s * window.step, delta_v, at_kink, ratio)
             )
-    return local_maxima(sorted(accepted, key=lambda impact: impact.row))
+    return local_maxima(sorted(accepted, key=lambda impact: impact.row), rows.local)
 
 
-def local_maxima(impacts: list[Impact]) -> list[Impact]:
-    """Keep an impact only when no other one within LOCAL_ROWS rows has a larger F ratio (ties go
-    to the earlier row)."""
+def local_maxima(impacts: list[Impact], local_rows: int) -> list[Impact]:
+    """Keep an impact only when no other one within ``local_rows`` rows has a larger F ratio
+    (ties go to the earlier row)."""
 
     def beaten(impact: Impact) -> bool:
         return any(
-            abs(other.row - impact.row) <= LOCAL_ROWS
+            abs(other.row - impact.row) <= local_rows
             and (
                 other.score > impact.score
                 or (other.score == impact.score and other.row < impact.row)

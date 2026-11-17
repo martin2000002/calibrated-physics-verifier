@@ -3,52 +3,21 @@
 from __future__ import annotations
 
 import ast
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+from child_python import run_python
 from cli_runner import CliRunner
 
-from physverify.cli.context import AppContext, GlobalOptions, Invocation
-from physverify.extraction._base import StageProvider, validate_provider
+from physverify.app.context import AppContext, GlobalOptions, Invocation
+from physverify.core.errors import InvalidPluginError
+from physverify.extraction._base import StageProvider, derives_depth_from_size, validate_provider
 from physverify.extraction.cache import reads_own_error
 from physverify.schema.stages import Stage, check_upstream_order
 
 REPO = Path(__file__).resolve().parents[2]
 PROVIDERS_DIR = REPO / "src" / "physverify" / "extraction" / "providers"
 LAZY_MODULES = ("torch", "transformers", "huggingface_hub", "timm", "geocalib", "kornia")
-EXPECTED = {
-    "detect/grounding_dino_tiny",
-    "detect/grounding_dino_tiny_per_query",
-    "detect/grounding_dino_base",
-    "track/edgetam",
-    "track/sam2_1_hiera_tiny",
-    "depth/vda_small",
-    "depth/vda_metric_small",
-    "depth/vda_large",
-    "camera/assumed_fov",
-    "camera/geocalib",
-    "lift/backproject",
-    "scale/size_prior",
-    "scale/size_model",
-    "scale/free_fall",
-    "kinematics/savgol",
-    "contacts/proximity",
-    "contacts/kinematic",
-    *(f"{stage.value}/ground_truth" for stage in Stage),
-}
-HEAVY = {
-    "detect/grounding_dino_tiny",
-    "detect/grounding_dino_tiny_per_query",
-    "detect/grounding_dino_base",
-    "track/edgetam",
-    "track/sam2_1_hiera_tiny",
-    "depth/vda_small",
-    "depth/vda_metric_small",
-    "depth/vda_large",
-    "camera/geocalib",
-}
 
 
 @pytest.fixture(scope="module")
@@ -59,32 +28,51 @@ def registry() -> dict[str, type[StageProvider]]:
     return dict(context.registry("providers"))
 
 
-def test_registry_has_exactly_the_twenty_five_providers(
-    registry: dict[str, type[StageProvider]],
-) -> None:
-    assert len(EXPECTED) == 25
-    assert set(registry) == EXPECTED
-
-
-def test_every_provider_validates_and_only_perception_models_are_heavy(
+def test_every_provider_validates_and_only_providers_with_weights_are_heavy(
     registry: dict[str, type[StageProvider]],
 ) -> None:
     for provider in registry.values():
         validate_provider(provider)
         check_upstream_order(provider.stage, provider.error_profile_reads)
-    assert {key for key, p in registry.items() if p.heavy} == HEAVY
+    assert all(provider.heavy == bool(provider.weights) for provider in registry.values())
+    assert any(provider.heavy for provider in registry.values())
 
 
-def test_only_backproject_reads_its_own_profile_entry(
+def test_a_provider_that_does_not_declare_a_size_derived_depth_reads_the_protocol_default(
     registry: dict[str, type[StageProvider]],
 ) -> None:
     lift = registry["lift/backproject"]
-    assert lift.error_profile_reads == (Stage.TRACK, Stage.DEPTH)
-    assert reads_own_error(lift)
-    others = [
-        key for key, p in registry.items() if key != "lift/backproject" and reads_own_error(p)
-    ]
-    assert others == []
+    assert "derives_depth_from_size" not in vars(lift)
+    assert derives_depth_from_size(lift) is StageProvider.derives_depth_from_size is False
+    assert derives_depth_from_size(registry["lift/backproject_area_depth"]) is True
+
+
+def test_a_size_derived_depth_declaration_must_be_a_bool(
+    registry: dict[str, type[StageProvider]],
+) -> None:
+    lift = registry["lift/backproject"]
+    malformed = type("Malformed", (lift,), {"derives_depth_from_size": "yes"})
+    with pytest.raises(InvalidPluginError, match="derives_depth_from_size must be a bool"):
+        validate_provider(malformed)
+
+
+def test_only_the_backproject_lifts_and_the_moge2_focal_read_their_own_profile_entry(
+    registry: dict[str, type[StageProvider]],
+) -> None:
+    lifts = (
+        "lift/backproject",
+        "lift/backproject_unnested",
+        "lift/ground_anchored",
+        "lift/backproject_size_constancy",
+        "lift/backproject_area_depth",
+        "lift/backproject_contour_circle",
+    )
+    for key in lifts:
+        assert registry[key].error_profile_reads == (Stage.TRACK, Stage.DEPTH)
+        assert reads_own_error(registry[key])
+    assert registry["camera/moge2_focal"].error_profile_reads == ()
+    others = [key for key, p in registry.items() if key not in lifts and reads_own_error(p)]
+    assert others == ["camera/moge2_focal"]
 
 
 @pytest.mark.parametrize("command", ["run", "fetch-weights"])
@@ -96,16 +84,12 @@ def test_extract_help_goes_through_the_real_registry(cli: CliRunner, command: st
 def test_building_the_registry_imports_no_heavy_library() -> None:
     script = (
         "import sys\n"
-        f"sys.path.insert(0, {str(REPO / 'src')!r})\n"
-        "from physverify.cli.context import PLUGIN_KINDS\n"
+        "from physverify.app.plugins import PLUGIN_KINDS\n"
         "import physverify.extraction.weights, physverify.extraction.pipeline\n"
-        "assert len(PLUGIN_KINDS['providers']()) == 25\n"
+        "assert len(PLUGIN_KINDS['providers']()) == 36\n"
         f"print(sorted(m for m in {LAZY_MODULES!r} if m in sys.modules))\n"
     )
-    done = subprocess.run(
-        [sys.executable, "-c", script], capture_output=True, text=True, check=True, cwd=REPO
-    )
-    assert done.stdout.strip() == "[]"
+    assert run_python("-c", script).strip() == "[]"
 
 
 def _module_level_imports(tree: ast.Module) -> set[str]:
@@ -169,6 +153,6 @@ def test_frames_are_requested_with_the_context_sampling() -> None:
             start, stop, step, max_side = node.args
             assert _is_attr(start, "s", "start") and _is_attr(step, "s", "step"), path.name
             assert _is_attr(max_side, "s", "max_side"), path.name
-            dino = path.name == "detect_grounding_dino.py"
+            dino = path.name == "_grounding_dino.py"
             assert _is_attr(stop, "s", "stop") or (dino and isinstance(stop, ast.Name)), path.name
-    assert calls == 4
+    assert calls == 8

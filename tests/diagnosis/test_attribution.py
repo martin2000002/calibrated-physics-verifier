@@ -1,4 +1,4 @@
-"""Level 3 (ADR 0007 §5.4, AC6): blocks, unit coherence, statistics and the fixture run."""
+"""Level 3: blocks, unit coherence, statistics and the fixture run."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import math
 from collections.abc import Callable, Sequence
 from typing import Any
 
+import numpy as np
 import pytest
 
 from physverify.checks._base import CheckInputs
@@ -14,19 +15,23 @@ from physverify.config.models import Settings
 from physverify.core.errors import MissingInputError, PhysverifyError
 from physverify.diagnosis.attribution import (
     Block,
+    Budgeting,
+    CollectedBlocks,
+    attribute,
     budget_stages,
     check_statistics,
     check_units,
     collect_blocks,
     fixed_label,
     lift_unit,
-    run_attribution,
     stage_metric,
 )
+from physverify.diagnosis.attribution_run import run_attribution
+from physverify.diagnosis.chain_variants import CELLS, Cell, cell_name
 from physverify.diagnosis.context import DiagnosisContext
 from physverify.diagnosis.factorial import ALL_PERCEIVED, ALL_TRUTH, shapley, yates_effects
 from physverify.diagnosis.pairing import UnitMismatchError, pair_results
-from physverify.diagnosis.plans import CELLS, Cell, cell_name
+from physverify.diagnosis.settings import FactorialSettings
 from physverify.schema.checks import AbstainReason, CheckResult, InputLevel, Verdict
 from physverify.schema.clip import Split
 from physverify.schema.stages import Stage
@@ -62,8 +67,6 @@ def result(
         abstain_reason=None if magnitude is not None else reason,
     )
 
-
-# --- Blocks ---------------------------------------------------------------------------------------
 
 F_TPP: Cell = (False, True, True)
 
@@ -120,9 +123,6 @@ def test_blocks_without_v0_pairing_have_no_v0_response() -> None:
     assert collected.incomplete == {CHECK: {}}
 
 
-# --- Units ----------------------------------------------------------------------------------------
-
-
 def test_check_units_agree_over_magnitudes() -> None:
     results = {
         "oracle": [result("a", 1.0), result("b", None, unit="")],
@@ -148,9 +148,6 @@ def test_lift_unit_is_shared_by_every_cell() -> None:
     mixed = {name: ["meter" if name == "F_ttt" else "relative"] for name in names}
     with pytest.raises(UnitMismatchError, match="lift"):
         lift_unit(mixed)
-
-
-# --- Statistics -----------------------------------------------------------------------------------
 
 
 def linear(cell: Cell) -> float:
@@ -197,6 +194,31 @@ def test_statistics_without_v0_have_no_budget() -> None:
     assert "v0" not in stats
 
 
+def test_clips_of_a_scene_are_resampled_together() -> None:
+    """20 scenes x 4 clips sharing their perception error: per-clip resampling would treat the
+    80 clips as independent and give a far narrower interval."""
+    rng = np.random.default_rng(1)
+    found: list[Block] = []
+    scenes: dict[str, str] = {}
+    for s in range(20):
+        error = float(rng.exponential(1.0))
+        for p in range(4):
+            clip_id = f"f1-s{s:03d}__p{p}"
+            scenes[clip_id] = f"f1-s{s:03d}"
+            found.append(Block(clip_id, CHECK, ("o",), (0, 1), dict.fromkeys(CELLS, error), None))
+    collected = CollectedBlocks(tuple(found), {})
+    factorial = FactorialSettings(fixed_ground_truth=(), bootstrap=2000, seed=0, ci=0.95)
+    budgeting = Budgeting((), ())
+
+    def width(clusters: dict[str, str]) -> float:
+        report = attribute(CHECK, "m/s^2", collected, clusters, factorial, budgeting)
+        interval = report.cells_ci[cell_name(ALL_PERCEIVED)]
+        return interval.high - interval.low
+
+    by_scene, by_clip = width(scenes), width({c: c for c in scenes})
+    assert by_scene > 1.5 * by_clip
+
+
 def test_budget_rows_point_at_their_level1_metrics() -> None:
     fixed = (Stage.DETECT, Stage.CAMERA)
     assert fixed_label(reversed(fixed)) == FIXED
@@ -206,9 +228,6 @@ def test_budget_rows_point_at_their_level1_metrics() -> None:
     assert stage_metric(metrics, stages[FIXED]) == "camera/fov,detect/box"
     assert stage_metric(metrics, stages["floor"]) == "lift/position"
     assert stage_metric(metrics, stages["scale"]) is None
-
-
-# --- The fixture run ------------------------------------------------------------------------------
 
 
 @pytest.fixture

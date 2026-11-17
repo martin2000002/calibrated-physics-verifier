@@ -1,20 +1,20 @@
-"""``physics_iq_views`` (plan-congelado 3.1, F2): the other views of the ``[physics_iq]`` clips
+"""``physics_iq_views``: the other views of the ``[physics_iq]`` clips
 under their own name, raw directory and manifest; the ``center`` plugin is unchanged."""
 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 
 import cv2
 import numpy as np
 import pytest
+from settings_factory import SettingsFactory
 
-from physverify.cli.context import PLUGIN_KINDS
+from physverify.app.plugins import PLUGIN_KINDS
 from physverify.config.models import Settings
+from physverify.core.download import MANIFEST_FILE, read_manifest
 from physverify.core.errors import MissingInputError
-from physverify.datasets._download import MANIFEST_FILE, read_manifest
-from physverify.datasets.physics_iq import (
+from physverify.datasets._physics_iq import (
     FULL,
     LOCAL,
     MASKS,
@@ -28,7 +28,6 @@ from physverify.datasets.physics_iq_views import PhysicsIQViewsDataset, PhysicsI
 
 from .test_physics_iq import BUCKET, LISTING, SIZE, FakeBucket, object_name
 
-SettingsFactory = Callable[..., Settings]
 VIEWS = ("left", "right")
 ALL_VIEWS = ("center", *VIEWS)
 
@@ -136,25 +135,22 @@ def test_precise_full_selection_is_the_108_preregistered_ids(
 
 
 def test_a_missing_view_names_its_own_fetch_command(settings: Settings) -> None:
-    with pytest.raises(MissingInputError, match="data fetch physics_iq_views"):
+    with pytest.raises(MissingInputError, match="download fetch physics_iq_views"):
         PhysicsIQViewsDataset(settings).clips(LOCAL)
 
 
 def test_both_real_controls_are_downloadable_by_name_only(settings: Settings) -> None:
-    from physverify.cli.commands.data import fetch_targets
+    from physverify.app.datasets import fetch_targets
     from physverify.diagnosis.settings import diagnosis_settings
 
     real = diagnosis_settings(settings).real
     assert real.sealed_controls == ("physics_iq_views", "objectron_static")
     assert not set(real.sealed_controls) & set(real.datasets)
-    registry = {name: object for name in (*real.datasets, *real.sealed_controls)}
+    registry = dict.fromkeys((*real.datasets, *real.sealed_controls), object)
     assert len(fetch_targets(registry, real.datasets, None, real.sealed_controls)) == 2
     assert fetch_targets(registry, real.datasets, "physics_iq_views", real.sealed_controls)
 
 
 def test_raw_dirs_do_not_collide(settings: Settings) -> None:
-    roots = {
-        cls(settings)._root  # noqa: SLF001
-        for cls in (PhysicsIQDataset, PhysicsIQViewsDataset)
-    }
+    roots = {cls(settings)._root for cls in (PhysicsIQDataset, PhysicsIQViewsDataset)}
     assert roots == {settings.paths.raw_dir / n for n in ("physics_iq", "physics_iq_views")}

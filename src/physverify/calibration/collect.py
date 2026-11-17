@@ -1,4 +1,5 @@
-"""Raw-policy reports per input level, read back from ``verify`` runs, and the D9 sigma pairs."""
+"""Raw-policy reports per input level, read back from ``verify`` runs, and the per-check sigma
+pairs."""
 
 from __future__ import annotations
 
@@ -8,23 +9,28 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from physverify.calibration.extension import NO_EXTENSION, ExtensionScope, restrict
 from physverify.calibration.fit import LevelData
 from physverify.calibration.settings import CalibrationConfig
-from physverify.calibration.sigma import SigmaPair
-from physverify.calibration.table import CalibrationDataError, build_rows, scene_of
+from physverify.calibration.sigma_recalibration import SigmaPair
+from physverify.calibration.table import CalibrationDataError, build_rows
+from physverify.config.models import is_cuda_device
+from physverify.core.errors import ConfigError, UsageError
 from physverify.diagnosis.pairing import pair_results
+from physverify.runtime.runs import run_record
 from physverify.schema.checks import AbstainReason, CheckResult, InputLevel, Verdict
 from physverify.schema.clip import ClipManifest, Split
 from physverify.schema.io import read_jsonl
 from physverify.schema.matching import IdMap
-from physverify.verification.inputs import InputSource
+from physverify.synth.scene_scope import scene_of
 from physverify.verification.runner import (
     CHECKS_FILE,
+    CHECKS_HASH_FILE,
     TABLE_FILE,
     RowStatus,
     TableRow,
     VerificationReport,
-    VerificationRunner,
+    run_checks_hash,
 )
 from physverify.verification.sweep import CheckIdentity
 
@@ -44,13 +50,6 @@ SubjectLookup = Callable[[ClipManifest], Subjects | None]
 class SigmaPairs:
     pairs: tuple[SigmaPair, ...]
     unpaired_clips: tuple[str, ...]
-
-
-def run_level(
-    runner: VerificationRunner, source: InputSource, clips: Sequence[ClipManifest]
-) -> VerificationReport:
-    """``runner`` is built with ``RawPolicy`` and no thresholds: magnitudes stay UNSCORED."""
-    return runner.run(source, clips)
 
 
 def sigma_pairs(
@@ -88,6 +87,8 @@ def _clip_pairs(
             oracle=float(p.oracle.magnitude or 0.0),
             perceived=float(p.other.magnitude or 0.0),
             sigma=p.other.sigma,
+            oracle_unit=p.oracle.unit,
+            perceived_unit=p.other.unit,
         )
         for p in paired.pairs
         if p.delta is not None
@@ -102,12 +103,11 @@ def level_data(
     *,
     split: Split | None,
     pairs: tuple[SigmaPair, ...] | None = (),
+    scope: ExtensionScope = NO_EXTENSION,
 ) -> LevelData:
     rows = build_rows(report, checks, config.couplings, level, split=split)
-    return LevelData(level=level, rows=rows, results=report.results, sigma_pairs=pairs)
-
-
-# --- --from-run ---------------------------------------------------------------------------------
+    data = LevelData(level=level, rows=rows, results=report.results, sigma_pairs=pairs)
+    return restrict(data, scope, {clip.clip_id: scene_of(clip) for clip in report.clips})
 
 
 def read_run(run_dir: Path, clips: Sequence[ClipManifest]) -> VerificationReport:
@@ -125,6 +125,27 @@ def read_run(run_dir: Path, clips: Sequence[ClipManifest]) -> VerificationReport
         raise CalibrationDataError(f"{run_dir}: clips not in the dataset: {missing[:5]}")
     seen = tuple(by_id[c] for c in dict.fromkeys(row.clip_id for row in table))
     return VerificationReport(results=results, table=table, clips=seen)
+
+
+def require_same_checks(run_dir: Path, checks_hash: str, device: str) -> None:
+    """A ``--from-run`` run was verified with the session's checks and on its kind of device:
+    rows of another check variant, or of cuda perception against a cpu session, never mix."""
+    recorded = run_checks_hash(run_dir)
+    if recorded != checks_hash:
+        found = recorded or f"no {CHECKS_HASH_FILE}"
+        raise UsageError(
+            f"--from-run {run_dir.name} was verified with checks_hash {found}, this session "
+            f"has {checks_hash}: rerun verify with the session's [check_variants]"
+        )
+    record = run_record(run_dir)
+    if "device" not in record:
+        raise ConfigError(f"--from-run {run_dir.name}: run predates device recording; rerun verify")
+    ran_on = str(record["device"])
+    if is_cuda_device(ran_on) != is_cuda_device(device):
+        raise UsageError(
+            f"--from-run {run_dir.name} ran on {ran_on!r}, this session on {device!r}: "
+            "pass --device to match or rerun verify"
+        )
 
 
 def run_level_of(report: VerificationReport) -> InputLevel:

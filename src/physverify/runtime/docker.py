@@ -1,4 +1,4 @@
-"""Runs container tasks in the pinned Kubric image (ADR 0003, section 4)."""
+"""Runs container tasks in the pinned Kubric image."""
 
 from __future__ import annotations
 
@@ -33,6 +33,15 @@ def container_env(threads: int) -> list[tuple[str, str]]:
         ("HOME", "/tmp"),
         ("OMP_NUM_THREADS", str(threads)),
     ]
+
+
+def image_present(image: str, run: Runner = subprocess.run) -> bool:
+    """Whether Docker has ``image``; False also when the docker binary cannot be run."""
+    try:
+        result = run(["docker", "image", "inspect", image], capture_output=True, check=False)
+    except OSError:
+        return False
+    return result.returncode == 0
 
 
 def worker_command(task: str, jobs_container_path: str, threads: int) -> list[str]:

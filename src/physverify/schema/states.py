@@ -81,6 +81,15 @@ class ObjectStateTable(Record):
 
     ``size`` holds full extents along the local axes (or the assumed axes when ``quaternion`` is
     NaN). ``source_key`` is the cache key of the LIFT output that fixed geometry and unit.
+    ``border_cut`` marks the rows where the object's mask reaches the image border, so its extents
+    describe the visible part only; None where no mask was observed (ground truth).
+    ``nearer_cover`` is the share of the object's mask box covered by the masks of the other
+    tracked objects nearer the camera on that row (by the back-projected depth, before any
+    correction along the viewing ray); NaN without a mask or a depth, None without masks.
+    ``centre_method`` names how the lift found each cell's image-plane centre; None when the lift
+    used its own surface median throughout. ``causal_centre`` is each cell's image-plane centre
+    (x / z, y / z) found from the masks of that row and the earlier ones only, where the lift's
+    centre strategy gives one; NaN elsewhere, None when it gives none.
     """
 
     clip_id: str
@@ -109,6 +118,10 @@ class ObjectStateTable(Record):
     confidence: NDArray[np.float64]
     gravity_dir: NDArray[np.float64]
     gravity_dir_sigma: float
+    border_cut: NDArray[np.bool_] | None = None
+    nearer_cover: NDArray[np.float64] | None = None
+    centre_method: NDArray[np.str_] | None = None
+    causal_centre: NDArray[np.float64] | None = None
 
     _arrays = MappingProxyType(
         {
@@ -125,6 +138,10 @@ class ObjectStateTable(Record):
             "occlusion": ArraySpec("f8", ("T", "N")),
             "confidence": ArraySpec("f8", ("T", "N")),
             "gravity_dir": ArraySpec("f8", (3,)),
+            "border_cut": ArraySpec("?", ("T", "N"), optional=True),
+            "nearer_cover": ArraySpec("f8", ("T", "N"), optional=True),
+            "centre_method": ArraySpec("U", ("T", "N"), optional=True),
+            "causal_centre": ArraySpec("f8", ("T", "N", 2), optional=True),
         }
     )
 
@@ -156,6 +173,8 @@ class ObjectStateTable(Record):
             check_sigma_array(name, getattr(self, name))
         for name in ("occlusion", "confidence"):
             _check_unit_interval(name, getattr(self, name))
+        if self.nearer_cover is not None:
+            _check_unit_interval("nearer_cover", self.nearer_cover)
 
     def _validate_ids(self) -> None:
         if len(set(self.object_ids.tolist())) != self.n_objects:

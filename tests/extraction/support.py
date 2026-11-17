@@ -9,8 +9,11 @@ from pathlib import Path
 from typing import Any
 
 from fakes import JOURNAL
+from pydantic import BaseModel
 from synthetic_clip import SyntheticClip, SyntheticFixtureDataset
+from wiring import resolve_plan
 
+from physverify.app.plugins import build as plugin_registry
 from physverify.config.models import PathsSettings, Settings
 from physverify.datasets._base import GroundTruthStore
 from physverify.extraction._base import (
@@ -18,15 +21,16 @@ from physverify.extraction._base import (
     StageContext,
     StageEvent,
     StageProvider,
+    build_provider,
 )
 from physverify.extraction.cache import StageCache, plan_entry_filter, stage_key
 from physverify.extraction.pipeline import (
     ExtractionPipeline,
     ExtractionReport,
-    LazyLock,
     PipelineDeps,
 )
-from physverify.extraction.plan import ResolvedPlan, resolve_plan
+from physverify.extraction.pipeline_resources import LazyLock
+from physverify.extraction.plan import ResolvedPlan
 from physverify.extraction.providers.contacts_proximity import ProximityContacts
 from physverify.extraction.providers.gt_camera import GroundTruthCamera
 from physverify.extraction.providers.gt_depth import GroundTruthDepth
@@ -40,8 +44,6 @@ from physverify.schema.error_profile import EntryFilter, ErrorEntry, ErrorProfil
 from physverify.schema.outputs import StageOutput
 from physverify.schema.stages import STAGE_ORDER, Stage
 from physverify.schema.states import ObjectStateTable
-
-SettingsFactory = Callable[..., Settings]
 
 TEST_PARAMS_HASH = "test-params"
 """Plan params hash of ``make_context``; entries without a ``params_hash`` condition match it."""
@@ -80,7 +82,12 @@ def make_context(
 
 
 def run_provider(provider: type[StageProvider], ctx: StageContext, **params: Any) -> StageOutput:
-    return provider(provider.Params(**params)).run(ctx)
+    return construct(provider, provider.Params(**params)).run(ctx)
+
+
+def construct(provider: type[StageProvider], params: BaseModel) -> StageProvider:
+    """``provider`` built as the pipeline builds it, with the plugin registries it reads."""
+    return build_provider(provider, params, plugin_registry)
 
 
 def entry(stage: Stage, provider: str, quantity: str, sigma: float, **extra: Any) -> ErrorEntry:
@@ -164,6 +171,7 @@ def make_deps(
         error_profile=profile,
         observer=JournalObserver(),
         rss=FakeRss(),
+        registry=plugin_registry,
     )
 
 
@@ -200,8 +208,10 @@ def chain_keys(
     gt_version: str | None,
     profile: ErrorProfile | None,
     device: str = "cpu",
+    dataset: str | None = None,
 ) -> dict[Stage, str]:
-    """Stage keys in plan order, computed the way the pipeline computes them."""
+    """Stage keys in plan order, computed the way the pipeline computes them; ``dataset`` is the
+    clip dataset's ``dataset_identity``."""
     sampling = resolve_sampling(clip, plan.sampling)
     accept = plan_entry_filter(plan)
     keys: dict[Stage, str] = {}
@@ -217,6 +227,7 @@ def chain_keys(
             gt_version=gt_version if step.provider.is_ground_truth else None,
             error_profile=profile,
             device=device,
+            dataset=dataset,
         )
     return keys
 

@@ -1,14 +1,12 @@
 """The prompt set: template expansion, a deterministic stratified split, vocabulary checks (4.1).
 
-Every query noun must have a size prior (D9): it is checked against the labels the sizing model
+Every query noun must have a size prior: it is checked against the labels the sizing model
 can scale (``physverify.sizing.model.sized_labels``), except the declared ``unscaled_queries``,
 whose checks that need a scale then abstain (no scale is invented).
 """
 
 from __future__ import annotations
 
-import importlib
-import inspect
 import itertools
 import string
 import zlib
@@ -20,7 +18,8 @@ import numpy as np
 
 from physverify.config.models import Settings
 from physverify.core.errors import ConfigError, UsageError
-from physverify.datasets.local_video import QueryEntry, QueryList
+from physverify.core.local_manifest import QueryEntry, QueryList
+from physverify.finetune.layout import CampaignStore
 from physverify.finetune.records import (
     DEMO_TAG,
     TEMPLATE_TAG_PREFIX,
@@ -38,11 +37,10 @@ from physverify.finetune.settings import (
     TemplateSpec,
 )
 from physverify.schema.io import stable_hash
+from physverify.sizing.model import sized_labels
 
 PROMPT_HASH_CHARS: Final = 10
 FIXED_TEMPLATE: Final = "fixed"
-SIZING_MODULE: Final = "physverify.sizing.model"
-SIZING_FUNCTION: Final = "sized_labels"
 
 LabelSource = Callable[[], Collection[str]]
 
@@ -218,12 +216,45 @@ def check_vocabulary(
     if uncovered:
         raise ConfigError(
             f"query nouns without a size prior: {uncovered}; use sized labels or declare them "
-            "in finetune.prompts.unscaled_queries"
+            "in the unscaled_queries of the prompt set (prompt_sets.<name>)"
         )
 
 
+def seen_items(family: FamilySpec, slots: Mapping[str, Sequence[str]]) -> list[Expanded]:
+    return [item for item in expand(family, slots) if not item.template.holdout]
+
+
+def extra_records(cfg: PromptSetSettings) -> list[PromptRecord]:
+    """The ``extra_train`` prompts: per family, the first ``n`` of its seen-template expansion
+    permuted by ``family_rng(seed, family)``, in that order, tagged and never ``val``."""
+    extra = cfg.extra_train
+    if extra is None:
+        return []
+    records: list[PromptRecord] = []
+    for family in extra.families:
+        items = _permuted(seen_items(family, extra.slots), family_rng(extra.seed, family.name))
+        taken = _take(items, extra.n, family.name, "extra_train")
+        records.extend(_record(family, item, "train", (extra.tag,)) for item in taken)
+    return records
+
+
+def check_extra(cfg: PromptSetSettings, extras: Sequence[PromptRecord]) -> None:
+    """No extra prompt comes from a holdout template or lies in the base universe (every
+    expansion of the set's templates and its fixed prompts); counts only, never a text."""
+    families = [] if cfg.extra_train is None else cfg.extra_train.families
+    holdout = {t.id for family in families for t in family.templates if t.holdout}
+    if any(record.template_id in holdout for record in extras):
+        raise ConfigError("an extra_train prompt comes from a holdout template")
+    universe = {item.text for family in cfg.families for item in expand(family, cfg.slots)}
+    universe |= {fixed.text for fixed in cfg.fixed_eval}
+    shared = sum(record.text in universe for record in extras)
+    if shared:
+        raise ConfigError(f"{shared} extra_train prompts lie in the base universe")
+
+
 def build_prompt_set(cfg: PromptSetSettings, labels: Collection[str]) -> list[PromptRecord]:
-    """The whole set, sorted by split (train, dev, eval), family order, then permutation."""
+    """The whole set, sorted by split (train, dev, eval), family order, then permutation; the
+    ``extra_train`` prompts follow it, in their own order."""
     weights = [family.weight for family in cfg.families]
     sizes = {"train": cfg.n_train, "dev": cfg.n_dev, "eval": cfg.n_eval}
     per_split = {split: largest_remainder(sizes[split], weights) for split in SPLITS}
@@ -232,25 +263,36 @@ def build_prompt_set(cfg: PromptSetSettings, labels: Collection[str]) -> list[Pr
         quotas: dict[PromptSplit, int] = {split: per_split[split][index] for split in SPLITS}
         records.extend(split_family(family, cfg, quotas))
     records.extend(fixed_record(fixed) for fixed in cfg.fixed_eval)
-    ids = [record.prompt_id for record in records]
+    extras = extra_records(cfg)
+    check_extra(cfg, extras)
+    ids = [record.prompt_id for record in [*records, *extras]]
     if len(set(ids)) != len(ids):
         raise ConfigError("two prompts share a prompt_id; fixed_eval ids must be new")
-    check_vocabulary(records, labels, cfg.unscaled_queries)
+    check_vocabulary([*records, *extras], labels, cfg.unscaled_queries)
     rank = {split: n for n, split in enumerate(SPLITS)}
-    return sorted(records, key=lambda record: rank[record.split])
+    return [*sorted(records, key=lambda record: rank[record.split]), *extras]
+
+
+def only_appends(current: str, new: str, cfg: PromptSetSettings) -> bool:
+    """Whether ``new`` keeps ``current`` as an exact prefix and adds only train lines with the
+    ``extra_train`` tag and without ``val``."""
+    extra = cfg.extra_train
+    if extra is None or not current.endswith("\n") or not new.startswith(current):
+        return False
+    added = [PromptRecord.model_validate_json(line) for line in new[len(current) :].splitlines()]
+    return all(
+        record.split == "train" and extra.tag in record.tags and VAL_TAG not in record.tags
+        for record in added
+    )
 
 
 def sizing_labels(settings: Settings) -> Collection[str]:
-    """Labels with a size prior, from the sizing model (imported lazily: another cycle's code)."""
-    try:
-        module = importlib.import_module(SIZING_MODULE)
-    except ImportError as exc:
-        raise UsageError(
-            f"{SIZING_MODULE} is not available ({exc}); the prompt vocabulary is checked "
-            "against its sized labels"
-        ) from exc
-    function = getattr(module, SIZING_FUNCTION)
-    labels: Collection[str] = (
-        function(settings) if inspect.signature(function).parameters else function()
-    )
-    return frozenset(labels)
+    """Labels with a size prior, from the sizing model."""
+    return sized_labels(settings)
+
+
+def campaign_prompts(store: CampaignStore, split: PromptSplit | None = None) -> list[PromptRecord]:
+    if not store.prompts_path.is_file():
+        raise UsageError(f"{store.prompts_path} does not exist: run 'finetune prompts build'")
+    prompts = store.prompts()
+    return [p for p in prompts if split is None or p.split == split]

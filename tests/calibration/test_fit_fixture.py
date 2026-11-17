@@ -1,4 +1,4 @@
-"""End-to-end fit and evaluation on the synthetic raw-policy report (AC1-AC4, AC10, AC12)."""
+"""End-to-end fit and evaluation on the synthetic raw-policy report."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ from calibration_cases import (
     synthetic_report,
 )
 
+from physverify.calibration.artifact import CalibrationArtifact
+from physverify.calibration.artifact_io import CalibrationError, parse_calibration
 from physverify.calibration.collect import level_data
 from physverify.calibration.evaluate import (
     SCORE_CHECK,
@@ -23,12 +25,11 @@ from physverify.calibration.evaluate import (
     evaluate,
 )
 from physverify.calibration.fit import LevelData
-from physverify.calibration.loader import CalibrationError, parse_calibration
 from physverify.calibration.report import calibration_markdown, curves_csv
-from physverify.calibration.schema import CalibrationArtifact
 from physverify.calibration.thresholds import NOT_DETERMINED
 from physverify.schema.checks import InputLevel
 from physverify.schema.clip import Split
+from physverify.synth.plan import family_of
 
 VOLATILE = ("created_utc", "run_id")
 
@@ -44,12 +45,12 @@ def stable(artifact: CalibrationArtifact) -> dict[str, object]:
 
 
 def test_the_fit_is_deterministic(artifact: CalibrationArtifact) -> None:
-    """AC4: two runs differ only in created_utc and run_id."""
+    """Two runs differ only in created_utc and run_id."""
     assert stable(fitted_artifact(run_id="run-b")) == stable(artifact)
 
 
 def test_the_statuses_follow_the_data(artifact: CalibrationArtifact) -> None:
-    """AC2: R1 has clean and perturbed clips, R3a no perturbation, R5b no clean event."""
+    """R1 has clean and perturbed clips, R3a no perturbation, R5b no clean event."""
     (stratum,) = artifact.strata
     statuses = {c: check.status for c, check in stratum.checks.items()}
     assert statuses == {"R1": "ok", "R3a": "no_positives", "R5b": "no_negatives"}
@@ -102,10 +103,10 @@ def meta(profile: str = "fast") -> EvaluationMeta:
 
 
 def test_evaluation_on_held_out_scenes(artifact: CalibrationArtifact) -> None:
-    """AC10/AC12: held-out FPR and TPR are reported and the artifact is only read."""
+    """Held-out FPR and TPR are reported and the artifact is only read."""
     text = artifact.to_json()
     calibration = parse_calibration(text)
-    report = evaluate(calibration, (held_out_inputs(),), meta(), config())
+    report = evaluate(calibration, (held_out_inputs(),), meta(), config(), family_of)
     assert report.artifact_sha256 == calibration.sha256
     (stratum,) = report.strata
     r1 = next(c for c in stratum.checks if c.check_id == "R1")
@@ -125,15 +126,19 @@ def test_evaluation_refuses_another_profile(artifact: CalibrationArtifact) -> No
     """1.15: clips of another sampling profile are not judged with this artifact."""
     with pytest.raises(CalibrationError, match="profile"):
         evaluate(
-            parse_calibration(artifact.to_json()), (held_out_inputs(),), meta("precise"), config()
+            parse_calibration(artifact.to_json()),
+            (held_out_inputs(),),
+            meta("precise"),
+            config(),
+            family_of,
         )
 
 
 def test_evaluation_refuses_another_row_step(artifact: CalibrationArtifact) -> None:
-    """1.15: the same check as ``usable_stratum`` rejects real clips with another time step."""
+    """1.15: the same check as ``open_stratum`` rejects real clips with another time step."""
     item = held_out_inputs()
     real = item.real["real_fixture"]
     slower = LevelData(real.level, tuple(replace(r, row_step=2) for r in real.rows), real.results)
     inputs = EvaluationInputs(item.synthetic, {"real_fixture": slower})
-    with pytest.raises(CalibrationError, match="real_fixture clips: .*row_step"):
-        evaluate(parse_calibration(artifact.to_json()), (inputs,), meta(), config())
+    with pytest.raises(CalibrationError, match=r"real_fixture clips: .*row_step"):
+        evaluate(parse_calibration(artifact.to_json()), (inputs,), meta(), config(), family_of)

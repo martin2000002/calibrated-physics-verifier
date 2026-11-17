@@ -1,7 +1,8 @@
-"""The pilot's stop rule (ADR 0012, item 1.6), pure part."""
+"""The pilot's stop rule (item 1.6), pure part."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -12,6 +13,7 @@ from physverify.finetune.settings import StopRuleSettings
 from physverify.finetune.stop_rule import (
     PilotReview,
     StopVerdict,
+    YieldCriterion,
     candidate_abstention,
     evaluate_stop,
     inspected_count,
@@ -22,6 +24,9 @@ from physverify.finetune.stop_rule import (
 
 STAMP = ("2", "t")
 RULES = StopRuleSettings()
+COUNT = StopRuleSettings(min_pairs=54)
+CHAIN_MARKERS = ("pilot review", "another scorer stamp", "; ")
+"""Text the chain script reads in a reason to choose its exit code."""
 FAMILIES = {"fall": ["R5a"]}
 
 
@@ -189,3 +194,47 @@ def test_enforcement_is_recorded() -> None:
     rules = RULES.model_copy(update={"enforce": False})
     verdict = _verdict([], None, None, abstention=None, rules=rules)
     assert not verdict.passed and not verdict.enforced
+
+
+def _count_verdict(n: int, review: bool = True, abstention: float = 0.2) -> StopVerdict:
+    """``n`` fit pairs at 0.2 pairs per scored prompt, under the 54-pair count."""
+    pairs = [_pair(i) for i in range(n)]
+    reviewed = _review(pairs, 6, COUNT) if review else None
+    return _verdict(pairs, _report(n, 5 * n), reviewed, abstention, COUNT)
+
+
+def test_a_pair_count_replaces_the_rate_when_set() -> None:
+    verdict = _count_verdict(54)
+    assert verdict.passed and verdict.reasons == []
+    assert verdict.measured["pairs_per_scored_prompt"] == pytest.approx(0.2)
+    assert verdict.measured["pairs"] == 54
+    assert verdict.yield_criterion == YieldCriterion(name="min_pairs", threshold=54)
+
+
+def test_one_pair_short_of_the_count_fires_with_a_count_reason() -> None:
+    verdict = _count_verdict(53)
+    assert not verdict.passed and verdict.reasons == ["fit pairs 53 < 54"]
+    assert not any(marker in verdict.reasons[0] for marker in CHAIN_MARKERS)
+
+
+def test_the_count_still_needs_the_review_and_low_abstention() -> None:
+    assert _count_verdict(54, review=False).reasons == [
+        "no pilot review recorded: run 'finetune pilot-review'"
+    ]
+    assert _count_verdict(54, abstention=0.51).reasons == ["candidate abstention 0.51 > 0.5"]
+
+
+def test_without_a_count_the_rate_rule_is_unchanged() -> None:
+    pairs = [_pair(i) for i in range(54)]
+    verdict = _verdict(pairs, _report(54, 270), _review(pairs, 6))
+    assert verdict.reasons == ["pairs per scored prompt 0.2 < 0.3"]
+    assert verdict.yield_criterion == YieldCriterion(name="min_pairs_per_prompt", threshold=0.3)
+
+
+def test_the_criterion_is_written_and_a_verdict_without_it_still_loads() -> None:
+    verdict = _count_verdict(54)
+    written = json.loads(verdict.model_dump_json())
+    assert written["yield_criterion"] == {"name": "min_pairs", "threshold": 54}
+    assert StopVerdict.model_validate_json(verdict.model_dump_json()) == verdict
+    older = {key: value for key, value in written.items() if key != "yield_criterion"}
+    assert StopVerdict.model_validate(older).yield_criterion is None

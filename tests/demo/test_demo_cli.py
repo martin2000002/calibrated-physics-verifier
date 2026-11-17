@@ -7,15 +7,16 @@ import pytest
 from cli_runner import CliRunner
 
 from physverify.config.models import Settings
-from physverify.datasets.local_video import QueryEntry
+from physverify.core.local_manifest import QueryEntry
 from physverify.demo.overlay import OVERLAY_FILE
 from physverify.demo.report import PROVISIONAL_BANNER, REPORT_JSON, REPORT_MD, read_report
-from physverify.evaluation.prereg import H3Preregistration
+from physverify.finetune.candidate_scoring import ScoringDeps
 from physverify.finetune.records import PromptRecord, read_records
 from physverify.finetune.scorers.provisional import ProvisionalScorer
-from physverify.finetune.scoring import ScoringDeps
+from physverify.finetune.settings import load_finetune
+from physverify.generator_comparison.prereg import ComparisonPreregistration
 
-COMMANDS = "physverify.cli.commands.demo"
+SERVICES = "physverify.app.demo"
 ADHOC = ("demo", "run", "--prompt", "A ball falls off a table", "--query", "ball:1")
 FakeScoring = Callable[[Settings], ScoringDeps]
 
@@ -31,8 +32,8 @@ def fakes(
     make_settings: Callable[..., Settings],
     fake_scoring: FakeScoring,
 ) -> None:
-    monkeypatch.setattr(f"{COMMANDS}.sizing_labels", lambda settings: frozenset({"ball"}))
-    monkeypatch.setattr(f"{COMMANDS}.scoring_deps", lambda context: fake_scoring(make_settings()))
+    monkeypatch.setattr(f"{SERVICES}.sizing_labels", lambda settings: frozenset({"ball"}))
+    monkeypatch.setattr(f"{SERVICES}.scoring_deps", lambda context: fake_scoring(make_settings()))
 
 
 @pytest.mark.parametrize("command", ["run", "scenes", "report"])
@@ -60,7 +61,12 @@ def test_a_given_video_runs_on_cpu_into_the_adhoc_campaign(
     assert result.code == 0, result.err
     data = tmp_path / "data"
     written = {p for p in data.rglob("*") if p.is_file()}
-    roots = (data / "finetune" / "demo_adhoc", data / "raw" / "local_video", data / "demo")
+    roots = (
+        data / "finetune" / "demo_adhoc",
+        data / "raw" / "local_video",
+        data / "demo",
+        data / "cache",
+    )
     assert all(any(p.is_relative_to(r) for r in roots) for p in written), written
     assert all(
         p.parent.name.startswith("demo_adhoc__")
@@ -135,12 +141,12 @@ def test_scenes_wait_for_the_preregistration(
 ) -> None:
     result = cli("demo", "scenes", "--from-select", env=env)
     assert result.code == 2
-    assert "h3 freeze" in result.err
+    assert "compare-generators freeze" in result.err
     assert not (tmp_path / "data" / "demo").exists()
 
 
-def _scene_campaign(tmp_path: Path) -> Path:
-    root = tmp_path / "data" / "finetune" / "wan21_v1"
+def _scene_campaign(tmp_path: Path, precise: Settings) -> Path:
+    root = tmp_path / "data" / "finetune" / load_finetune(precise).campaign
     (root / "h3").mkdir(parents=True)
     (root / "h3" / "preregistration.json").write_text("{}", encoding="utf-8")
     prompt = PromptRecord(
@@ -161,12 +167,16 @@ def _scene_campaign(tmp_path: Path) -> Path:
 
 
 def test_scenes_need_the_generated_videos(
-    cli: CliRunner, env: dict[str, str], tmp_path: Path, fakes: None
+    cli: CliRunner,
+    env: dict[str, str],
+    tmp_path: Path,
+    make_settings: Callable[..., Settings],
+    fakes: None,
 ) -> None:
-    adapter = _scene_campaign(tmp_path)
+    adapter = _scene_campaign(tmp_path, make_settings(profile="precise"))
     result = cli("--profile", "precise", "demo", "scenes", "--adapter", str(adapter), env=env)
     assert result.code == 2
-    assert "h3 generate" in result.err and "demo-x/base" in result.err
+    assert "compare-generators generate" in result.err and "demo-x/base" in result.err
     assert cli("demo", "scenes", env=env).code == 2
 
 
@@ -186,15 +196,18 @@ def test_scenes_never_fall_back_from_the_frozen_rule(
     frozen_version: str,
     frozen_label: str | None,
 ) -> None:
-    adapter = _scene_campaign(tmp_path)
-    label = frozen_label or ProvisionalScorer(make_settings(profile="precise")).thresholds()
-    frozen = H3Preregistration.model_construct(
+    adapter = _scene_campaign(tmp_path, make_settings(profile="precise"))
+    label = frozen_label or ProvisionalScorer(make_settings(profile="precise"), {}).thresholds()
+    frozen = ComparisonPreregistration.model_construct(
         rule="calibrated", scorer_version=frozen_version, rule_label=label
     )
-    monkeypatch.setattr(f"{COMMANDS}.require_videos", lambda store, prompts, tags: None)
-    monkeypatch.setattr(f"{COMMANDS}.load_prereg", lambda path: frozen)
+    monkeypatch.setattr(f"{SERVICES}.require_videos", lambda store, prompts, tags: None)
+    monkeypatch.setattr(f"{SERVICES}.load_prereg", lambda path: frozen)
     if available:
-        monkeypatch.setattr(f"{COMMANDS}.build_scorer", lambda name, s: ProvisionalScorer(s))
+        monkeypatch.setattr(
+            f"{SERVICES}.scorer_for",
+            lambda context, name: ProvisionalScorer(context.settings, {}),
+        )
     before = sorted((tmp_path / "data").rglob("*"))
     result = cli("--profile", "precise", "demo", "scenes", "--adapter", str(adapter), env=env)
     assert result.code == 2

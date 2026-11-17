@@ -1,5 +1,6 @@
-"""Builders of the exclusion decision (ADR 0015 1.1/1.2/1.5) shared by the calibration tests and
-by the consumers' tests (H2, H3): the rules come from the real ``configs/exclusion_rules.toml``."""
+"""Builders of the exclusion decision (rules 1.1, 1.2, 1.5) shared by the calibration tests and
+by the consumers' tests (human-agreement study, generator comparison): the rules come from the real
+``configs/verifier/exclusion_rules.toml``."""
 
 from __future__ import annotations
 
@@ -17,40 +18,40 @@ from stratum_cases import (
     stratum_model,
 )
 
-from physverify.calibration.exclusion_record import ExclusionRecord, InputHashes, RuleEvidence
-from physverify.calibration.exclusions import (
-    ArmRun,
-    ConsumedStratum,
-    DecisionInputs,
-    ExclusionRules,
-    R2Arms,
-)
-from physverify.calibration.loader import Calibration, parse_calibration
-from physverify.calibration.schema import (
+from physverify.calibration.artifact import (
     CheckCalibration,
-    Ci,
     DatasetRef,
     EvaluationReport,
     EvaluationStratum,
     Monotonicity,
-    Rate,
     RealFpr,
     Weight,
 )
+from physverify.calibration.artifact_io import Calibration, parse_calibration
+from physverify.calibration.exclusions.inputs import ArmRun, ConsumedStratum, DecisionInputs, R2Arms
+from physverify.calibration.exclusions.rules import ExclusionRules
 from physverify.calibration.table import CalibrationRow, Role
 from physverify.schema.checks import InputLevel
+from physverify.stats.intervals import Ci, Rate
+from physverify.verification.exclusion_record import ExclusionRecord, InputHashes, RuleEvidence
 
 REPO = Path(__file__).resolve().parents[2]
-RULES_TOML = REPO / "configs" / "exclusion_rules.toml"
+RULES_TOML = REPO / "configs" / "verifier" / "exclusion_rules.toml"
 FAMILY = "f4_stack"
 R2_PERT = "r2_unsupported_rest"
 PRECISE = "precise"
 
 
-def rules_raw() -> dict[str, object]:
+def toml_rules_raw() -> dict[str, object]:
     with RULES_TOML.open("rb") as handle:
         section: dict[str, object] = tomllib.load(handle)["exclusion_rules"]
     return section
+
+
+def rules_raw() -> dict[str, object]:
+    """The TOML rules with 1.1 scoped to R5a, so a test reads one check's 1.1 evidence."""
+    raw = toml_rules_raw()
+    return {**raw, "r5a": {**raw["r5a"], "check_ids": ["R5a"]}}  # type: ignore[dict-item]
 
 
 def rules() -> ExclusionRules:

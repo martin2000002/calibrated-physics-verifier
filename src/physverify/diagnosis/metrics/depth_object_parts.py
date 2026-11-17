@@ -1,4 +1,4 @@
-"""DEPTH: the per-object depth residual of ``object_rel`` split into its parts (ADR 0014 §2.1)."""
+"""DEPTH: the per-object depth residual of ``object_rel`` split into its parts."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import ClassVar
 
 import numpy as np
 
-from physverify.diagnosis.cases import (
+from physverify.diagnosis.measurement_cases import (
     BoolArray,
     FloatArray,
     MetricCase,
@@ -18,16 +18,17 @@ from physverify.diagnosis.cases import (
     bare_compute,
     stage_output,
 )
-from physverify.diagnosis.metrics.depth_absrel import aligned_depth, valid_pixels
-from physverify.diagnosis.metrics.depth_object import (
+from physverify.diagnosis.metrics._depth import (
+    aligned_depth,
     comparable_pairs,
-    lift_params,
     object_depths,
     relative_object_error,
+    valid_pixels,
 )
+from physverify.diagnosis.metrics._lift import lift_params
 from physverify.diagnosis.settings import MetricSettings
-from physverify.extraction.providers._lifting import DISPARITY_EPS, ShiftStrategy
-from physverify.extraction.providers.lift_backproject import Params as LiftParams
+from physverify.extraction.backprojection import DISPARITY_EPS, ShiftStrategy
+from physverify.extraction.lift_params import LiftParams
 from physverify.schema.clip import ClipManifest
 from physverify.schema.outputs import StageOutput
 from physverify.schema.perception import CameraModel, DepthKind, DepthMap, MaskTrack
@@ -65,7 +66,8 @@ def between_within(residual: FloatArray) -> tuple[FloatArray, FloatArray]:
 
 
 def second_difference_error(residual: FloatArray, z_true: FloatArray) -> FloatArray:
-    """(D2(s z_pred) - D2(z_true)) / mean_t z_true on interior frames with three finite depths."""
+    """(dd(s z_pred) - dd(z_true)) / mean_t z_true on interior frames with three finite depths,
+    dd the second difference in time."""
     if residual.shape[0] < 3:
         return np.zeros(0)
     z_pred = (residual + 1.0) * z_true

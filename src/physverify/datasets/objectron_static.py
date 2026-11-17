@@ -1,10 +1,11 @@
 """``objectron_static``: Objectron test videos of still objects, a sealed real control of the
-freeze (plan-congelado section 3.2, J14).
+freeze. A selection is fixed once made: it is restored, never replaced.
 
-Selection rule (Amendment 7): per class, the official ``test`` videos minus every video A9 looked
-at (its seeded test draw and the end-to-end candidates), ordered by ``sha256(f"{seed}:{id}")``;
-the first ``per_class`` whose MOV is at most ``max_video_mb`` are taken. A failed download or an
-undecodable video gives its place to the next of the same order, never to another criterion. The
+Selection rule: per class, the official ``test`` videos minus every video the size estimator
+looked at (its seeded test draw and the end-to-end candidates), ordered by
+``sha256(f"{seed}:{id}")``; the first ``per_class`` whose MOV is at most ``max_video_mb`` are
+taken. A failed download or an undecodable video gives its place to the next of the same order,
+never to another criterion. The
 MOV is downloaded whole (its ``moov`` atom is not reliably first) and kept with its sha256; the
 first ``seconds`` are decoded upright (the container rotation applied) into a frame directory.
 The camera moves around the object: the control is still objects, not a still camera.
@@ -13,21 +14,18 @@ The camera moves around the object: the control is still objects, not a still ca
 from __future__ import annotations
 
 import datetime as dt
-import hashlib
 import shutil
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
-from physverify.config.models import FrozenModel
-from physverify.core.errors import MissingInputError, PhysverifyError, UsageError
-from physverify.core.log import get_logger
-from physverify.core.video import FrameDirVideoSource
-from physverify.datasets._base import GroundTruthStore, VideoSource
-from physverify.datasets._download import (
+from physverify.core.atomic import write_text_atomic
+from physverify.core.digests import file_sha256
+from physverify.core.download import (
+    BYTES_PER_MB,
     MANIFEST_FILE,
     FetchedFile,
     FetchManifest,
@@ -38,14 +36,26 @@ from physverify.datasets._download import (
     intact,
     list_objects,
     read_manifest,
-    relative_to_data,
-    resolve_data_path,
     write_manifest,
 )
-from physverify.diagnosis.atomic_io import write_text_atomic
-from physverify.extraction.weights import sha256_of
+from physverify.core.errors import MissingInputError, PhysverifyError, UsageError
+from physverify.core.log import get_logger
+from physverify.core.models import FrozenModel
+from physverify.core.video import FrameDirVideoSource
+from physverify.datasets._base import GroundTruthStore, VideoSource
+from physverify.datasets._layout import relative_to_data, resolve_data_path
+from physverify.datasets._objectron_selection import (
+    FAILED,
+    TAKEN,
+    TOO_LARGE,
+    Candidate,
+    StaticClip,
+    StaticSelection,
+    ordered,
+    read_selection,
+)
 from physverify.schema.clip import ClipManifest, ObjectQuery, Split, TimeSource
-from physverify.sizing import draws, e2e, objectron
+from physverify.sizing import end_to_end, objectron, objectron_draws
 from physverify.sizing.settings import SizingSettings, sizing_settings
 
 if TYPE_CHECKING:
@@ -54,11 +64,8 @@ if TYPE_CHECKING:
 SECTION = "objectron_static"
 SELECTION_FILE = "selection.json"
 FRAMES_DIR = "frames"
-VIDEO_FILE = "video.MOV"
 LOCAL, FULL = "local", "full"
 SUBSETS = (LOCAL, FULL)
-TAKEN, TOO_LARGE, FAILED = "taken", "too_large", "failed"
-BYTES_PER_MB = 1_000_000
 REVISION = "unversioned bucket, md5 per object; official {split} index"
 
 log = get_logger("datasets.objectron_static")
@@ -74,42 +81,6 @@ class ObjectronStaticSettings(FrozenModel):
     split: Literal["train", "test"]
 
 
-class _Record(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-
-class Candidate(_Record):
-    video_id: str
-    status: str
-    size: int | None = None
-
-
-class StaticClip(_Record):
-    clip_id: str
-    video_id: str
-    label: str
-    fps: float = Field(gt=0)
-    n_frames: int = Field(ge=1)
-    width: int = Field(ge=1)
-    height: int = Field(ge=1)
-
-
-class StaticSelection(_Record):
-    """What a fetch chose and why; written once, after the whole selection."""
-
-    seed: int
-    split: str
-    per_class: int
-    max_video_mb: float
-    seconds: float
-    excluded: tuple[str, ...]
-    candidates: tuple[Candidate, ...]
-    clips: tuple[StaticClip, ...]
-
-    def rule(self) -> tuple[Any, ...]:
-        return (self.seed, self.split, self.per_class, self.max_video_mb, self.seconds)
-
-
 @dataclass(frozen=True)
 class Decoded:
     fps: float
@@ -122,20 +93,8 @@ Decoder = Callable[[Path, Path, float, int], Decoded]
 """``(video, frame_dir, seconds, max_side)``: the decoded frames written under ``frame_dir``."""
 
 
-def order_key(seed: int, video_id: str) -> str:
-    return hashlib.sha256(f"{seed}:{video_id}".encode()).hexdigest()
-
-
-def ordered(
-    refs: Iterable[objectron.VideoRef], excluded: frozenset[str], seed: int
-) -> list[objectron.VideoRef]:
-    """The candidates of one class in the preregistered order."""
-    kept = (r for r in refs if r.video_id not in excluded)
-    return sorted(kept, key=lambda r: order_key(seed, r.video_id))
-
-
 def decode_upright(video: Path, target: Path, seconds: float, max_side: int) -> Decoded:
-    """The first ``seconds`` at the native rate, rotation applied (``e2e.decode_frames``)."""
+    """The first ``seconds`` at the native rate, rotation applied (``end_to_end.decode_frames``)."""
     import cv2
 
     capture = cv2.VideoCapture(str(video))
@@ -143,7 +102,7 @@ def decode_upright(video: Path, target: Path, seconds: float, max_side: int) -> 
     capture.release()
     if fps <= 0:
         return Decoded(0.0, 0, 0, 0)
-    written = e2e.decode_frames(
+    written = end_to_end.decode_frames(
         video, target, step=1, n_frames=round(seconds * fps), max_side=max_side
     )
     if written == 0:
@@ -180,9 +139,7 @@ class ObjectronStaticDataset:
         self._client = client
         self._reader = reader
         self._decoder = decoder or decode_upright
-        self._fetch_hint = f"physverify data fetch {self.name}"
-
-    # --- Reading ------------------------------------------------------------------------------
+        self._fetch_hint = f"physverify download fetch {self.name}"
 
     def clips(self, subset: str | None = None) -> Sequence[ClipManifest]:
         """Every selected clip: the control has one fixed selection, so ``local`` and ``full``
@@ -220,8 +177,6 @@ class ObjectronStaticDataset:
             license=self._sizing.license,
         )
 
-    # --- Fetching -----------------------------------------------------------------------------
-
     def fetch(self, subset: str | None, dest: Path) -> None:
         subset = _check_subset(subset)
         previous = read_selection(dest / SELECTION_FILE)
@@ -235,7 +190,7 @@ class ObjectronStaticDataset:
             return
         reader = self._reader or objectron.UrllibPrefixReader()
         excluded = self._excluded(client, reader)
-        index = draws.official_split(self._settings, self._sizing, self._s.split, reader)
+        index = objectron_draws.official_split(self._settings, self._sizing, self._s.split, reader)
         outcomes = [
             outcome
             for label in self._sizing.classes
@@ -246,14 +201,14 @@ class ObjectronStaticDataset:
     def _restore(
         self, client: HttpClient, dest: Path, subset: str, previous: StaticSelection
     ) -> None:
-        """Download again the clips of a selection already made; never a replacement (J14)."""
+        """Download again the clips of a selection already made; never a replacement."""
         refs = (objectron.VideoRef(c.video_id) for c in previous.clips)
         outcomes = [self._try(client, dest, ref) for ref in refs]
         lost = [o.candidate.video_id for o in outcomes if o.clip is None]
         if lost:
             raise MissingInputError(
                 f"{self.name}: selected videos {lost} cannot be restored; the selection is "
-                "fixed once made (J14)"
+                "fixed once made"
             )
         self._write_manifest(dest, subset, outcomes)
 
@@ -262,7 +217,7 @@ class ObjectronStaticDataset:
             raise UsageError(
                 f"{self.name}: a selection with seed/split/per_class/max_video_mb/seconds "
                 f"{previous.rule()} exists, this configuration asks for {self._rule()}; "
-                "the selection is fixed once made (J14)"
+                "the selection is fixed once made"
             )
 
     def _rule(self) -> tuple[Any, ...]:
@@ -270,15 +225,17 @@ class ObjectronStaticDataset:
         return (s.seed, s.split, s.per_class, s.max_video_mb, s.seconds)
 
     def _excluded(self, client: HttpClient, reader: objectron.PrefixReader) -> frozenset[str]:
-        """The A9 draw of the split and every end-to-end candidate A9 examined."""
-        tested = draws.selection(self._settings, self._sizing, self._s.split, reader)
+        """The size estimator's draw of the split and every end-to-end candidate it examined."""
+        tested = objectron_draws.selection(self._settings, self._sizing, self._s.split, reader)
         limit = self._sizing.e2e.max_video_mb * BYTES_PER_MB
 
         def fits(ref: objectron.VideoRef) -> bool:
             listed = self._listed(client, ref)
             return listed is not None and int(listed["size"]) <= limit
 
-        examined = draws.e2e_draw(self._settings, self._sizing, self._sizing.e2e, reader, fits)
+        examined = objectron_draws.e2e_draw(
+            self._settings, self._sizing, self._sizing.e2e, reader, fits
+        )
         return frozenset(r.video_id for r in tested) | examined.examined
 
     def _select_class(
@@ -314,7 +271,7 @@ class ObjectronStaticDataset:
         except (OSError, PhysverifyError) as exc:
             log.warning("%s: %s failed (%s); the next of the order is taken", self.name, ref, exc)
             return failed
-        decoded = self._decode(path, dest / FRAMES_DIR / e2e.clip_id_of(ref))
+        decoded = self._decode(path, dest / FRAMES_DIR / end_to_end.clip_id_of(ref))
         if decoded.n_frames == 0:
             log.warning("%s: %s decodes to no frame; the next is taken", self.name, ref.video_id)
             path.unlink()
@@ -322,7 +279,7 @@ class ObjectronStaticDataset:
         return _Outcome(
             Candidate(video_id=ref.video_id, status=TAKEN, size=remote.size),
             StaticClip(
-                clip_id=e2e.clip_id_of(ref),
+                clip_id=end_to_end.clip_id_of(ref),
                 video_id=ref.video_id,
                 label=ref.label,
                 fps=decoded.fps,
@@ -334,7 +291,7 @@ class ObjectronStaticDataset:
                 relative=remote.relative,
                 size=remote.size,
                 md5_b64=remote.md5_b64,
-                sha256=sha256_of(path),
+                sha256=file_sha256(path),
             ),
         )
 
@@ -352,7 +309,7 @@ class ObjectronStaticDataset:
         return decoded
 
     def _listed(self, client: HttpClient, ref: objectron.VideoRef) -> Mapping[str, Any] | None:
-        name = f"{objectron.video_prefix(ref)}{VIDEO_FILE}"
+        name = f"{objectron.video_prefix(ref)}{objectron.VIDEO_FILE}"
         items = list_objects(client, self._sizing.listing_url, name, self._s.retries)
         return next((item for item in items if item.get("name") == name), None)
 
@@ -404,12 +361,6 @@ def _check_subset(subset: str | None) -> str:
     if subset not in SUBSETS:
         raise UsageError(f"unknown objectron_static subset {subset!r}; known: {list(SUBSETS)}")
     return subset
-
-
-def read_selection(path: Path) -> StaticSelection | None:
-    if not path.is_file():
-        return None
-    return StaticSelection.model_validate_json(path.read_text(encoding="utf-8"))
 
 
 def _up_to_date(manifest: FetchManifest | None, chosen: StaticSelection, dest: Path) -> bool:

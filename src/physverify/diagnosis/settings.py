@@ -1,4 +1,5 @@
-"""The ``[diagnosis]`` configuration section (ADR 0007 §4.1, values in configs/diagnosis.toml)."""
+"""The ``[diagnosis]`` configuration section (values in
+configs/studies/diagnosis.toml)."""
 
 from __future__ import annotations
 
@@ -6,8 +7,9 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from physverify.config.models import FrozenModel, Settings
-from physverify.diagnosis.plans import FACTORS
+from physverify.config.models import Settings
+from physverify.core.models import FrozenModel
+from physverify.diagnosis.chain_variants import FACTORS
 from physverify.schema.clip import Split
 from physverify.schema.stages import Stage
 

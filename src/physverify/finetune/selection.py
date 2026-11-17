@@ -1,8 +1,8 @@
-"""Checkpoint selection on ``dev`` (ADR 0012, 4.5 with Juicio 6); pure, ``eval`` never enters.
+"""Checkpoint selection on ``dev``; pure, ``eval`` never enters.
 
 Each checkpoint is compared with the base model on the same ``dev`` candidates (same seeds): the
 paired difference of the scores re-computed on the checks decided in both members of each
-(checkpoint, base) candidate pair, as the pairs are judged (ADR 0009, Juicio 7), with a normal
+(checkpoint, base) candidate pair, as the pairs are judged, with a normal
 interval. A
 checkpoint whose abstention rate rises or whose motion drops past the limits is
 ``suspected_hacking`` and is never chosen.
@@ -14,16 +14,14 @@ import math
 from collections.abc import Sequence
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict
 
+from physverify.core.models import FrozenModel
 from physverify.finetune.pairs import Rescore, on_common_checks
 from physverify.finetune.records import CandidateScore
 from physverify.finetune.settings import SelectSettings
 
 
-class CheckpointResult(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
+class CheckpointResult(FrozenModel):
     step: int
     adapter: str
     model_tag: str
@@ -39,11 +37,9 @@ class CheckpointResult(BaseModel):
     suspected_hacking: bool
 
 
-class Selection(BaseModel):
+class Selection(FrozenModel):
     """``beats_base`` records whether the chosen checkpoint beats the base on ``dev``; a
     selection written before the field existed reads as False."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
 
     run_id: str
     scorer: str
@@ -59,7 +55,7 @@ def spaced(steps: Sequence[int], count: int) -> list[int]:
     if len(ordered) <= count:
         return ordered
     picks = np.linspace(len(ordered) - 1, 0, count)
-    return sorted({ordered[int(round(i))] for i in picks})
+    return sorted({ordered[round(i)] for i in picks})
 
 
 def _rate(scores: Sequence[CandidateScore]) -> float:

@@ -1,4 +1,4 @@
-"""Box-prompted video segmentation shared by the SAM 2.1 and EdgeTAM trackers (ADR 0005, 3.7).
+"""Box-prompted video segmentation shared by the SAM 2.1 and EdgeTAM trackers.
 
 torch and transformers are imported inside the functions (registry discovery stays light).
 """
@@ -12,9 +12,9 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import Field
 
-from physverify.extraction._base import StageContext, WeightSpec
-from physverify.extraction.providers._common import LazyModel, ProviderParams
-from physverify.extraction.weights import hub_offline, local_path
+from physverify.extraction._base import ProviderParams, StageContext, WeightSpec
+from physverify.extraction.providers._common import LazyModel
+from physverify.extraction.weights import hub_cache_env, hub_offline, local_path
 from physverify.schema.perception import Detections, MaskTrack
 from physverify.schema.stages import Stage
 
@@ -35,7 +35,7 @@ class VideoModel:
 
 
 def video_model_loader(video_model: VideoModel) -> LazyModel[tuple[Any, Any]]:
-    """The tracker's (model, processor), loaded once per provider instance (D2)."""
+    """The tracker's (model, processor), loaded once per provider instance."""
     return LazyModel(lambda ctx: load_video_model(video_model, ctx))
 
 
@@ -63,7 +63,7 @@ def load_video_model(video_model: VideoModel, ctx: StageContext) -> tuple[Any, A
     import transformers
 
     snapshot = local_path(video_model.weights, ctx.paths)
-    with hub_offline():
+    with hub_cache_env(ctx.paths), hub_offline():
         model_class = getattr(transformers, video_model.class_name)
         model = model_class.from_pretrained(snapshot).to(ctx.device).eval()
         processor = transformers.Sam2VideoProcessor.from_pretrained(snapshot)

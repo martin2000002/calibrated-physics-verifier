@@ -5,20 +5,21 @@ from __future__ import annotations
 
 import math
 import os
-import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from repo_configs import copy_repo_configs
 
-from physverify.cli.context import PLUGIN_KINDS
+from physverify.app.plugins import PLUGIN_KINDS
 from physverify.config.loader import load_settings
 from physverify.config.models import Settings
 from physverify.kubric_worker.build_scene import native_entries
 from physverify.kubric_worker.tasks.simulate import state_table
-from physverify.physics.geometry import Plane, contact_manifold
+from physverify.physics.contact_manifold import contact_manifold
+from physverify.physics.geometry import Plane
 from physverify.schema.constants import ENV_ID
 from physverify.schema.contacts import (
     ContactKind,
@@ -29,26 +30,26 @@ from physverify.schema.contacts import (
 )
 from physverify.schema.scene import ObjectSpec, PerturbationRecord, SceneSpec
 from physverify.schema.states import ObjectStateTable, PrimitiveKind
-from physverify.synth.contacts_gt import (
+from physverify.synth.ballistics import Flight, GravitySchedule, integrate_sphere
+from physverify.synth.frame_windows import solid_at
+from physverify.synth.gt.contacts import (
     ClosestSamples,
     contact_table,
     from_closest,
     from_raw_events,
 )
 from physverify.synth.perturb import instantiate, relabel
-from physverify.synth.perturbations._ballistics import Flight, GravitySchedule, integrate_sphere
-from physverify.synth.perturbations._edit import ANALYTIC_SOURCE, bounce_record
-from physverify.synth.perturbations._windows import solid_at
+from physverify.synth.perturbations._state_edit import ANALYTIC_SOURCE, bounce_record
 from physverify.synth.settings import (
     ContactSettings,
     DatasetSettings,
     load_dataset_settings,
-    load_size_priors,
+    load_size_distribution,
 )
 from physverify.synth.store import DatasetStore
 
 DATA = Path(__file__).parent / "data"
-REPO_CONFIGS = Path(__file__).resolve().parents[2] / "configs"
+CLEAN = DATA / "clean"
 Vec = np.ndarray
 
 
@@ -70,7 +71,7 @@ def ds(settings: Settings) -> DatasetSettings:
 
 @pytest.fixture
 def priors(settings: Settings) -> dict[str, Any]:
-    return load_size_priors(settings)
+    return load_size_distribution(settings)
 
 
 @pytest.fixture(scope="session")
@@ -81,6 +82,11 @@ def families() -> Any:
 @pytest.fixture(scope="session")
 def perturbations() -> Any:
     return PLUGIN_KINDS["perturbations"]()
+
+
+@pytest.fixture(scope="session")
+def truth_measures() -> Any:
+    return PLUGIN_KINDS["truth_measures"]()
 
 
 @pytest.fixture
@@ -97,11 +103,7 @@ def store(tmp_path: Path) -> DatasetStore:
 def clean_ds(tmp_path_factory: pytest.TempPathFactory) -> DatasetSettings:
     """The committed dataset settings, loaded once per session (no local.toml)."""
     root = tmp_path_factory.mktemp("clean_ds")
-    configs = root / "configs"
-    configs.mkdir()
-    for source in REPO_CONFIGS.glob("*.toml"):
-        if not source.name.startswith("local"):
-            shutil.copy(source, configs / source.name)
+    configs = copy_repo_configs(root / "configs")
     lock = root / "heavy.lock"
     (configs / "local.toml").write_text(f'[runtime]\nheavy_lock = "{lock}"\n', encoding="utf-8")
     environ = {"HOME": str(root / "home"), "PATH": os.environ.get("PATH", "")}
@@ -124,14 +126,14 @@ class ClipBank:
         self._cache: dict[tuple[str, str], Clip] = {}
 
     def recorded(self, family: str) -> Clip:
-        return self._cached("recorded", family, lambda: recorded_clip(DATA / family, self.cfg))
+        return self._cached("recorded", family, lambda: recorded_clip(CLEAN / family, self.cfg))
 
     def analytic(self, family: str) -> Clip:
         return self._cached("analytic", family, lambda: self.of_scene(self.recorded(family).scene))
 
     def recorded_gravity_scale(self, family: str) -> tuple[Clip, PerturbationRecord]:
         """The committed r5b level-3 re-simulation of the family's scene and its record."""
-        directory = DATA / "r5b" / family
+        directory = DATA / "gravity_scale" / family
         record = PerturbationRecord.load_json(directory / "perturbation.json")
         return recorded_clip(directory, self.cfg), record
 

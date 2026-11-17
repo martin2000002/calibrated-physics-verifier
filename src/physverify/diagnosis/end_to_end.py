@@ -1,4 +1,5 @@
-"""Level 2 of ADR 0002: check magnitudes of the perceived chain against the oracle (ADR 0007 §5.3).
+"""Level 2 of the error propagation (end to end): check magnitudes of the perceived chain against
+the oracle.
 
 Two comparisons are always reported side by side: the perceived chain (V0) against V8, the all
 ground-truth chain on the sampled frames, and V8 against the simulator truth on native frames
@@ -15,13 +16,12 @@ import numpy as np
 
 from physverify.core.errors import MissingInputError, PhysverifyError
 from physverify.datasets._base import DatasetSource
-from physverify.diagnosis.cases import FloatArray, stage_output
-from physverify.diagnosis.chain import ChainRunner, VariantOutputs, warm_variants
-from physverify.diagnosis.checks_port import CheckSuite
+from physverify.diagnosis.chain_runner import ChainRunner, VariantOutputs, warm_variants
+from physverify.diagnosis.chain_variants import Variant, oracle_variant, perceived_variant
 from physverify.diagnosis.context import DiagnosisContext
+from physverify.diagnosis.measurement_cases import FloatArray, stage_output
 from physverify.diagnosis.pairing import Paired, ResultPair, common_unit, merge, pair_results
 from physverify.diagnosis.pairing import subject_map as match_subjects
-from physverify.diagnosis.plans import Variant, oracle_variant, perceived_variant
 from physverify.diagnosis.report import (
     CheckAgreementRow,
     ClipCheckRow,
@@ -33,6 +33,7 @@ from physverify.diagnosis.report import (
     dataset_versions,
     z_coverage,
 )
+from physverify.diagnosis.verification_adapter import CheckSuite, require_routable, variant_inputs
 from physverify.schema.checks import AbstainReason, CheckResult, InputLevel, Verdict
 from physverify.schema.clip import ClipManifest
 from physverify.schema.perception import MaskTrack
@@ -53,9 +54,6 @@ class Decision:
     available: bool
     provisional: bool = False
     reason: str | None = None
-
-
-# --- Agreement measures -----------------------------------------------------------------------
 
 
 def _mean(values: FloatArray) -> float:
@@ -171,13 +169,10 @@ def clip_rows(comparison: str, paired: Paired) -> list[ClipCheckRow]:
     return rows
 
 
-# --- Running variants through the check suite --------------------------------------------------
-
-
 def require_suite(ctx: DiagnosisContext) -> CheckSuite:
     if ctx.suite is None:
         raise MissingInputError(
-            "end-to-end and attribution diagnosis need A7's check suite (verification/)"
+            "end-to-end and attribution diagnosis need the check suite (verification/)"
         )
     return ctx.suite
 
@@ -201,11 +196,14 @@ def variant_outputs(chain: ChainRunner, clip: ClipManifest, variant: Variant) ->
 
 
 def variant_results(
-    suite: CheckSuite, clip: ClipManifest, outputs: VariantOutputs, level: InputLevel
+    suite: CheckSuite,
+    chain: ChainRunner,
+    clip: ClipManifest,
+    outputs: VariantOutputs,
+    level: InputLevel,
 ) -> tuple[CheckResult, ...]:
-    """Check results of one variant, built through the suite's single inputs builder."""
-    inputs = suite.inputs(clip, outputs.outputs, outputs.plan.names, level)
-    return tuple(suite.evaluate(inputs))
+    """Check results of one variant, on the routed inputs ``verify`` would read."""
+    return tuple(suite.evaluate(variant_inputs(chain, clip, outputs, level)))
 
 
 def decided(suite: CheckSuite, results: Sequence[CheckResult]) -> tuple[CheckResult, ...]:
@@ -228,9 +226,6 @@ def _decision(suite: CheckSuite) -> Decision:
     return Decision(available=True, provisional=suite.provisional)
 
 
-# --- Level 2 ------------------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class ClipEndToEnd:
     perceived: Paired
@@ -249,8 +244,8 @@ def _clip_end_to_end(run: _Run, clip: ClipManifest) -> ClipEndToEnd:
     suite = run.suite
     v8 = variant_outputs(run.chain, clip, oracle_variant())
     v0 = variant_outputs(run.chain, clip, perceived_variant())
-    oracle = decided(suite, variant_results(suite, clip, v8, InputLevel.ORACLE))
-    perceived = decided(suite, variant_results(suite, clip, v0, InputLevel.PERCEIVED))
+    oracle = decided(suite, variant_results(suite, run.chain, clip, v8, InputLevel.ORACLE))
+    perceived = decided(suite, variant_results(suite, run.chain, clip, v0, InputLevel.PERCEIVED))
     subjects = match_subjects(track_of(v0), track_of(v8))
     perceived_pairs = pair_results(oracle, perceived, subjects, run.min_span_iou)
     truth_inputs = suite.truth_inputs(run.dataset, clip)
@@ -266,7 +261,9 @@ def run_end_to_end(ctx: DiagnosisContext, clips: Sequence[ClipManifest]) -> EndT
     selected = report_clips(ctx, clips)
     dataset = ctx.dataset()
     run = _Run(suite, ctx.chain(dataset), dataset, ctx.diag.end_to_end.min_span_iou)
-    failures = list(warm_variants(run.chain, selected, (oracle_variant(), perceived_variant())))
+    variants = (oracle_variant(), perceived_variant())
+    require_routable(run.chain, variants)
+    failures = list(warm_variants(run.chain, selected, variants))
     failed = {f.clip_id for f in failures}
     perceived: list[Paired] = []
     sampling: list[Paired] = []

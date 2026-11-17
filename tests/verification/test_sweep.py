@@ -13,11 +13,11 @@ from typing import Any, cast
 import check_scenarios as sc
 import pytest
 
-from physverify.checks._base import Check, CheckInputs
-from physverify.checks._common import unscored
+from physverify.checks._base import Check, CheckInputs, unscored
 from physverify.schema.checks import CheckResult
 from physverify.schema.clip import ClipManifest
 from physverify.schema.scene import MagnitudeKind, PerturbationRecord
+from physverify.stats.rank import kendall
 from physverify.verification.inputs import ClipInputs
 from physverify.verification.policies.raw import RawPolicy
 from physverify.verification.runner import VerificationReport, VerificationRunner
@@ -29,19 +29,19 @@ from physverify.verification.sweep import (
     RuleOutcome,
     SpecificityReport,
     SpecificitySettings,
-    kendall,
     matrix,
-    specificity,
     target_check_ids,
     write_sweep,
 )
+from physverify.verification.target_ranking import specificity
+from physverify.verification.thresholding import ThresholdTable
 
 UNITS = {
     "R1": "pen_over_size",
     "R2": "residual_over_weight",
     "R3a": "e_minus_1",
     "R3b": "dE_over_E",
-    "R4_missing": "frames",
+    "R4_missing": "seconds",
     "R4_size": "rel_size_change",
     "R4_jump": "jump_over_size",
     "R5a": "accel_rel_diff",
@@ -104,7 +104,7 @@ class ListSource:
 
 
 def sweep(items: Sequence[ClipInputs], values: Values) -> VerificationReport:
-    runner = VerificationRunner(fake_checks(values), RawPolicy(), {})
+    runner = VerificationRunner(fake_checks(values), RawPolicy(), ThresholdTable.provisional({}))
     return runner.run(ListSource(items), [item.clip for item in items])
 
 

@@ -1,4 +1,4 @@
-"""Hand review of the VideoPhy test subset (ADR 0011 D2b, Juicio change 5).
+"""Hand review of the VideoPhy test subset (captions only, exclusions only).
 
 The review sees captions only. The review can exclude a caption the lexical rule kept, with a
 reason from a fixed list, never add one. ``record`` stores n and the sha256 of the clip ids, and
@@ -7,16 +7,15 @@ the dataset refuses a reviewed subset whose recomputed hash differs.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError
-
+from physverify.core.atomic import write_text_atomic
 from physverify.core.errors import ConfigError, MissingInputError
+from physverify.core.jsonio import read_model
+from physverify.core.models import FrozenModel
 from physverify.datasets._videophy_tables import VideophyRow
-from physverify.diagnosis.atomic_io import write_text_atomic
 from physverify.schema.io import stable_hash
 
 KEEP = "keep"
@@ -43,17 +42,13 @@ CRITERIA = (
 Status = Literal["pending_review", "reviewed"]
 
 
-class SubsetRecord(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
+class SubsetRecord(FrozenModel):
     n: int | None = None
     sha256: str | None = None
 
 
-class SubsetReview(BaseModel):
+class SubsetReview(FrozenModel):
     """``decisions[part][caption]`` is ``keep``, an exclusion reason, or None while pending."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
     status: Status
     date: str | None
@@ -72,10 +67,7 @@ def subset_hash(clip_ids: Sequence[str]) -> str:
 def load_review(path: Path) -> SubsetReview | None:
     if not path.is_file():
         return None
-    try:
-        return SubsetReview.model_validate(json.loads(path.read_text(encoding="utf-8")))
-    except (json.JSONDecodeError, ValidationError) as exc:
-        raise ConfigError(f"{path} is invalid:\n{exc}") from exc
+    return read_model(SubsetReview, path)
 
 
 def write_review(path: Path, review: SubsetReview) -> None:

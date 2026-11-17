@@ -1,9 +1,8 @@
-"""The verification target: A7 via importlib, one span over load plus runner, per-check times."""
+"""The verification target: the check suite built on demand, one span over load plus runner,
+per-check times."""
 
 from __future__ import annotations
 
-import subprocess
-import sys
 import types
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
@@ -11,10 +10,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic import BaseModel, ConfigDict
+from child_python import run_python
 
-from physverify.cli import context
+from physverify.app import plugins
 from physverify.config.models import Settings
+from physverify.core.errors import TimingError
 from physverify.datasets._base import DatasetSource
 from physverify.extraction.pipeline import ClipFailure, ExtractionReport, PipelineDeps
 from physverify.schema.checks import InputLevel
@@ -26,17 +26,14 @@ from physverify.timing.records import (
     VERIFY_CPU_S,
     VERIFY_LOAD_S,
     VERIFY_WALL_S,
-    TimingError,
     check_measures,
 )
-from physverify.timing.services import TimingServices
+from physverify.timing.target_services import TimingServices
 from physverify.timing.targets.verify_checks import (
-    INPUTS_MODULE,
-    RUNNER_MODULE,
     Verifier,
     VerifyChecks,
     check_measure,
-    load_a7,
+    load_suite,
 )
 
 PLAN: Any = object()
@@ -49,6 +46,9 @@ class Loaded:
     clip: ClipManifest
     inputs: Any
     error: str | None = None
+
+    def for_check(self, check_id: str) -> Loaded:
+        return self
 
 
 def fake_check(
@@ -97,8 +97,8 @@ class FakeSource:
 
 
 @dataclass
-class FakeA7:
-    """An ``A7Factory``: two checks (0.125 s and 0.0625 s), a 0.5 s runner, a 0.25 s load."""
+class FakeSuite:
+    """A ``SuiteFactory``: two checks (0.125 s and 0.0625 s), a 0.5 s runner, a 0.25 s load."""
 
     clock: Any
     cpu_clock: Any
@@ -117,8 +117,10 @@ class FakeA7:
         built = (fake_check("R4_jump", 0.125, self.clock), fake_check("R1-pen", 0.0625, self.clock))
         return Verifier(built, self.runner, self.make_source)
 
-    def make_source(self, dataset: DatasetSource, plan: Any, deps: PipelineDeps) -> FakeSource:
-        self.sources.append((dataset.name, plan, deps))
+    def make_source(
+        self, settings: Settings, dataset: DatasetSource, resolve: Any, deps: PipelineDeps
+    ) -> FakeSource:
+        self.sources.append((dataset.name, resolve(settings), deps))
         return self.source
 
 
@@ -138,25 +140,20 @@ class FakeFill:
         return ExtractionReport(events=(), failures=failures, keys={})
 
 
-def plan_of(settings: Settings, providers: Any, dataset: str) -> Any:
+def plan_of(settings: Settings, services: Any, dataset: str) -> Any:
     return PLAN
-
-
-def found(name: str) -> object:
-    return object()
 
 
 @dataclass
 class Setup:
     services: TimingServices
-    a7: FakeA7
+    suite: FakeSuite
     fill: FakeFill
     ctx: TimingContext
 
     def target(self, **changes: Any) -> VerifyChecks:
         options: dict[str, Any] = {
-            "a7_factory": self.a7,
-            "find_spec": found,
+            "suite_factory": self.suite,
             "pipeline_factory": self.fill,
             "plan_factory": plan_of,
         }
@@ -174,18 +171,7 @@ def setup(
     services = make_services(clock=clock, cpu_clock=cpu_clock)
     observer: Any = object()
     ctx = TimingContext(make_settings(), "cpu", 1, tmp_path / "run", observer)
-    return Setup(services, FakeA7(clock, cpu_clock), FakeFill(), ctx)
-
-
-def test_skipped_while_a7_is_missing(setup: Setup) -> None:
-    missing = setup.target(find_spec=lambda name: None).unavailable(setup.ctx)
-    assert missing is not None
-    assert RUNNER_MODULE in missing and INPUTS_MODULE in missing
-    only_inputs = setup.target(find_spec=lambda name: None if name == INPUTS_MODULE else object())
-    assert only_inputs.unavailable(setup.ctx) == (
-        f"A7 verification runner not installed ({INPUTS_MODULE})"
-    )
-    assert setup.target().unavailable(setup.ctx) is None
+    return Setup(services, FakeSuite(clock, cpu_clock), FakeFill(), ctx)
 
 
 def test_wall_spans_load_and_runner_and_checks_are_timed_apart(
@@ -202,31 +188,32 @@ def test_wall_spans_load_and_runner_and_checks_are_timed_apart(
         "verify.r4_jump.wall_s": 0.125,
         "verify.r1_pen.wall_s": 0.0625,
     }
-    assert setup.a7.source.loads == 1
-    assert setup.a7.runner.seen == [["c0"]]
+    assert setup.suite.source.loads == 1
+    assert setup.suite.runner.seen == [["c0"]]
 
 
 def test_check_timing_skips_missing_inputs_and_survives_a_failing_check(setup: Setup) -> None:
     inputs = types.SimpleNamespace(contacts=None)
+    item: Any = Loaded(types.SimpleNamespace(), inputs)
     checks = (
-        fake_check("R2", 0.5, setup.a7.clock, requires=frozenset({"contacts"}), inputs=inputs),
-        fake_check("R5a", 0.25, setup.a7.clock, fails=True, inputs=inputs),
+        fake_check("R2", 0.5, setup.suite.clock, requires=frozenset({"contacts"}), inputs=inputs),
+        fake_check("R5a", 0.25, setup.suite.clock, fails=True, inputs=inputs),
     )
-    assert setup.target()._time_checks(checks, inputs) == {"verify.r5a.wall_s": 0.25}
+    assert setup.target()._time_checks(checks, item) == {"verify.r5a.wall_s": 0.25}
 
 
 def test_inputs_come_from_the_persistent_cache_without_an_observer(
     setup: Setup, clip_factory: Callable[..., ClipManifest]
 ) -> None:
     setup.target().run(clip_factory("c0"), setup.ctx)
-    [(dataset, plan, deps)] = setup.a7.sources
+    [(dataset, plan, deps)] = setup.suite.sources
     assert (dataset, plan) == ("fake_ds", PLAN)
     assert deps.cache.root == setup.ctx.settings.paths.cache_dir
     assert deps.observer is None
     assert deps.lock.acquisitions == 0
 
 
-def test_prepare_fills_the_cache_per_dataset_and_builds_a7_once(
+def test_prepare_fills_the_cache_per_dataset_and_builds_the_suite_once(
     setup: Setup, clip_factory: Callable[..., ClipManifest]
 ) -> None:
     setup.fill.failures = (ClipFailure("c1", Stage.DEPTH, "boom"),)
@@ -247,17 +234,17 @@ def test_prepare_fills_the_cache_per_dataset_and_builds_a7_once(
     }
     target.run(clips[0], setup.ctx)
     target.run(clips[2], setup.ctx)
-    assert setup.a7.builds == 1
+    assert setup.suite.builds == 1
     target.close()
     target.run(clips[0], setup.ctx)
-    assert setup.a7.builds == 2
+    assert setup.suite.builds == 2
 
 
 def test_failed_inputs_raise(setup: Setup, clip_factory: Callable[..., ClipManifest]) -> None:
-    setup.a7 = FakeA7(setup.a7.clock, setup.a7.cpu_clock, error="no depth")
+    setup.suite = FakeSuite(setup.suite.clock, setup.suite.cpu_clock, error="no depth")
     with pytest.raises(TimingError, match="c0: verification inputs failed: no depth"):
         setup.target().run(clip_factory("c0"), setup.ctx)
-    assert setup.a7.runner.seen == []
+    assert setup.suite.runner.seen == []
 
 
 @pytest.mark.parametrize(
@@ -268,71 +255,24 @@ def test_check_ids_become_lower_case_measures(check_id: str, measure: str) -> No
     assert check_measure(check_id) == measure
 
 
-class Section(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    thresholds: Any = "provisional"
-
-
-def fake_a7_modules(calls: dict[str, Any]) -> tuple[types.ModuleType, types.ModuleType]:
-    runner = types.ModuleType(RUNNER_MODULE)
-    vars(runner).update(
-        VERIFICATION_SECTION="verification",
-        CHECKS_SECTION="checks",
-        VerificationSettings=Section,
-        ChecksSettings=Section,
-        build_checks=lambda registry, overrides: [CHECK],
-        build_policy=lambda registry, settings: "policy",
-        load_thresholds=lambda path, provisional: calls.setdefault("thresholds", path),
-        VerificationRunner=lambda *args: calls.setdefault("runner", args),
-    )
-    inputs = types.ModuleType(INPUTS_MODULE)
-    vars(inputs).update(
-        PipelineOutputLoader=lambda plan, deps: ("loader", plan, deps),
-        PerceivedSource=lambda *args: calls.setdefault("source", args),
-    )
-    return runner, inputs
-
-
-def test_load_a7_wires_the_adr_api(
-    monkeypatch: pytest.MonkeyPatch, make_settings: Callable[..., Settings]
-) -> None:
-    calls: dict[str, Any] = {}
-    runner, inputs = fake_a7_modules(calls)
-    monkeypatch.setitem(sys.modules, RUNNER_MODULE, runner)
-    monkeypatch.setitem(sys.modules, INPUTS_MODULE, inputs)
-    settings = make_settings()
-    verifier = load_a7(settings, {}, {})
-    assert verifier.checks == (CHECK,)
-    assert calls["thresholds"] == settings.paths.thresholds
-    assert calls["runner"] == ((CHECK,), "policy", settings.paths.thresholds)
-    dataset: Any = types.SimpleNamespace(name="fake_ds")
-    deps: Any = object()
-    verifier.source(dataset, PLAN, deps)
-    assert calls["source"] == (dataset, ("loader", PLAN, deps), InputLevel.PERCEIVED)
-
-
-def test_load_a7_builds_the_real_a7_api_when_it_is_installed(
+def test_load_suite_builds_the_real_suite_api(
     make_settings: Callable[..., Settings],
 ) -> None:
-    pytest.importorskip(RUNNER_MODULE)
-    pytest.importorskip(INPUTS_MODULE)
-    checks, policies = context.PLUGIN_KINDS["checks"](), context.PLUGIN_KINDS["policies"]()
-    verifier = load_a7(make_settings(), checks, policies)
+    checks, policies = plugins.PLUGIN_KINDS["checks"](), plugins.PLUGIN_KINDS["policies"]()
+    verifier = load_suite(make_settings(), checks, policies)
     assert verifier.checks
     assert {check.check_id for check in verifier.checks} <= set(checks)
     assert callable(verifier.runner.run)
 
 
-def test_importing_the_targets_loads_no_heavy_library_nor_a7() -> None:
+def test_importing_the_targets_loads_no_heavy_library_nor_the_suite() -> None:
     probe = (
         "import sys\n"
         "import physverify.timing.targets.extract_pipeline\n"
         "import physverify.timing.targets.verify_checks\n"
         "import physverify.timing.targets.kubric_render\n"
-        f"banned = ('torch', 'transformers', 'diffusers', 'kubric', 'bpy', {RUNNER_MODULE!r})\n"
+        "banned = ('torch', 'transformers', 'diffusers', 'kubric', 'bpy',"
+        " 'physverify.verification.runner')\n"
         "print(sorted(name for name in banned if name in sys.modules))\n"
     )
-    result = subprocess.run(
-        [sys.executable, "-c", probe], capture_output=True, text=True, check=True, timeout=120
-    )
-    assert result.stdout.strip() == "[]"
+    assert run_python("-c", probe).strip() == "[]"

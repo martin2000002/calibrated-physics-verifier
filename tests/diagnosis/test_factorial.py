@@ -1,4 +1,4 @@
-"""Factorial arithmetic (ADR 0007 §5.4, AC6): Yates, Shapley, budget and the clip bootstrap."""
+"""Factorial arithmetic: Yates, Shapley, budget and the clip bootstrap."""
 
 from __future__ import annotations
 
@@ -9,20 +9,20 @@ from dataclasses import dataclass
 import numpy as np
 import pytest
 
+from physverify.diagnosis.chain_variants import CELLS, FACTORS, Cell
 from physverify.diagnosis.factorial import (
     ALL_PERCEIVED,
     ALL_TRUTH,
     MEAN,
-    bootstrap,
     budget,
     effect_name,
     effect_terms,
     shapley,
     yates_effects,
 )
-from physverify.diagnosis.plans import CELLS, FACTORS, Cell
-from physverify.diagnosis.report import Interval
 from physverify.schema.stages import Stage
+from physverify.stats.bootstrap import bootstrap
+from physverify.stats.intervals import Interval
 
 TOL = 1e-12
 INTERCEPT = 1.0

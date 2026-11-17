@@ -1,4 +1,5 @@
-"""Typed ``[dataset]`` section (configs/dataset.toml) and the parameters shared by every family."""
+"""Typed ``[dataset]`` section (configs/datasets/kubric_synthetic.toml) and the parameters shared
+by every family."""
 
 from __future__ import annotations
 
@@ -7,17 +8,19 @@ from typing import Any, Literal
 
 from pydantic import Field, ValidationError, model_validator
 
-from physverify.config.models import FrozenModel, Settings, SizePrior, SizePriorTable
+from physverify.config.models import Settings, SizePrior, SizePriorTable
+from physverify.core.cache_keys import params_hash
 from physverify.core.errors import ConfigError
-from physverify.core.hashing import params_hash
+from physverify.core.models import FrozenModel
 from physverify.schema.scene import AssetSource
 from physverify.synth.families._base import SceneFamily
 from physverify.synth.perturbations._base import ScenePerturbation, TrajectoryPerturbation
 
 SECTION = "dataset"
-PRIORS_SECTION = "size_priors"
+SIZE_DISTRIBUTION_SECTION = "size_distribution"
+"""The generator's object-size table (configs/synth/size_distribution.toml), read only here."""
 MAX_LEVEL = 4
-NON_CONTENT_KEYS = ("render", "subsets", "version", "hdri_pools", "hdri_pool")
+NON_CONTENT_KEYS = ("render", "subsets", "version", "hdri_pools", "hdri_pool", "blind_queries")
 LEGACY_HDRI_IDS = ("abandoned_parking",)
 """The single HDRI of every dataset planned before ``hdri_ids`` existed (v1, v1-precise)."""
 
@@ -56,6 +59,9 @@ class SubsetSettings(FrozenModel):
     level_mode: Literal["all", "cycle"] = "all"
     # Only the scenes of this split (same scene ids, seeds and splits as without it).
     split: Literal["calib", "eval"] | None = None
+    # Non-empty: a calibration extension. Its calib scenes outside the calibration subset count
+    # only for these check ids: never for the other checks, the aggregate score or the profile.
+    checks_only: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def _levels_in_range(self) -> SubsetSettings:
@@ -74,13 +80,17 @@ class DatasetSettings(FrozenModel):
     samples_per_pixel: int = Field(ge=1)
     background: Literal["plain", "hdri"] = "plain"
     # Backgrounds of ``background = "hdri"``, picked by scene seed. ``hdri_pool`` names a
-    # preregistered list of ``hdri_pools`` instead (plan-it2 J1: HDRIs outside OpenPano).
+    # preregistered list of ``hdri_pools`` instead (HDRIs outside
+    # OpenPano, GeoCalib's training panoramas).
     hdri_ids: tuple[str, ...] = Field(default=LEGACY_HDRI_IDS, min_length=1)
     hdri_pool: str = ""
     hdri_pools: dict[str, tuple[str, ...]] = {}
     assets: Literal["kubasic"] = "kubasic"
     calib_fraction: float = Field(default=0.5, ge=0.0, le=1.0)
     velocity_convention: VelocityConvention = "position"
+    # Detector queries without the true object counts, as on real and generated video. It is
+    # how the clips are read, not rendered: it enters the cache identity, not the content hash.
+    blind_queries: bool = True
     floor: FloorSettings = FloorSettings()
     contacts: ContactSettings = ContactSettings()
     render: RenderSettings = RenderSettings()
@@ -155,8 +165,8 @@ def dataset_root(settings: Settings, ds: DatasetSettings) -> Path:
     return settings.paths.synthetic_dir / ds.version
 
 
-def load_size_priors(settings: Settings) -> dict[str, SizePrior]:
-    return dict(settings.section(PRIORS_SECTION, SizePriorTable).root)
+def load_size_distribution(settings: Settings) -> dict[str, SizePrior]:
+    return dict(settings.section(SIZE_DISTRIBUTION_SECTION, SizePriorTable).root)
 
 
 def scene_common(ds: DatasetSettings, priors: dict[str, SizePrior]) -> dict[str, Any]:

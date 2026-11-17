@@ -1,29 +1,32 @@
-"""``evaluate``: the frozen artifact on held-out clips and real video (D12). No fitting."""
+"""``evaluate``: the frozen artifact on held-out clips and real video, never on calib. No
+fitting."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 
 from physverify.calibration.apply import policy_for, rule_for, score_clip
-from physverify.calibration.fit import LevelData
-from physverify.calibration.heldout_h1 import heldout_h1
-from physverify.calibration.loader import Calibration, CalibrationError, Stratum
-from physverify.calibration.monotonicity import deltas, monotonicity, scene_kendall
-from physverify.calibration.scenes import SceneScope, in_scope
-from physverify.calibration.schema import (
+from physverify.calibration.artifact import (
+    Auroc,
     CheckMonotonicity,
     DatasetRef,
     EvaluationReport,
     EvaluationStratum,
-    H1PrimaryView,
     HeldoutCheck,
-    Rate,
+    PrimaryScenesView,
     RealFpr,
     SceneKendall,
 )
+from physverify.calibration.artifact_io import Calibration, CalibrationError, Stratum
+from physverify.calibration.clip_values import ClipValueOf, clip_scores
+from physverify.calibration.fit import LevelData, auroc_of
+from physverify.calibration.heldout_monotonicity import heldout_h1
+from physverify.calibration.input_gaps import all_input_gaps
+from physverify.calibration.monotonicity import monotonicity_of, scene_kendall
 from physverify.calibration.settings import CalibrationConfig, CalibrationSettings
 from physverify.calibration.stats import clustered_rate
+from physverify.calibration.stratified import FamilyOf
 from physverify.calibration.table import (
     CalibrationRow,
     Role,
@@ -40,8 +43,14 @@ from physverify.calibration.thresholds import (
 from physverify.calibration.verdict import Rule
 from physverify.schema.checks import CheckResult
 from physverify.schema.clip import Split
+from physverify.stats.intervals import Rate
+from physverify.synth.scene_scope import SceneScope, in_scope
 
 SCORE_CHECK = "score"
+
+GradedOf = Callable[[Stratum], ClipValueOf]
+"""The verifier's graded ordering value (B1) of a clip under a stratum, injected by the
+application: it lives above the calibration chain."""
 
 
 @dataclass(frozen=True)
@@ -55,7 +64,7 @@ class EvaluationInputs:
 
 @dataclass(frozen=True)
 class PrimaryScope:
-    """The H1 primary scenes (ADR 0015 1.4) and the reference of the clips they select."""
+    """The primary scenes and the reference of the clips they select."""
 
     scope: SceneScope
     dataset: DatasetRef
@@ -64,7 +73,7 @@ class PrimaryScope:
 @dataclass(frozen=True)
 class EvaluationMeta:
     """``profile`` is the sampling profile the evaluated clips were run with; ``primary`` adds
-    the H1 primary view next to the all-scenes strata."""
+    the primary-scenes view next to the all-scenes strata."""
 
     created_utc: str
     run_id: str
@@ -73,6 +82,8 @@ class EvaluationMeta:
     profile: str
     real_sets: tuple[DatasetRef, ...] = ()
     primary: PrimaryScope | None = None
+    score_all_clips: bool = False
+    """Score the calib rows too (a development set evaluated with another set's artifact)."""
 
 
 def evaluate(
@@ -80,9 +91,13 @@ def evaluate(
     inputs: Sequence[EvaluationInputs],
     meta: EvaluationMeta,
     config: CalibrationConfig,
+    family_of: FamilyOf,
+    graded: GradedOf | None = None,
 ) -> EvaluationReport:
     """Applies the strata of the run's level and profile; raises CalibrationError when there is
-    none or when the data's row_step differs from the stratum's."""
+    none or when the data's row_step differs from the stratum's. ``family_of`` names the family
+    of a scene (None: none), for the stratified block of the held-out monotonicity; ``graded``
+    adds the held-out AUROC of the graded value next to that of 1 - S."""
     matched = [
         (_matching(calibration.stratum(level, profile), item, meta.profile), item)
         for item in inputs
@@ -103,9 +118,32 @@ def evaluate(
         dataset=meta.dataset,
         real_datasets=tuple(sorted({name for item in inputs for name in item.real})),
         real_sets=meta.real_sets,
-        strata=tuple(_stratum(stratum, item, config, pooled) for stratum, item in matched),
-        h1_primary=_primary(matched, meta.primary, config, pooled),
+        strata=tuple(
+            _stratum(
+                stratum,
+                item,
+                config,
+                pooled,
+                family_of,
+                score_all=meta.score_all_clips,
+                graded=graded,
+            )
+            for stratum, item in matched
+        ),
+        h1_primary=_primary(
+            matched, meta.primary, config, pooled, family_of, meta.score_all_clips, graded
+        ),
+        scored_splits=_scored_splits(inputs) if meta.score_all_clips else None,
+        missing_input=tuple(
+            gap
+            for item in inputs
+            for gap in all_input_gaps(meta.dataset.name, item.synthetic, item.real)
+        ),
     )
+
+
+def _scored_splits(inputs: Sequence[EvaluationInputs]) -> tuple[str, ...]:
+    return tuple(sorted({r.split.value for item in inputs for r in item.synthetic.rows}))
 
 
 def _primary(
@@ -113,15 +151,28 @@ def _primary(
     primary: PrimaryScope | None,
     config: CalibrationConfig,
     pooled: CalibrationSettings,
-) -> H1PrimaryView | None:
+    family_of: FamilyOf,
+    score_all: bool,
+    graded: GradedOf | None,
+) -> PrimaryScenesView | None:
     if primary is None or not primary.scope.primary_scenes:
         return None
     keep = primary.scope.indices
-    return H1PrimaryView(
+    return PrimaryScenesView(
         scenes=primary.scope.primary_scenes,
         dataset=primary.dataset,
         strata=tuple(
-            _stratum(stratum, item, config, pooled, keep=keep) for stratum, item in matched
+            _stratum(
+                stratum,
+                item,
+                config,
+                pooled,
+                family_of,
+                keep=keep,
+                score_all=score_all,
+                graded=graded,
+            )
+            for stratum, item in matched
         ),
     )
 
@@ -144,12 +195,18 @@ def _stratum(
     item: EvaluationInputs,
     config: CalibrationConfig,
     pooled: CalibrationSettings,
+    family_of: FamilyOf,
     keep: frozenset[int] | None = None,
+    *,
+    score_all: bool = False,
+    graded: GradedOf | None = None,
 ) -> EvaluationStratum:
-    """``keep``: only the scenes of these indices, and no real video (the primary view)."""
+    """``keep``: only the scenes of these indices, and no real video (the primary view);
+    ``score_all``: the calib rows are scored too."""
     rows = [r for r in item.synthetic.rows if keep is None or in_scope(r.scene_id, keep)]
     real: Mapping[str, LevelData] = item.real if keep is None else {}
-    heldout = [r for r in rows if r.split is not Split.CALIB]
+    heldout = rows if score_all else [r for r in rows if r.split is not Split.CALIB]
+    uncalib = [r for r in rows if r.split is not Split.CALIB]
     check_ids = sorted(stratum.model.checks)
     return EvaluationStratum(
         level=stratum.level,
@@ -166,8 +223,32 @@ def _stratum(
             for name, data in sorted(real.items())
         ),
         monotonicity=pooled_monotonicity(stratum, rows, check_ids, pooled),
-        heldout_h1=heldout_h1(stratum, rows, check_ids, pooled),
+        heldout_h1=heldout_h1(stratum, rows, check_ids, pooled, family_of),
+        auroc=heldout_auroc(stratum, item.synthetic, uncalib, pooled),
+        auroc_graded=(
+            None
+            if graded is None
+            else heldout_auroc(stratum, item.synthetic, uncalib, pooled, graded(stratum))
+        ),
     )
+
+
+def heldout_auroc(
+    stratum: Stratum,
+    data: LevelData,
+    heldout: Sequence[CalibrationRow],
+    settings: CalibrationSettings,
+    value_of: ClipValueOf | None = None,
+) -> Auroc:
+    """The fit's aggregate AUROC (``auroc_of`` of ``clip_scores``) on the held-out clips, with the
+    fit's own bootstrap settings; calib clips never enter, even when the calib rows are scored.
+    The clip value is 1 - S, or ``value_of`` when given (same clips, bootstrap and seed)."""
+    clips = {r.clip_id for r in heldout}
+    view = replace(
+        data, rows=tuple(heldout), results=tuple(r for r in data.results if r.clip_id in clips)
+    )
+    scored = auroc_of(clip_scores(stratum.model, view, value_of), settings)
+    return scored.model_copy(update={"in_sample": False})
 
 
 def fit_settings(calibration: Calibration, config: CalibrationConfig) -> CalibrationSettings:
@@ -185,16 +266,14 @@ def pooled_monotonicity(
     check_ids: Sequence[str],
     settings: CalibrationSettings,
 ) -> tuple[CheckMonotonicity, ...]:
-    """D8's pooled tau_b over the calib rows (ADR 0015 1.4 when ``rows`` are the primary
-    scenes); checks without a (level, delta) pair are left out rather than reported as NaN."""
+    """The pooled monotonicity tau_b over the calib rows (or the primary scenes when ``rows``
+    are those); checks without a (level, delta) pair are left out rather than reported as NaN."""
     found: list[CheckMonotonicity] = []
     for check_id in check_ids:
         calib = [r for r in rows if r.check_id == check_id and r.split is Split.CALIB]
-        pairs = deltas(calib, stratum.sigma_correction(check_id)[0])
-        if pairs:
-            found.append(
-                CheckMonotonicity(check_id=check_id, monotonicity=monotonicity(pairs, settings))
-            )
+        pooled = monotonicity_of(calib, stratum.sigma_correction(check_id)[0], settings)
+        if pooled.n_pairs:
+            found.append(CheckMonotonicity(check_id=check_id, monotonicity=pooled))
     return tuple(found)
 
 

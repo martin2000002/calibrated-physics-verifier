@@ -1,4 +1,4 @@
-"""Analytic scenes for the check tests (ADR 0006, section 4).
+"""Analytic scenes for the check tests.
 
 Scenes are built in a z-up world in meters and stored as a camera sees them (camera_opencv), so
 a check can only learn "down" from ``gravity_dir``. Tables always hold t = frame_index * DT.
@@ -19,15 +19,8 @@ from numpy.typing import NDArray
 from physverify.checks._base import CheckInputs
 from physverify.extraction.matching import take_frames
 from physverify.extraction.providers._common import centred_intrinsics
-from physverify.physics.geometry import (
-    Body,
-    Plane,
-    Pose,
-    Primitive,
-    Solid,
-    contact_manifold,
-    quaternion_from_matrix,
-)
+from physverify.physics.contact_manifold import contact_manifold
+from physverify.physics.geometry import Body, Plane, Pose, Primitive, Solid, quaternion_from_matrix
 from physverify.schema.checks import InputLevel
 from physverify.schema.clip import ClipManifest, SamplingSpec, Split, TimeSource, resolve_sampling
 from physverify.schema.constants import ENV_ID, STANDARD_GRAVITY
@@ -135,6 +128,35 @@ class Case:
         )
 
 
+def bare_inputs(case: Case) -> CheckInputs:
+    """Oracle inputs of ``case`` without provenance or camera."""
+    return CheckInputs(
+        clip=case.clip,
+        states=case.states,
+        contacts=case.contacts,
+        scale=case.scale,
+        input_level=InputLevel.ORACLE,
+        provenance={},
+        scene=case.scene,
+    )
+
+
+def ground_impact(t_start: float, t_end: float) -> ContactRecord:
+    """A point impact of ``ball_i`` on the environment between the two times."""
+    return ContactRecord(
+        object_a="ball_i",
+        object_b=ENV_ID,
+        t_start=t_start,
+        t_end=t_end,
+        kind=ContactKind.IMPACT,
+        normal=np.array([0.0, 0.0, 1.0]),
+        points=np.array([[-0.1, 0.0, 0.9]]),
+        manifold=ManifoldKind.POINT,
+        confidence=1.0,
+        source="test",
+    )
+
+
 def pinhole(clip: ClipManifest, focal: float = FOCAL_PX, pose: Any = None) -> CameraModel:
     """Centred pinhole camera of ``focal`` pixels at the clip's native size."""
     sampling = resolve_sampling(clip, SamplingSpec())
@@ -148,7 +170,7 @@ def pinhole(clip: ClipManifest, focal: float = FOCAL_PX, pose: Any = None) -> Ca
     )
 
 
-# --- building blocks -------------------------------------------------------------------------
+# Building blocks.
 
 
 def times(frames: int = FRAMES) -> FloatArray:
@@ -328,14 +350,14 @@ def _record_in(view: View, record: ContactRecord) -> ContactRecord:
     )
 
 
-# --- edits -----------------------------------------------------------------------------------
+# Edits.
 
 
 def strided(case: Case, step: int, quantize: bool) -> Case:
     """Every ``step``-th native frame; with ``quantize`` contact times snap to sampled frames.
 
-    Snapping goes to the nearest sampled frame, ties down for t_start and up for t_end (as A5
-    emits them); without it the records keep their native bounds (as ``mixed`` inputs do).
+    Snapping goes to the nearest sampled frame, ties down for t_start and up for t_end (as the
+    extractor emits them); without it the records keep their native bounds (as ``mixed`` inputs do).
     """
     states = take_frames(case.states, case.states.frame_index[::step])
     contacts = case.contacts
@@ -378,6 +400,13 @@ def with_sigma(case: Case, **sigmas: float) -> Case:
     return replace(case, states=replace(case.states, **changes))
 
 
+def jittered(case: Case, scale: float, seed: int) -> Case:
+    """``case`` with N(0, scale) noise on every position."""
+    position = np.asarray(case.states.position, dtype=np.float64)
+    noise = np.random.default_rng(seed).normal(0.0, scale, position.shape)
+    return replace(case, states=replace(case.states, position=position + noise))
+
+
 def with_records(case: Case, *world_records: ContactRecord) -> Case:
     """Append contact records given in world coordinates."""
     assert case.contacts is not None
@@ -389,7 +418,7 @@ def with_prompt(case: Case, prompt: str) -> Case:
     return replace(case, clip=replace(case.clip, prompt=prompt))
 
 
-# --- scenes ----------------------------------------------------------------------------------
+# Scenes.
 
 
 def overhang(
@@ -622,3 +651,58 @@ def parabola(
     p, v, a = piecewise_ballistic(t, t_c, anchor, (v_c, a_before), (v_c, a_after))
     ball = SceneObject("ball", PrimitiveKind.SPHERE, cube(2 * BALL_RADIUS), p, v, a, label="sphere")
     return build(clip_id, [ball], [], pitch_deg)
+
+
+def two_balls(g_j: float) -> Case:
+    """Two balls in free flight from t = 0, ``ball_i`` under standard gravity, ``ball_j`` under
+    ``g_j``."""
+    t = times()
+    balls = []
+    for name, g, x in (("ball_i", STANDARD_GRAVITY, -0.5), ("ball_j", g_j, 0.5)):
+        start, v0, a = np.array([x, 0.0, 1.0]), np.array([0.5, 0.0, 3.0]), g * DOWN
+        p, v, acc = piecewise_ballistic(t, 0.0, start, (v0, a), (v0, a))
+        balls.append(SceneObject(name, PrimitiveKind.SPHERE, cube(0.2), p, v, acc))
+    return build("two_balls", balls)
+
+
+def resting_box(frames: int = FRAMES) -> SceneObject:
+    """Cube (side 0.2) resting on the ground away from the scene's ball."""
+    return still("box", PrimitiveKind.BOX, cube(0.2), (-1.0, 1.0, 0.1), frames)
+
+
+def ball_beside_box(ball: SceneObject, clip_id: str, records: Iterable[ContactRecord] = ()) -> Case:
+    """``ball`` (no contact of its own unless in ``records``) next to ``resting_box``, whose
+    RESTING record on the ground is the only environment contact of another object."""
+    box = resting_box(ball.frames)
+    return build(clip_id, [ball, box], [resting(box), *records])
+
+
+def unmarked_roll(speed: float = 0.5, frames: int = FRAMES) -> Case:
+    """Ball (radius 0.1) rolling along x on the ground at ``speed`` with no contact record, as
+    perceived contacts can leave a roll, beside a resting box."""
+    return ball_beside_box(_gliding(BALL_RADIUS, speed, frames), "unmarked_roll")
+
+
+def gliding_ball(height: float = 1.0, speed: float = 0.5, frames: int = FRAMES) -> Case:
+    """Ball whose centre glides along x at ``height`` with no acceleration and no contact (a
+    floating, gravity-free motion), beside a resting box."""
+    return ball_beside_box(_gliding(height, speed, frames), "gliding_ball")
+
+
+def _gliding(height: float, speed: float, frames: int) -> SceneObject:
+    t = times(frames)
+    position = np.column_stack([speed * t, np.zeros(frames), np.full(frames, height)])
+    velocity = np.tile([speed, 0.0, 0.0], (frames, 1))
+    still_acc = np.zeros((frames, 3))
+    return SceneObject(
+        "ball", PrimitiveKind.SPHERE, cube(2 * BALL_RADIUS), position, velocity, still_acc
+    )
+
+
+def flight_beside_box(g: float = STANDARD_GRAVITY, frames: int = FRAMES) -> Case:
+    """A ball in free flight under ``g`` from t = 0 (no contact) beside a resting box."""
+    t = times(frames)
+    p0, v0, a = np.array([-0.5, 0.0, 1.0]), np.array([1.0, 0.0, 3.0]), g * DOWN
+    p, v, acc = piecewise_ballistic(t, 0.0, p0, (v0, a), (v0, a))
+    ball = SceneObject("ball", PrimitiveKind.SPHERE, cube(2 * BALL_RADIUS), p, v, acc)
+    return ball_beside_box(ball, "flight_beside_box")
