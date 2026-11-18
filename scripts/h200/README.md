@@ -110,7 +110,7 @@ bash scripts/h200/run_finetune.sh                                # beta grid, tr
 ```
 
 1. `smoke_finetune.sh`: the `fast` profile on the campaign `wan21_smoke`, with
-   `finetune.prompts.n_train=8` and `val_fraction=0.5` (two prompts per family, so the per-family
+   `prompt_sets.wan21_v1.n_train=8` and `val_fraction=0.5` (two prompts per family, so the per-family
    val split keeps one of each), `finetune.candidates.k_train=4`, the provisional scorer and
    relaxed pair rules (`min_margin`, `min_motion`, `sigma_k` and `min_motion_ratio` at 0, no
    object-count requirement, `max_pairs_per_prompt=2`); then 5 training steps, a check that the
@@ -482,7 +482,8 @@ bash scripts/h200/run_demo.sh run --prompt "..." --query ball --video clip.mp4  
 ```
 
 With `--video` and no GPU (`nvidia-smi -L` lists none) the script scores the given video with
-`--device cpu`, which is slow but valid; with a GPU it keeps `--device cuda`. `scenes` and the
+`--device cpu`, which is slow and, with a calibration fitted on cuda, falls back to the provisional rule;
+with a GPU it keeps `--device cuda`. `scenes` and the
 generating `run` exit 2 without a GPU.
 
 Each video gets `<out>/<prompt_id>__<model_tag>/{report.json,report.md,overlay.mp4}`; `scenes`
@@ -492,5 +493,21 @@ never to the comparison's; `scenes` exits 2 until `h3/preregistration.json` exis
 video is missing. `scenes` scores with `finetune.scorer` only, never the provisional fallback, and
 exits 2 when that scorer is unavailable or its label is not the `rule_label` frozen in the
 pre-registration (then refreeze). `run` and `report` fall back to the provisional rule, labelled as
-such, while `demo.allow_provisional` is on. `physverify demo report --results <dir>` rebuilds a
-report on CPU, for example once the calibrated rule replaces the provisional one.
+such, while `demo.allow_provisional` is on.
+
+`physverify demo report --results <dir>` rescores one report's stored check results under the
+active rule and redraws its overlay; it runs no perception. A calibration is usable only on the
+device it was fitted on, so with a calibration fitted on cuda a `--device cpu` rebuild falls back to
+the provisional rule (labelled as such), while `--device cuda` keeps the calibrated rule and still
+needs no GPU, since only stored results are scored. To redraw with the current overlay and keep
+every number as stored, use
+
+```sh
+physverify demo redraw --results <dir> --out <new dir>
+```
+
+It rescores nothing (S, the rule and the check rows stay as stored), so it needs neither the
+calibration nor a GPU. `<dir>` is one report directory or a whole demo output directory; for the
+latter it also rebuilds each prompt's `side_by_side.mp4` (one base and one fine-tuned report) and
+`scenes.md`. The videos name the arms base, fine-tuned or given video; the model tag
+(`lora-<sha12>`, `video-<sha12>`) stays in the report files.

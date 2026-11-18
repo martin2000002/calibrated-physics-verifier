@@ -21,6 +21,7 @@ from physverify.core.output import Echo
 from physverify.core.video import write_mp4
 from physverify.finetune.layout import CampaignStore
 from physverify.finetune.records import (
+    ADAPTER_TAG_PREFIX,
     BASE_TAG,
     CandidateRecord,
     PromptRecord,
@@ -92,7 +93,7 @@ def adapter_tag(adapter: Path) -> str:
     for path in files:
         digest.update(path.name.encode("utf-8"))
         digest.update(path.read_bytes())
-    return f"lora-{digest.hexdigest()[:ADAPTER_HASH_CHARS]}"
+    return f"{ADAPTER_TAG_PREFIX}{digest.hexdigest()[:ADAPTER_HASH_CHARS]}"
 
 
 def _generation_params(gen: GenerationSettings) -> dict[str, Any]:

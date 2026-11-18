@@ -6,7 +6,7 @@ VideoPhy-2 test (Part 3). Every number is computed here from the rows ``baseline
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Final, Literal
@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict
 
 from physverify.baselines.records import ClipRow, PartRows
 from physverify.baselines.rules import NOT_EVALUABLE, Verdict, p1, part2, part3
-from physverify.baselines.settings import Part, VlmComparisonSettings
+from physverify.baselines.settings import BootstrapSettings, Part, VlmComparisonSettings
 from physverify.baselines.stats import (
     Estimate,
     Flag,
@@ -73,6 +73,25 @@ class Line:
     note: str = ""
 
 
+@dataclass(frozen=True)
+class PairAccuracies:
+    """Pair accuracy of B1, of the judge and their difference (``b1``, ``judge``, ``delta``) over
+    a part's clean-perturbed pairs, and the share of its clips the judge left unread."""
+
+    estimates: Mapping[str, Estimate]
+    unread: float
+
+
+def pair_accuracies(part: PartRows, boot: BootstrapSettings) -> PairAccuracies:
+    """The one computation behind Part 1 of the table and the pair accuracy figure."""
+    rows = clip_rows(part)
+    return PairAccuracies(paired_pairs(scene_pairs(rows), boot), unread_share(rows))
+
+
+def clip_rows(part: PartRows) -> list[ClipRow]:
+    return [row for found in part.sets for row in found.rows]
+
+
 def comparison_lines(inputs: ComparisonInputs, config: VlmComparisonSettings) -> list[Line]:
     kubric = _part(inputs.kubric, "kubric")
     real = _part(inputs.real, "real")
@@ -89,9 +108,8 @@ def p1_lines(kubric: PartRows | None, config: VlmComparisonSettings, src: str) -
     rule = "PA(B1) - PA(judge): CI low > 0 confirms"
     if kubric is None:
         return [_missing("part1.delta", "pair accuracy, B1 minus judge (fresh Kubric)", rule)]
-    rows = _rows(kubric)
-    found = paired_pairs(scene_pairs(rows), config.pairs)
-    unread = unread_share(rows)
+    pairs = pair_accuracies(kubric, config.pairs)
+    found, unread = pairs.estimates, pairs.unread
     verdict = p1(found.get("delta"), unread, config.max_uninterpretable)
     note = f"judge unread {fmt(unread)} (limit {config.max_uninterpretable}); {_looks(kubric)}"
     return [
@@ -135,7 +153,7 @@ def part2_lines(
     flag = b1_flag(cut)
     fprs = {} if real is None else _fprs(real, flag, b1_score, config)
     detected = (
-        None if kubric is None else scene_detection(_rows(kubric), flag, b1_score, config.pairs)
+        None if kubric is None else scene_detection(clip_rows(kubric), flag, b1_score, config.pairs)
     )
     lines = [
         _rate(f"part2.fpr.{name}", f"FPR of B1 > u_B1 on {name}", r, real_src)
@@ -183,7 +201,9 @@ def judge_lines(
             claim = f"FPR of {real.judge} < {fmt(real.cut)} on {name}"
             lines.append(_rate(f"J.fpr.{name}", claim, rate, real_src))
     if kubric is not None:
-        found = scene_detection(_rows(kubric), judge_flag(kubric.cut), judge_score, config.pairs)
+        found = scene_detection(
+            clip_rows(kubric), judge_flag(kubric.cut), judge_score, config.pairs
+        )
         claim = f"TPR - FPR of {kubric.judge} < {fmt(kubric.cut)} (fresh Kubric)"
         lines.append(_estimate("J.detection", claim, found, "", DESCRIPTIVE, kubric_src))
     return lines
@@ -259,10 +279,6 @@ def _part(path: Path | None, part: Part) -> PartRows | None:
         return None
     found = read_model(PartRows, path)
     return found if found.part == part else None
-
-
-def _rows(part: PartRows) -> list[ClipRow]:
-    return [row for found in part.sets for row in found.rows]
 
 
 def _cut(kubric: PartRows | None, real: PartRows | None) -> float | None:

@@ -203,7 +203,7 @@ def beta_grid_runs(
     require_cuda(campaign.settings)
     data, val, _ = pair_sources(store, campaign.scorer, campaign.settings.runtime.device)
     if len(val) == 0:
-        raise UsageError("the beta grid needs val pairs (finetune.prompts.val_fraction > 0)")
+        raise UsageError("the beta grid needs val pairs (val_fraction > 0 in the prompt set)")
     gen = load_timing(campaign.settings).generation
     results = {}
     for value in cfg.train.beta_grid:

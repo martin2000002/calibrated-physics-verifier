@@ -2,7 +2,9 @@
 
 Every dependency (campaign store, generator, scoring stack, scorer) is injected; this module never
 builds them. The per-check summaries and raw results are rule-independent and kept on disk, so the
-clip score is always recomputed with the active scorer instead of trusting a stored stamp.
+clip score is always recomputed with the active scorer instead of trusting a stored stamp. Stored
+reports can also be redrawn as they are, without any scorer: the overlays, the side by sides of
+each prompt with a base and one fine-tuned report, and the scenes index.
 """
 
 from __future__ import annotations
@@ -12,11 +14,12 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Final
+from typing import Final, Protocol
 
 from physverify.core.atomic import write_atomic, write_text_atomic
 from physverify.core.digests import file_sha256
 from physverify.core.errors import UsageError
+from physverify.demo.captions import arm_name
 from physverify.demo.overlay import (
     OVERLAY_FILE,
     SIDE_BY_SIDE_FILE,
@@ -28,6 +31,7 @@ from physverify.demo.overlay import (
 )
 from physverify.demo.report import (
     PROVISIONAL_BANNER,
+    VIDEO_TAG_PREFIX,
     CandidateRef,
     RuleInfo,
     VideoReport,
@@ -54,10 +58,26 @@ from physverify.finetune.seeds import candidate_id
 from physverify.schema.checks import CheckResult
 from physverify.schema.io import read_jsonl
 
-VIDEO_TAG_PREFIX: Final = "video-"
 DEMO_K: Final = 0
 SCENES_FILE: Final = "scenes.md"
 Clock = Callable[[], float]
+Pair = tuple[VideoReport, VideoReport]
+
+
+class Drawing(Protocol):
+    """How a report is drawn; ``max_frame_bytes`` is ``runtime.max_frame_bytes``."""
+
+    @property
+    def style(self) -> OverlayStyle: ...
+
+    @property
+    def max_frame_bytes(self) -> int: ...
+
+
+@dataclass(frozen=True)
+class DrawDeps:
+    style: OverlayStyle
+    max_frame_bytes: int
 
 
 @dataclass(frozen=True)
@@ -202,7 +222,7 @@ def report_dir(out: Path, report: VideoReport) -> Path:
     return out / f"{report.prompt.prompt_id}__{report.model_tag}"
 
 
-def publish(report: VideoReport, out: Path, deps: ReportDeps) -> Path:
+def publish(report: VideoReport, out: Path, deps: Drawing) -> Path:
     """Writes report.json, report.md and overlay.mp4 under ``out/<prompt_id>__<model_tag>/``."""
     directory = report_dir(out, report)
     write_report(directory, report)
@@ -251,13 +271,13 @@ def rebuild_report(old: VideoReport, deps: ReportDeps, out: Path) -> VideoReport
     return report
 
 
-def write_side_by_side(left: VideoReport, right: VideoReport, path: Path, deps: ReportDeps) -> Path:
+def write_side_by_side(left: VideoReport, right: VideoReport, path: Path, deps: Drawing) -> Path:
     clips = []
     fps = 0.0
     for report in (left, right):
         frames, fps = read_video(Path(report.video_path), deps.max_frame_bytes)
         clips.append(overlay_frames(frames, report, deps.style))
-    labels = (left.model_tag, right.model_tag)
+    labels = (arm_name(left.model_tag), arm_name(right.model_tag))
     return save_mp4(side_by_side(clips[0], clips[1], labels, deps.style), path, fps)
 
 
@@ -285,7 +305,7 @@ def scene_lines(base: VideoReport, tuned: VideoReport) -> list[str]:
     ]
 
 
-def render_scenes(pairs: Sequence[tuple[VideoReport, VideoReport]], rule: RuleInfo) -> str:
+def render_scenes(pairs: Sequence[Pair], rule: RuleInfo) -> str:
     banner = [] if rule.calibrated else [f"> **{PROVISIONAL_BANNER}.**", ""]
     head = [
         "# Demo scenes: base vs fine-tuned",
@@ -297,18 +317,48 @@ def render_scenes(pairs: Sequence[tuple[VideoReport, VideoReport]], rule: RuleIn
     return "\n".join([*head, *(line for pair in pairs for line in scene_lines(*pair))])
 
 
+def write_scenes(pairs: Sequence[Pair], out: Path, rule: RuleInfo, deps: Drawing) -> None:
+    """``out/<prompt_id>/side_by_side.mp4`` of each (base, fine-tuned) pair and ``scenes.md``."""
+    for base, tuned in pairs:
+        write_side_by_side(base, tuned, out / base.prompt.prompt_id / SIDE_BY_SIDE_FILE, deps)
+    write_text_atomic(out / SCENES_FILE, render_scenes(pairs, rule))
+
+
 def run_scenes(
     prompts: Sequence[PromptRecord], deps: DemoDeps, tuned_tag: str, out: Path
-) -> list[tuple[VideoReport, VideoReport]]:
+) -> list[Pair]:
     """Base and fine-tuned k = 0 of each prompt, already generated in the store."""
-    pairs = []
-    for prompt in prompts:
-        reports = tuple(
-            run_demo(prompt, deps, out=out, model_tag=tag) for tag in (BASE_TAG, tuned_tag)
+    pairs = [
+        (
+            run_demo(prompt, deps, out=out, model_tag=BASE_TAG),
+            run_demo(prompt, deps, out=out, model_tag=tuned_tag),
         )
-        base, tuned = reports
-        path = out / prompt.prompt_id / SIDE_BY_SIDE_FILE
-        write_side_by_side(base, tuned, path, deps.report)
-        pairs.append((base, tuned))
-    write_text_atomic(out / SCENES_FILE, render_scenes(pairs, deps.report.rule))
+        for prompt in prompts
+    ]
+    write_scenes(pairs, out, deps.report.rule, deps.report)
+    return pairs
+
+
+def scene_pairs(reports: Sequence[VideoReport]) -> list[Pair]:
+    """(base, fine-tuned) of every prompt with exactly one base and one other report."""
+    by_prompt: dict[str, list[VideoReport]] = {}
+    for report in reports:
+        by_prompt.setdefault(report.prompt.prompt_id, []).append(report)
+    pairs = []
+    for group in by_prompt.values():
+        base = [r for r in group if r.model_tag == BASE_TAG]
+        other = [r for r in group if r.model_tag != BASE_TAG]
+        if len(base) == 1 and len(other) == 1:
+            pairs.append((base[0], other[0]))
+    return pairs
+
+
+def redraw(reports: Sequence[VideoReport], out: Path, deps: Drawing) -> list[Pair]:
+    """Stored reports drawn again as they are (no scorer): each report's three files, and the
+    side by sides and scenes index of the pairs among them."""
+    for report in reports:
+        publish(report, out, deps)
+    pairs = scene_pairs(reports)
+    if pairs:
+        write_scenes(pairs, out, pairs[0][0].rule, deps)
     return pairs

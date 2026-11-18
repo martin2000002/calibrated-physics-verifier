@@ -30,11 +30,13 @@ ADDED_KINDS = frozenset(
         "camera_motion_estimators",
         "judges",
         "scorers",
+        "prompt_domains",
         "truth_measures",
         "check_variants",
         "centre_strategies",
         "event_gates",
         "event_scopes",
+        "figures",
     }
 )
 CLI_KIND = "commands"
@@ -134,6 +136,14 @@ ORDER: Mapping[str, tuple[str, ...]] = {
         "verify_checks",
         "wan21_generate",
     ),
+    "figures": (
+        "aggregate_auroc",
+        "check_detection",
+        "pair_accuracy",
+        "real_false_alarms",
+        "risk_coverage",
+        "stage_attribution",
+    ),
 }
 
 PROVIDER_ORDER = (
@@ -188,6 +198,7 @@ COMMAND_ORDER = (
     "extract",
     "final-table",
     "finetune",
+    "report",
     "results",
     "scene-stats",
     "selective-risk",

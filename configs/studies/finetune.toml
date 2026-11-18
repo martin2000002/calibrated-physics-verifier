@@ -5,8 +5,9 @@
 # (20 train prompts x K = 4); [finetune.stop_rule] holds the pilot's stop rule.
 
 [finetune]
-campaign = "wan21_v1"
-scorer = "calibrated"
+campaign = "wan21_tabletop"
+prompt_set = "rigid_tabletop"   # a [prompt_sets] table (configs/studies/prompt_sets.toml)
+scorer = "graded"
 exclude_time_dependent = true      # every scorer leaves out the [check_scope] time-dependent checks not kept
 on_family_without_targets = "error"  # "keep": a family left without target checks is scored anyway
 
@@ -14,166 +15,11 @@ on_family_without_targets = "error"  # "keep": a family left without target chec
 [finetune.stop_rule]
 enforce = true          # false: only report it
 min_pairs_per_prompt = 0.3
+min_pairs = 54          # when set, the yield condition is this count of fit pairs, not the rate
 max_candidate_abstention = 0.5
 inspected = 10          # pairs inspected by hand ('finetune pilot-review'); all when fewer
 min_better_fraction = 0.6
 seed = 0
-
-[finetune.prompts]
-seed = 0
-n_train = 200
-n_dev = 32
-n_eval = 60
-eval_unseen_fraction = 0.5
-val_fraction = 0.1
-# Query nouns must have a size prior (sizing.model.sized_labels). These two do not: the checks
-# that need a metric scale abstain on them (declared; no scale is invented).
-unscaled_queries = ["domino", "table"]
-
-[finetune.prompts.slots]
-color = ["red", "blue", "green", "yellow", "white", "black"]
-material = ["wooden", "metal", "rubber"]
-surface = ["wooden floor", "concrete floor", "carpet", "tiled floor"]
-primitive = ["cube", "ball", "cylinder"]
-item = ["cup", "bottle", "book", "shoe", "cereal box"]
-ball = ["tennis ball", "basketball", "soccer ball"]
-
-[[finetune.prompts.families]]
-name = "fall"
-target_checks = ["R5a", "R5b", "R4_jump"]
-[[finetune.prompts.families.templates]]
-id = "fall_drop"
-text = "A {color} {material} {primitive} falls from about one meter onto a {surface}, static camera"
-queries = [{ phrase = "{primitive}", expected_count = 1 }]
-[[finetune.prompts.families.templates]]
-id = "fall_shelf"
-text = "A {color} {item} falls off a shelf onto a {surface}, static camera"
-queries = [{ phrase = "{item}", expected_count = 1 }]
-[[finetune.prompts.families.templates]]
-id = "fall_release"
-holdout = true
-text = "A hand lets go of a {color} {item} and it drops onto a {surface}, static camera"
-queries = [{ phrase = "{item}", expected_count = 1 }]
-
-[[finetune.prompts.families]]
-name = "bounce"
-target_checks = ["R3a", "R5a"]
-[[finetune.prompts.families.templates]]
-id = "bounce_rubber"
-text = "A {color} rubber ball is dropped and bounces several times on a {surface}, static camera"
-queries = [{ phrase = "ball", expected_count = 1 }]
-[[finetune.prompts.families.templates]]
-id = "bounce_sport"
-text = "A {ball} is dropped and bounces several times on a {surface}, static camera"
-queries = [{ phrase = "{ball}", expected_count = 1 }]
-[[finetune.prompts.families.templates]]
-id = "bounce_shoulder"
-text = "A {ball} is dropped from shoulder height onto a {surface} and bounces, static camera"
-queries = [{ phrase = "{ball}", expected_count = 1 }]
-[[finetune.prompts.families.templates]]
-id = "bounce_rest"
-holdout = true
-text = "A {ball} bounces on a {surface} a few times and comes to rest, static camera"
-queries = [{ phrase = "{ball}", expected_count = 1 }]
-
-[[finetune.prompts.families]]
-name = "collision"
-target_checks = ["R3b", "R1"]
-[[finetune.prompts.families.templates]]
-id = "collision_pair"
-text = "Two {color} {material} {primitive}s move toward each other on a {surface} and collide, static camera"
-queries = [{ phrase = "{primitive}", expected_count = 2 }]
-[[finetune.prompts.families.templates]]
-id = "collision_item"
-text = "A {color} {item} slides into another {item} on a {surface}, static camera"
-queries = [{ phrase = "{item}", expected_count = 2 }]
-[[finetune.prompts.families.templates]]
-id = "collision_roll"
-holdout = true
-text = "A {ball} rolls across a {surface} and hits a {color} {item}, static camera"
-queries = [{ phrase = "{ball}", expected_count = 1 }, { phrase = "{item}", expected_count = 1 }]
-
-[[finetune.prompts.families]]
-name = "stack"
-target_checks = ["R2", "R1"]
-[[finetune.prompts.families.templates]]
-id = "stack_tower"
-text = "A tower of three {color} wooden cubes stands on a {surface}; a ball hits it, static camera"
-queries = [{ phrase = "cube", expected_count = 3 }, { phrase = "ball", expected_count = 1 }]
-[[finetune.prompts.families.templates]]
-id = "stack_knock"
-text = "Three {color} {material} cubes are stacked on a {surface} and a {ball} knocks them over, static camera"
-queries = [{ phrase = "cube", expected_count = 3 }, { phrase = "{ball}", expected_count = 1 }]
-[[finetune.prompts.families.templates]]
-id = "stack_item"
-holdout = true
-text = "A {color} {item} rests on top of two stacked {material} cubes on a {surface}, static camera"
-queries = [{ phrase = "{item}", expected_count = 1 }, { phrase = "cube", expected_count = 2 }]
-
-[[finetune.prompts.families]]
-name = "support"
-target_checks = ["R2", "R5a"]
-[[finetune.prompts.families.templates]]
-id = "support_edge"
-text = "A {color} {item} rests near the edge of a table and is pushed off, falling to the {surface}, static camera"
-queries = [{ phrase = "{item}", expected_count = 1 }, { phrase = "table", expected_count = 1 }]
-[[finetune.prompts.families.templates]]
-id = "support_block"
-text = "A {color} {material} {primitive} rests near the edge of a table and is pushed off, falling to the {surface}, static camera"
-queries = [{ phrase = "{primitive}", expected_count = 1 }, { phrase = "table", expected_count = 1 }]
-[[finetune.prompts.families.templates]]
-id = "support_slip"
-holdout = true
-text = "A {color} {item} placed half over the edge of a table tips and falls to the {surface}, static camera"
-queries = [{ phrase = "{item}", expected_count = 1 }, { phrase = "table", expected_count = 1 }]
-
-[[finetune.prompts.families]]
-name = "slide"
-target_checks = ["R4_missing", "R4_size", "R1"]
-[[finetune.prompts.families.templates]]
-id = "slide_block"
-text = "A {color} {material} {primitive} slides across a {surface} and stops, static camera"
-queries = [{ phrase = "{primitive}", expected_count = 1 }]
-[[finetune.prompts.families.templates]]
-id = "slide_item"
-text = "A {color} {item} slides across a {surface} and stops, static camera"
-queries = [{ phrase = "{item}", expected_count = 1 }]
-[[finetune.prompts.families.templates]]
-id = "slide_push"
-holdout = true
-text = "A hand pushes a {color} {item} along a {surface}; it slides and stops, static camera"
-queries = [{ phrase = "{item}", expected_count = 1 }]
-
-[[finetune.prompts.families]]
-name = "domino"
-target_checks = ["R1", "R3b", "R2"]
-[[finetune.prompts.families.templates]]
-id = "domino_row"
-text = "A row of five {color} dominoes topples one after another on a {surface}, static camera"
-queries = [{ phrase = "domino", expected_count = 5 }]
-[[finetune.prompts.families.templates]]
-id = "domino_line"
-text = "Five {color} {material} dominoes stand in a line on a {surface} and fall in sequence, static camera"
-queries = [{ phrase = "domino", expected_count = 5 }]
-[[finetune.prompts.families.templates]]
-id = "domino_tip"
-holdout = true
-text = "A finger tips a {color} domino, which knocks down four more dominoes on a {surface}, static camera"
-queries = [{ phrase = "domino", expected_count = 5 }]
-
-[[finetune.prompts.fixed_eval]]
-id = "demo-domino-chain"
-family = "domino"
-text = "A long chain of wooden dominoes topples one after another across a wooden floor, static camera"
-queries = [{ phrase = "domino" }]
-target_checks = ["R1", "R3b", "R2"]
-
-[[finetune.prompts.fixed_eval]]
-id = "demo-block-tower"
-family = "stack"
-text = "A tall tower of red wooden blocks on a table is hit by a ball and collapses, static camera"
-queries = [{ phrase = "cube" }, { phrase = "ball", expected_count = 1 }, { phrase = "table", expected_count = 1 }]
-target_checks = ["R2", "R1"]
 
 [finetune.candidates]
 k_train = 4             # VideoDPO uses 4
@@ -183,7 +29,7 @@ k_dev = 2               # per dev prompt and checkpoint, base included
 base_seed = 0
 store_latents = true    # float32, about 8.4 MB each
 
-[finetune.pairs]        # [estimated] until the pilot
+[finetune.pairs]        # fixed before the rigid_tabletop pilot, with K
 min_margin = 0.10
 sigma_k = 1.0
 max_pairs_per_prompt = 1
@@ -231,12 +77,7 @@ ci_z = 1.96
 
 [finetune.profiles.fast]   # end-to-end check: 2 prompts, K = 2, 2 steps
 campaign = "wan21_smoke"
-
-[finetune.profiles.fast.prompts]
-n_train = 2
-n_dev = 0
-n_eval = 0
-val_fraction = 0.0
+prompt_set = "wan21_v1"
 
 [finetune.profiles.fast.candidates]
 k_train = 2

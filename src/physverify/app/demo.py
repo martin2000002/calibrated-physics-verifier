@@ -1,5 +1,5 @@
-"""Demo wiring: the verifier rule a demo report uses, its dependencies, and the run, scenes and
-report services behind ``physverify demo``."""
+"""Demo wiring: the verifier rule a demo report uses, its dependencies, and the run, scenes,
+report and redraw services behind ``physverify demo``."""
 
 from __future__ import annotations
 
@@ -26,13 +26,23 @@ from physverify.demo.adhoc import (
 )
 from physverify.demo.pipeline import (
     DemoDeps,
+    DrawDeps,
     ReportDeps,
     rebuild_report,
+    redraw,
     report_dir,
     run_demo,
     run_scenes,
 )
-from physverify.demo.report import RuleInfo, VideoReport, read_report, rule_info, score_text
+from physverify.demo.report import (
+    REPORT_JSON,
+    RuleInfo,
+    VideoReport,
+    read_report,
+    rule_info,
+    score_text,
+    stored_reports,
+)
 from physverify.demo.settings import default_out, load_demo
 from physverify.finetune.candidates import adapter_tag
 from physverify.finetune.layout import CampaignStore
@@ -203,3 +213,28 @@ def rebuild(context: AppContext, results: Path, out: Path | None, *, echo: Echo)
     target = out or default_out(settings)
     deps = report_deps(settings, provenance, demo_rule(context))
     _echo(rebuild_report(old, deps, target), target, echo=echo)
+
+
+def _drawable(results: Path) -> list[VideoReport]:
+    if not results.exists():
+        raise UsageError(f"{results} does not exist")
+    reports = stored_reports(results)
+    if not reports:
+        raise UsageError(f"no {REPORT_JSON} in {results} or the directories right under it")
+    missing = sorted({r.video_path for r in reports if not Path(r.video_path).is_file()})
+    if missing:
+        raise UsageError(f"source videos missing: {missing}")
+    return reports
+
+
+def redraw_reports(context: AppContext, results: Path, out: Path | None, *, echo: Echo) -> None:
+    """The stored reports under ``results`` drawn again with the current overlay; S, the rule and
+    every check row are kept as stored."""
+    settings = context.settings
+    reports = _drawable(results)
+    target = out or default_out(settings)
+    deps = DrawDeps(load_demo(settings).overlay, settings.runtime.max_frame_bytes)
+    pairs = redraw(reports, target, deps)
+    for report in reports:
+        _echo(report, target, echo=echo)
+    echo(f"{len(pairs)} side by side video(s) under {target}")

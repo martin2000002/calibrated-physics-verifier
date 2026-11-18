@@ -27,6 +27,7 @@ REPORT_JSON: Final = "report.json"
 REPORT_MD: Final = "report.md"
 PROVISIONAL_BANNER: Final = "PROVISIONAL RULE: not a calibrated verdict"
 NO_VERDICT: Final = "NO_EVENT"
+VIDEO_TAG_PREFIX: Final = "video-"
 CHECK_COLUMNS: Final = (
     "check",
     "verdict",
@@ -211,11 +212,16 @@ def summaries_of(report: VideoReport) -> dict[str, CheckSummary]:
 _num = SIG3_FINITE
 
 
+def plus_minus(value: float | None, sigma: float | None) -> str:
+    if value is None:
+        return _num(value)
+    return f"{_num(value)} +/- {'unknown' if sigma is None else _num(sigma)}"
+
+
 def score_text(clip: ClipBlock) -> str:
     if clip.score is None:
         return f"S = abstained ({clip.reason or 'no score'})"
-    sigma = "unknown" if clip.sigma is None else _num(clip.sigma)
-    return f"S = {_num(clip.score)} +/- {sigma}"
+    return f"S = {plus_minus(clip.score, clip.sigma)}"
 
 
 def _span(span: tuple[int, int] | None) -> str:
@@ -305,3 +311,11 @@ def write_report(directory: Path, report: VideoReport) -> None:
 def read_report(path: Path) -> VideoReport:
     file = path / REPORT_JSON if path.is_dir() else path
     return VideoReport.model_validate_json(file.read_text(encoding="utf-8"))
+
+
+def stored_reports(path: Path) -> list[VideoReport]:
+    """The report at ``path`` (a report directory or its report.json), else every report in the
+    directories right under ``path`` (a demo output directory)."""
+    if path.is_file() or (path / REPORT_JSON).is_file():
+        return [read_report(path)]
+    return [read_report(file) for file in sorted(path.glob(f"*/{REPORT_JSON}"))]

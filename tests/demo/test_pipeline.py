@@ -15,13 +15,25 @@ from physverify.demo.overlay import OVERLAY_FILE, SIDE_BY_SIDE_FILE
 from physverify.demo.pipeline import (
     SCENES_FILE,
     DemoDeps,
+    DrawDeps,
     ReportDeps,
     rebuild_report,
+    redraw,
     report_dir,
     run_demo,
     run_scenes,
+    scene_pairs,
 )
-from physverify.demo.report import PROVISIONAL_BANNER, REPORT_JSON, REPORT_MD, rule_info
+from physverify.demo.report import (
+    PROVISIONAL_BANNER,
+    REPORT_JSON,
+    REPORT_MD,
+    RuleInfo,
+    read_report,
+    rule_info,
+    stored_reports,
+    write_report,
+)
 from physverify.demo.settings import OverlayStyle
 from physverify.finetune.candidate_scoring import ScoringDeps
 from physverify.finetune.layout import CampaignStore
@@ -178,6 +190,48 @@ def test_scenes_write_two_reports_per_prompt_and_a_side_by_side(
         assert (out / base.prompt.prompt_id / SIDE_BY_SIDE_FILE).is_file()
     index = (out / SCENES_FILE).read_text(encoding="utf-8")
     assert "## demo-a" in index and "## demo-b" in index and PROVISIONAL_BANNER in index
+
+
+def test_redraw_draws_stored_reports_as_they_are(
+    tmp_path: Path, settings: Settings, write_video: Videos, fake_scoring: FakeScoring
+) -> None:
+    store = campaign_store(settings, "wan21_smoke")
+    prompts = [_prompt("demo-a"), _prompt("demo-b")]
+    for prompt in prompts:
+        _stored(store, prompt, BASE_TAG, write_video("base.mp4"))
+        _stored(store, prompt, TUNED, write_video("ft.mp4", height=64, width=80, shade=40))
+    scored = tmp_path / "scored"
+    pairs = run_scenes(prompts, _deps(settings, store, fake_scoring(settings)), TUNED, scored)
+    frozen = RuleInfo(scorer="graded", calibrated=True, label="calibrated:frozen")
+    for _, tuned in pairs:
+        write_report(report_dir(scored, tuned), tuned.model_copy(update={"rule": frozen}))
+    out = tmp_path / "redrawn"
+    redrawn = redraw(stored_reports(scored), out, DrawDeps(OverlayStyle(), 10**9))
+    assert len(redrawn) == 2
+    for base, tuned in pairs:
+        for report in (base, tuned):
+            names = {p.name for p in report_dir(out, report).iterdir()}
+            assert names == {REPORT_JSON, REPORT_MD, OVERLAY_FILE}
+            redrawn_json = (report_dir(out, report) / REPORT_JSON).read_bytes()
+            assert redrawn_json == (report_dir(scored, report) / REPORT_JSON).read_bytes()
+        assert (out / base.prompt.prompt_id / SIDE_BY_SIDE_FILE).is_file()
+    assert read_report(report_dir(out, pairs[0][1])).rule == frozen
+    assert (out / SCENES_FILE).read_text(encoding="utf-8") == (scored / SCENES_FILE).read_text(
+        encoding="utf-8"
+    )
+
+
+def test_only_a_prompt_with_one_base_and_one_other_report_is_a_scene(
+    tmp_path: Path, settings: Settings, write_video: Videos, fake_scoring: FakeScoring
+) -> None:
+    deps = _deps(settings, campaign_store(settings, "demo_adhoc"), fake_scoring(settings))
+    given = run_demo(_prompt(), deps, out=tmp_path / "out", video=write_video())
+    base = given.model_copy(update={"model_tag": BASE_TAG})
+    tuned = given.model_copy(update={"model_tag": TUNED})
+    other = base.model_copy(update={"prompt": _prompt("adhoc-0002")})
+    assert scene_pairs([given]) == []
+    assert scene_pairs([tuned, other, base]) == [(base, tuned)]
+    assert scene_pairs([base, tuned, given]) == []
 
 
 def _imports(path: Path) -> set[str]:

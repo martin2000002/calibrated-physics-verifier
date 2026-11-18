@@ -33,16 +33,16 @@ KEY_PATHS = Path(__file__).with_name("data") / "config_key_paths.txt"
 PINNED_ROOT = "/pinned"
 
 SECTIONS_HASH = {
-    "fast": "9708028c12443801078338c1092d4e1306e17fb8a64925b8274bab30ec0f0bda",
-    "precise": "bf0dc6e85e9647a90c83fd18bc1829ae1b2e158ee424fd991f4e29e42d233dc5",
+    "fast": "1ade52b85f7e029b53f7d1a5fdf3034f9b31c5ae318a5d2bf5d7775b773fd1d8",
+    "precise": "9c9348ba0837ffce9ff548cd46e07fcaef16066d02fef0a73f91463ab7c6247f",
 }
 CONFIG_HASH = {
-    "fast": "ee780628134786e928c9710d436b5a54d433776bac282dd33b88f523c6c5b25b",
-    "precise": "2cfeab2692f2ddec3a47b58474c7f14d882c3e4b5823ad2cb76657f058f4f32d",
+    "fast": "8f817146ea4bb2c776c8d5703574621aafcb8892699c9649b9f8e8198657427c",
+    "precise": "ef3d9b0ce9aca42ee6a862084c52713a22a713bccf48084d7514aeeba6bdee3e",
 }
 LOOK_CONFIG_HASH = {
-    "fast": "98ea340c7592d222f9a4e6e629f98bc53ffa994c8c4cf9ae9ae2d3f34baf1466",
-    "precise": "11e415a08acd2d19d83b2e5f7da335e728e006de03a81593e6658db288c779b1",
+    "fast": "099ad1a8e8bb5b7f863a2fb5b6909e5388e29c385d66e7b23b1f5627795055ce",
+    "precise": "e4ebfb4840421ddc6df78734dd7a934899de21ec9fbe2b13798ebd69d36a22b9",
 }
 CHECKS_HASH = "5c5820acaf1bfce8270cdc8653a9eefd373f9feccde4baaac4b3a4510198f78e"
 ROUTED_CHECKS_HASH = {

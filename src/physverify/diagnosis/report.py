@@ -14,7 +14,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 from pydantic import Field
 
-from physverify.core.models import ReportModel
+from physverify.core.models import JsonFloat, ReportModel
 from physverify.datasets._base import DatasetSource
 from physverify.runtime.runs import RunContext
 from physverify.schema.checks import AbstainReason, Verdict
@@ -230,8 +230,8 @@ class EndToEndReport(ReportModel):
 
 class BudgetRow(ReportModel):
     row: str
-    value: float
-    percent: float
+    value: JsonFloat
+    percent: JsonFloat
     ci: Interval | None = None
     stage_metric: str | None = None
 
@@ -243,12 +243,12 @@ class CheckAttribution(ReportModel):
     unit: str
     n_blocks: int
     n_clips: int
-    cells: dict[str, float]
+    cells: dict[str, JsonFloat]
     cells_ci: dict[str, Interval] = Field(default_factory=dict)
-    v0: float
-    effects: dict[str, float]
+    v0: JsonFloat
+    effects: dict[str, JsonFloat]
     effects_ci: dict[str, Interval] = Field(default_factory=dict)
-    shapley: dict[Stage, float]
+    shapley: dict[Stage, JsonFloat]
     shapley_ci: dict[Stage, Interval] = Field(default_factory=dict)
     budget: tuple[BudgetRow, ...]
     incomplete: dict[str, int] = Field(default_factory=dict)

@@ -17,8 +17,8 @@ pv_fast() {
         --set finetune.pairs.min_margin=0 --set finetune.pairs.min_motion=0 \
         --set finetune.pairs.sigma_k=0 --set finetune.pairs.require_object_count=false \
         --set finetune.pairs.min_motion_ratio=0 --set finetune.pairs.max_pairs_per_prompt=2 \
-        --set finetune.prompts.val_fraction=0.5 \
-        --set finetune.prompts.n_train=8 --set finetune.candidates.k_train=4 "$@"
+        --set prompt_sets.wan21_v1.val_fraction=0.5 \
+        --set prompt_sets.wan21_v1.n_train=8 --set finetune.candidates.k_train=4 "$@"
 }
 
 # The smoke campaign is disposable: its provisional scores and pairs are wiped so a new scorer

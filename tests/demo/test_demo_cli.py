@@ -13,6 +13,7 @@ from physverify.demo.report import PROVISIONAL_BANNER, REPORT_JSON, REPORT_MD, r
 from physverify.finetune.candidate_scoring import ScoringDeps
 from physverify.finetune.records import PromptRecord, read_records
 from physverify.finetune.scorers.provisional import ProvisionalScorer
+from physverify.finetune.settings import load_finetune
 from physverify.generator_comparison.prereg import ComparisonPreregistration
 
 SERVICES = "physverify.app.demo"
@@ -35,7 +36,7 @@ def fakes(
     monkeypatch.setattr(f"{SERVICES}.scoring_deps", lambda context: fake_scoring(make_settings()))
 
 
-@pytest.mark.parametrize("command", ["run", "scenes", "report"])
+@pytest.mark.parametrize("command", ["run", "scenes", "report", "redraw"])
 def test_every_subcommand_has_help(cli: CliRunner, command: str) -> None:
     result = cli("demo", command, "--help")
     assert result.code == 0, result.err
@@ -135,6 +136,53 @@ def test_report_rebuilds_all_three_files(
     assert read_report(rebuilt).clip == read_report(directory).clip
 
 
+def test_redraw_draws_a_demo_output_directory_without_scoring(
+    cli: CliRunner,
+    env: dict[str, str],
+    tmp_path: Path,
+    write_video: Callable[..., Path],
+    fakes: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert cli("--device", "cpu", *ADHOC, "--video", str(write_video()), env=env).code == 0
+    demo = tmp_path / "data" / "demo"
+    (directory,) = demo.iterdir()
+
+    def no_scorer(*args: object) -> None:
+        raise AssertionError("redraw must not build a scorer")
+
+    monkeypatch.setattr(f"{SERVICES}.scorer_for", no_scorer)
+    out = tmp_path / "redrawn"
+    result = cli("demo", "redraw", "--results", str(demo), "--out", str(out), env=env)
+    assert result.code == 0, result.err
+    assert {p.name for p in (out / directory.name).iterdir()} == {
+        REPORT_JSON,
+        REPORT_MD,
+        OVERLAY_FILE,
+    }
+    assert read_report(out / directory.name) == read_report(directory)
+    assert "0 side by side" in result.out
+
+
+def test_redraw_needs_reports_and_their_videos(
+    cli: CliRunner,
+    env: dict[str, str],
+    tmp_path: Path,
+    write_video: Callable[..., Path],
+    fakes: None,
+) -> None:
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert cli("demo", "redraw", "--results", str(empty), env=env).code == 2
+    assert cli("demo", "redraw", "--results", str(tmp_path / "none"), env=env).code == 2
+    video = write_video()
+    assert cli("--device", "cpu", *ADHOC, "--video", str(video), env=env).code == 0
+    (directory,) = (tmp_path / "data" / "demo").iterdir()
+    Path(read_report(directory).video_path).unlink()
+    result = cli("demo", "redraw", "--results", str(directory), env=env)
+    assert result.code == 2 and "source videos missing" in result.err
+
+
 def test_scenes_wait_for_the_preregistration(
     cli: CliRunner, env: dict[str, str], tmp_path: Path
 ) -> None:
@@ -144,8 +192,8 @@ def test_scenes_wait_for_the_preregistration(
     assert not (tmp_path / "data" / "demo").exists()
 
 
-def _scene_campaign(tmp_path: Path) -> Path:
-    root = tmp_path / "data" / "finetune" / "wan21_v1"
+def _scene_campaign(tmp_path: Path, precise: Settings) -> Path:
+    root = tmp_path / "data" / "finetune" / load_finetune(precise).campaign
     (root / "h3").mkdir(parents=True)
     (root / "h3" / "preregistration.json").write_text("{}", encoding="utf-8")
     prompt = PromptRecord(
@@ -166,9 +214,13 @@ def _scene_campaign(tmp_path: Path) -> Path:
 
 
 def test_scenes_need_the_generated_videos(
-    cli: CliRunner, env: dict[str, str], tmp_path: Path, fakes: None
+    cli: CliRunner,
+    env: dict[str, str],
+    tmp_path: Path,
+    make_settings: Callable[..., Settings],
+    fakes: None,
 ) -> None:
-    adapter = _scene_campaign(tmp_path)
+    adapter = _scene_campaign(tmp_path, make_settings(profile="precise"))
     result = cli("--profile", "precise", "demo", "scenes", "--adapter", str(adapter), env=env)
     assert result.code == 2
     assert "compare-generators generate" in result.err and "demo-x/base" in result.err
@@ -191,7 +243,7 @@ def test_scenes_never_fall_back_from_the_frozen_rule(
     frozen_version: str,
     frozen_label: str | None,
 ) -> None:
-    adapter = _scene_campaign(tmp_path)
+    adapter = _scene_campaign(tmp_path, make_settings(profile="precise"))
     label = frozen_label or ProvisionalScorer(make_settings(profile="precise"), {}).thresholds()
     frozen = ComparisonPreregistration.model_construct(
         rule="calibrated", scorer_version=frozen_version, rule_label=label

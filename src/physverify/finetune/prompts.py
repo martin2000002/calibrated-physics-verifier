@@ -216,12 +216,45 @@ def check_vocabulary(
     if uncovered:
         raise ConfigError(
             f"query nouns without a size prior: {uncovered}; use sized labels or declare them "
-            "in finetune.prompts.unscaled_queries"
+            "in the unscaled_queries of the prompt set (prompt_sets.<name>)"
         )
 
 
+def seen_items(family: FamilySpec, slots: Mapping[str, Sequence[str]]) -> list[Expanded]:
+    return [item for item in expand(family, slots) if not item.template.holdout]
+
+
+def extra_records(cfg: PromptSetSettings) -> list[PromptRecord]:
+    """The ``extra_train`` prompts: per family, the first ``n`` of its seen-template expansion
+    permuted by ``family_rng(seed, family)``, in that order, tagged and never ``val``."""
+    extra = cfg.extra_train
+    if extra is None:
+        return []
+    records: list[PromptRecord] = []
+    for family in extra.families:
+        items = _permuted(seen_items(family, extra.slots), family_rng(extra.seed, family.name))
+        taken = _take(items, extra.n, family.name, "extra_train")
+        records.extend(_record(family, item, "train", (extra.tag,)) for item in taken)
+    return records
+
+
+def check_extra(cfg: PromptSetSettings, extras: Sequence[PromptRecord]) -> None:
+    """No extra prompt comes from a holdout template or lies in the base universe (every
+    expansion of the set's templates and its fixed prompts); counts only, never a text."""
+    families = [] if cfg.extra_train is None else cfg.extra_train.families
+    holdout = {t.id for family in families for t in family.templates if t.holdout}
+    if any(record.template_id in holdout for record in extras):
+        raise ConfigError("an extra_train prompt comes from a holdout template")
+    universe = {item.text for family in cfg.families for item in expand(family, cfg.slots)}
+    universe |= {fixed.text for fixed in cfg.fixed_eval}
+    shared = sum(record.text in universe for record in extras)
+    if shared:
+        raise ConfigError(f"{shared} extra_train prompts lie in the base universe")
+
+
 def build_prompt_set(cfg: PromptSetSettings, labels: Collection[str]) -> list[PromptRecord]:
-    """The whole set, sorted by split (train, dev, eval), family order, then permutation."""
+    """The whole set, sorted by split (train, dev, eval), family order, then permutation; the
+    ``extra_train`` prompts follow it, in their own order."""
     weights = [family.weight for family in cfg.families]
     sizes = {"train": cfg.n_train, "dev": cfg.n_dev, "eval": cfg.n_eval}
     per_split = {split: largest_remainder(sizes[split], weights) for split in SPLITS}
@@ -230,12 +263,27 @@ def build_prompt_set(cfg: PromptSetSettings, labels: Collection[str]) -> list[Pr
         quotas: dict[PromptSplit, int] = {split: per_split[split][index] for split in SPLITS}
         records.extend(split_family(family, cfg, quotas))
     records.extend(fixed_record(fixed) for fixed in cfg.fixed_eval)
-    ids = [record.prompt_id for record in records]
+    extras = extra_records(cfg)
+    check_extra(cfg, extras)
+    ids = [record.prompt_id for record in [*records, *extras]]
     if len(set(ids)) != len(ids):
         raise ConfigError("two prompts share a prompt_id; fixed_eval ids must be new")
-    check_vocabulary(records, labels, cfg.unscaled_queries)
+    check_vocabulary([*records, *extras], labels, cfg.unscaled_queries)
     rank = {split: n for n, split in enumerate(SPLITS)}
-    return sorted(records, key=lambda record: rank[record.split])
+    return [*sorted(records, key=lambda record: rank[record.split]), *extras]
+
+
+def only_appends(current: str, new: str, cfg: PromptSetSettings) -> bool:
+    """Whether ``new`` keeps ``current`` as an exact prefix and adds only train lines with the
+    ``extra_train`` tag and without ``val``."""
+    extra = cfg.extra_train
+    if extra is None or not current.endswith("\n") or not new.startswith(current):
+        return False
+    added = [PromptRecord.model_validate_json(line) for line in new[len(current) :].splitlines()]
+    return all(
+        record.split == "train" and extra.tag in record.tags and VAL_TAG not in record.tags
+        for record in added
+    )
 
 
 def sizing_labels(settings: Settings) -> Collection[str]:

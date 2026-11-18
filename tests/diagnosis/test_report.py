@@ -265,6 +265,28 @@ def test_nan_becomes_null(run_context: RunContext) -> None:
     assert payload["provenance"]["created_utc"] == run_context.created_utc
 
 
+def test_attribution_reads_its_null_values_back_as_nan(run_context: RunContext) -> None:
+    report = attribution_report(run_context)
+    check = report.checks[0].model_copy(
+        update={
+            "v0": math.nan,
+            "cells": {"F_ppp": math.nan},
+            "effects": {"TRACK": math.nan},
+            "shapley": {Stage.TRACK: math.nan},
+            "shapley_ci": {Stage.TRACK: Interval(low=math.nan, high=math.nan)},
+            "budget": (BudgetRow(row="floor", value=math.nan, percent=math.nan),),
+        }
+    )
+    payload = json.loads(report.model_copy(update={"checks": (check,)}).to_json())
+    assert payload["checks"][0]["v0"] is None
+    back = AttributionReport.model_validate(payload).checks[0]
+    floor = back.budget[0]
+    read = (back.v0, back.cells["F_ppp"], back.effects["TRACK"], back.shapley[Stage.TRACK])
+    interval = back.shapley_ci[Stage.TRACK]
+    bounds = (floor.value, floor.percent, interval.low, interval.high)
+    assert all(math.isnan(value) for value in (*read, *bounds))
+
+
 def test_value_order_does_not_change_the_bytes(run_context: RunContext) -> None:
     report = stage_report(run_context)
     row = report.rows[0]

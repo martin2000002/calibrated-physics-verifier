@@ -40,8 +40,9 @@ from physverify.selective_risk.settings import AbstentionSettings, Population
 from physverify.verification.sweep import CheckUnit
 from physverify.verification.thresholding import ThresholdTable, load_thresholds
 
-CONFIGURED_K = "k_2"
-"""The persisted name of the rows at the configured ``k_sigma`` of the threshold policy."""
+FITTED_K, CONFIGURED_K = "k_star", "k_2"
+"""The persisted names of the rows at k* of calibration and at the configured ``k_sigma`` of the
+threshold policy."""
 
 
 @dataclass(frozen=True)
@@ -203,7 +204,7 @@ def sweep(collected: Collected, thresholds: ThresholdTable, settings: Abstention
 
 
 def named_ks(fitted: float | None, configured: float) -> dict[str, float]:
-    return ({} if fitted is None else {"k_star": fitted}) | {CONFIGURED_K: configured}
+    return ({} if fitted is None else {FITTED_K: fitted}) | {CONFIGURED_K: configured}
 
 
 def compare_tables(

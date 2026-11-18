@@ -5,7 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from cli_runner import CliRunner
+from cli_runner import CliResult, CliRunner
 from wiring import build_scorer
 
 from physverify.cli.commands.finetune import DEFAULT_RUN
@@ -104,6 +104,35 @@ def test_prompts_build_writes_and_checks_the_set(
     assert cli("finetune", "prompts", "build", "--check", env=env).code == 0
     store.prompts_path.write_text("{}\n", encoding="utf-8")
     assert cli("finetune", "prompts", "build", "--check", env=env).code == 1
+
+
+def test_prompts_build_only_appends_extra_train_prompts_once_candidates_exist(
+    cli: CliRunner, env: dict[str, str], make_settings: Callable[..., Settings], labels: None
+) -> None:
+    store = CampaignStore.from_settings(make_settings(profile="precise"))
+    path = store.prompts_path
+
+    def build(*overrides: str) -> CliResult:
+        sets = [arg for key in overrides for arg in ("--set", f"prompt_sets.rigid_tabletop.{key}")]
+        return cli("--profile", "precise", *sets, "finetune", "prompts", "build", env=env)
+
+    assert build().code == 0
+    full = path.read_text(encoding="utf-8")
+    lines = full.splitlines(keepends=True)
+    assert not any("extra:" in line for line in lines[:-120])
+    store.candidate_dir("base", "p").mkdir(parents=True)
+    for current in ("".join(lines[:-121]), "".join(lines[:-1])):
+        path.write_text(current, encoding="utf-8")
+        refused = build("seed=1")
+        assert refused.code == 2 and "candidates exist" in refused.err
+        assert path.read_text(encoding="utf-8") == current
+    path.write_text("".join(lines[:-121]), encoding="utf-8")
+    assert build().code == 2
+    path.write_text("".join(lines[:-120]), encoding="utf-8")
+    appended = build()
+    assert appended.code == 0 and "train: 320" in appended.out
+    assert path.read_text(encoding="utf-8") == full
+    assert build("extra_train.n=119").code == 2 and path.read_text(encoding="utf-8") == full
 
 
 def test_an_unsized_noun_fails_the_build(
@@ -461,12 +490,13 @@ def test_train_obeys_the_pilot_stop_rule(
     assert sample.code == 0 and len(sample.out.splitlines()) == 10
     assert cli(*review, "--better", "6", env=env).code == 0
     enforce = ("--set", "finetune.stop_rule.enforce=true", "--device", "cpu")
+    enforce += ("--set", "finetune.stop_rule.min_pairs=11")
     train = (*enforce, "finetune", "train", "--scorer", "provisional", "--allow-provisional")
     result = cli(*train, env=env)
     verdict = json.loads((store.pairs_dir("provisional") / "stop_rule.json").read_text())
     assert result.code == 2
     if fires:
-        assert "pilot stop rule fired: pairs per scored prompt 0.25 < 0.3" in result.err
+        assert "pilot stop rule fired: fit pairs 10 < 11; the generator" in result.err
         assert not verdict["passed"] and verdict["deviation"] is None
         declared = cli(*train, "--stop-rule-deviation", "pilot too small", env=env)
         assert declared.code == 2 and "--device cuda" in declared.err
@@ -475,6 +505,8 @@ def test_train_obeys_the_pilot_stop_rule(
     else:
         assert "--device cuda" in result.err and "stop rule" not in result.err
         assert verdict["passed"] and verdict["measured"]["better"] == 6
+    assert verdict["yield_criterion"] == {"name": "min_pairs", "threshold": 11}
+    assert verdict["measured"]["pairs_per_scored_prompt"] == n_pairs / 40
 
 
 def test_the_stop_rule_is_only_reported_when_not_enforced(

@@ -55,6 +55,7 @@ video on the GPU or scores a given video on the CPU.
 | `scene-stats` | Per-clip detection and depth errors, per-scene tables and scene-bootstrap differences between two extractor configurations |
 | `results` | Collects the reported numbers of a calibration chain (the stored output directory of a calibration-chain runner that is no longer in the repository) and an agreement run into `results.md` and `results.json`, each value with its source and estimates marked |
 | `final-table` | The final run's checks and closing table: no weight-0 check can make a clip abstain (`preflight`), every active check of an evaluation got its input (`inputs`), and `final_table.{md,json}` with one row per closing criterion (`build`) |
+| `report` | Publication figures of a finished final run: one grayscale vector PDF per figure from the outputs the run wrote, texts from a labels TOML (`figures`; needs matplotlib, see the `figures` extra) |
 | `doctor` | Effective configuration, paths, lock and package versions |
 
 Runs on the university H200 use the scripts in `scripts/h200/`: on the GPU, timing, fine-tuning,
@@ -74,10 +75,13 @@ is set in the `[container]` table, see `configs/local.example.toml`).
 uv sync                                   # default groups: dev, cpu (CPU PyTorch), perception, data
 uv sync --no-default-groups --group dev   # light: core + dev tools only
 uv sync --no-default-groups --group dev --group cu128 --group perception --group generation --group data   # CUDA 12.8
+uv sync --no-default-groups --group dev --extra figures   # light, plus matplotlib for `report figures`
 cp configs/local.example.toml configs/local.toml   # machine-local overrides (ignored by git)
 ```
 
-`generation` (diffusers, peft) is only needed for Wan2.1 generation and fine-tuning. `cpu` and
+`generation` (diffusers, peft) is only needed for Wan2.1 generation and fine-tuning. The
+`figures` extra (matplotlib) is only needed for `report figures`; the `perception` group already
+brings matplotlib, so the default install draws them too. `cpu` and
 `cu128` are conflicting groups with their own PyTorch indexes; `uv.lock` covers both. Use `uv run
 --no-sync` so uv does not install the default groups behind your back; installs are heavy jobs and
 run under the lock (`flock <lock> uv sync ...`).
