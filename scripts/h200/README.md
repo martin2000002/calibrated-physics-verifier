@@ -110,7 +110,7 @@ bash scripts/h200/run_finetune.sh                                # beta grid, tr
 ```
 
 1. `smoke_finetune.sh`: the `fast` profile on the campaign `wan21_smoke`, with
-   `finetune.prompts.n_train=8` and `val_fraction=0.5` (two prompts per family, so the per-family
+   `prompt_sets.wan21_v1.n_train=8` and `val_fraction=0.5` (two prompts per family, so the per-family
    val split keeps one of each), `finetune.candidates.k_train=4`, the provisional scorer and
    relaxed pair rules (`min_margin`, `min_motion`, `sigma_k` and `min_motion_ratio` at 0, no
    object-count requirement, `max_pairs_per_prompt=2`); then 5 training steps, a check that the
@@ -219,7 +219,13 @@ PHYSVERIFY_ITERATION_ID=it0-baseline PHYSVERIFY_ITERATION_EXPECT_COMMIT=<head> \
 only: `extract run`, `diagnose stages --write-profile` (the iteration's own error profile),
 `extract run` again (lifting reads the new profile), `calibrate stage-sigma` and `calibrate
 dev-score --level both`, the development metric (the monotonicity of the full calib fit and the
-informedness of out-of-fold decisions per check, the out-of-fold AUROC of the clip score).
+informedness of out-of-fold decisions per check, the out-of-fold AUROC of the clip score) and,
+per stratum of that fit, each check's rule 1.1 reading and weight in the graded score B1.
+Steps 1 and 3 also extract each extension the calibration reads, as `run_query.py
+calib-extensions` lists it once per iteration in `extensions.txt` (in precise, the default, the
+committed extension store, below, with `--set dataset.version=VERSION` before `extract run`;
+without stores, as in fast, `calib_f3_extra`, the R3b subset of the configured version); a resume
+that lists other extensions exits 2.
 Everything lands in `$PHYSVERIFY_H200_ROOT/iterations/<id>-<device>/` (calibration directory,
 runs, heavy lock, `devscore.json`, the full calib fit `calibration.json`, `summary.md`).
 `PHYSVERIFY_ITERATION_PROFILE` (default `precise`) picks the sampling profile, which also fixes the
@@ -248,15 +254,16 @@ empty, so a cache miss fails instead of computing on a GPU nobody locked.
 
 `PHYSVERIFY_ITERATION_WORKERS` (default 1) is `runtime.workers`: `diagnose stages` and
 `calibrate stage-sigma` measure the clips, and `calibrate dev-score` verifies them, in that many
-forked processes and gather them in clip order, so every output is the one-worker output. Above
-one worker the script sets `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `OPENBLAS_NUM_THREADS` to 1
-and `DD_INSTRUMENT_SERVICE_WITH_APM=false`, so the parent forks with a single thread and workers
-times BLAS threads stays within the worker count (the launcher below sets BLAS to 1 thread in
-any case; torch takes `runtime.threads` explicitly). A cuda range that mixes steps 1-3 with 4-5
-exits 2 (`_common.sh` `use_step_device`, `use_workers`). Take the count from the server's `~/work/scratch/cpu_workers.sh` (not in this repository) right
-before each half, so it follows the load of other users, and run under `nice -n 10`; steps 1-3 go
-through the server's GPU slot launcher (`~/work/scratch/gpu_slot.sh TAG cmd...`, not in this
-repository; it takes the GPU lock and sets `CUDA_VISIBLE_DEVICES`):
+forked processes and gather them in clip order, so every output is the one-worker output. Above one
+worker the script sets `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `OPENBLAS_NUM_THREADS` to 1 and
+`DD_INSTRUMENT_SERVICE_WITH_APM=false`, so the parent forks with a single thread and workers times
+BLAS threads stays within the worker count (the launcher below sets BLAS to 1 thread in any case;
+torch takes `runtime.threads` explicitly). A cuda range that mixes steps 1-3 with 4-5 exits 2
+(`_common.sh` `use_step_device`, `use_workers`). Take the count from the server's
+`~/work/scratch/cpu_workers.sh` (not in this repository) right before each half, so it follows the
+load of other users, and run under `nice -n 10`; steps 1-3 go through the server's GPU slot launcher
+(`~/work/scratch/gpu_slot.sh TAG cmd...`, not in this repository; it takes the GPU lock and sets
+`CUDA_VISIBLE_DEVICES`):
 
 ```sh
 export PHYSVERIFY_ITERATION_ID=<id> PHYSVERIFY_ITERATION_EXPECT_COMMIT=<head> \
@@ -271,21 +278,169 @@ export PHYSVERIFY_ITERATION_ID=<id> PHYSVERIFY_ITERATION_EXPECT_COMMIT=<head> \
 
 A rehearsal on a few calib clips sets `PHYSVERIFY_ITERATION_CLIPS_FILE` (calib ids only, checked
 against the listing): every step passes them as `--clips`, so `stage-sigma` and `dev-score` drop
-the `calib_f3_extra` extension and the result is not an iteration. Its `calibration.json` records
-the population a fit without `--clips` would take (`dataset.population_hash`) beside the one it
-took (`dataset.clip_ids_hash`); `freeze_query.py select` (the freeze) and `candidate`
-(`run_dev_b.sh`) refuse it unless the two are equal.
-`PHYSVERIFY_ITERATION_EXTENSION_LIMIT=N` (only with a clip list) extracts the first N extension
-clips in steps 1 and 3, none with 0. Without either variable the iteration is unchanged.
+every extension (R3b's) and the result is not an iteration. Its `calibration.json` records the
+population a fit without `--clips` would take (`dataset.population_hash`) beside the one it took
+(`dataset.clip_ids_hash`); `freeze_query.py select` (the freeze) and `candidate` (`run_dev_b.sh`)
+refuse it unless the two are equal. `PHYSVERIFY_ITERATION_EXTENSION_LIMIT=N` (only with a clip list)
+extracts the first N clips of each extension in steps 1 and 3 (listed once in
+`extension_clips.<subset>.txt`), none with 0. Without either variable the iteration is unchanged.
+
+### Calibration extension stores
+
+`calibration.extension_stores` names other rendered versions of the calibration dataset whose
+calib clips count only for some checks (`checks_only`). A store's checks run on its own manifests,
+with its own cache identity, and its rows, sigma pairs and out-of-fold rows are relabelled
+`<version>/<id>`, so no id collides with the base's. An `exclusive` store fits its checks alone: a
+`checks_only` subset of the base whose checks it covers is superseded (not read; `calibrate`
+prints `superseded by`), and one it covers only in part is refused. Empty, the calibration is the
+one without stores, byte for byte. The precise profile, the one the store was rendered with,
+declares the store of the second R3b recipe; fast declares none:
+
+```toml
+[calibration.profiles.precise]
+extension_stores = [
+    { version = "calib-f3-extra-v2", subset = "calib_f3_extra_v2", checks_only = ["R3b"], exclusive = true },
+]
+```
+
+or, before the subcommand, `--set 'calibration.extension_stores=[{version="calib-f3-extra-v2",
+subset="calib_f3_extra_v2", checks_only=["R3b"], exclusive=true}]'`; `--set
+calibration.extension_stores=[]` drops them. The store's `plan.json` holds the recipe it was
+rendered with (its `config_hash`), so reading it needs no override. It is extracted at its
+version, with the error profile of the chain that will read it:
+
+```sh
+uv run --no-sync physverify --profile precise --device cuda --set dataset.version=calib-f3-extra-v2 \
+    extract run --dataset kubric_synthetic --subset calib_f3_extra_v2
+```
+
+`run_query.py [--profile P] [--set K=V]... calib-extensions` prints the `SUBSET VERSION` lines the
+launchers extract: `calib_f3_extra_v2 calib-f3-extra-v2` alone in precise (the default), with
+the committed store, and `calib_f3_extra -` in fast or with `--set calibration.extension_stores=[]`
+(`-`, the configured version). The iteration extracts each line in steps 1 and 3 and notes each
+store's `plan.json` sha256 in step 5, `run_freeze.sh` step 2 extracts them after
+the calib clips, and the second run's preflight (`final_run.sh`) stops when the calibration reads
+a store without a `CALIB_PLAN_SHA` pin and notes a pinned store it does not read (the fallback). A
+store clip without inputs stops `calibrate` with the `extract run` to run; `calibrate fit
+--from-run` refuses stores; a fit with `--clips` and the development sets never read them.
+
+#### Checking a store from the cache
+
+Two readings of `calibrate dev-score --level both`, both from the cache on the CPU with the error
+profile and stage sigma of the adopted iteration (`it6-v3final-cuda/calibration/`, the files
+`final-v3` froze): the base commit against the commit that adds the stores without declaring one
+(the default stays the same), and the commit under test without and with the store (what the
+store changes). The
+store must already be extracted into the cache named here; a stage missing from it is computed and
+written there (`camera_motion` goes to the cache directory itself), so it is never the cache of a
+set that has to stay unchanged. `config_hash` covers every path, the runtime and the
+configuration, so every run shares one environment and the workers are counted once:
+
+```sh
+source "$PHYSVERIFY_H200_ROOT/env.sh"
+R=$PHYSVERIFY_H200_ROOT S=$PHYSVERIFY_H200_ROOT/scratch/store-check
+mkdir -p "$S/calibration"
+cp "$R/iterations/it6-v3final-cuda/calibration/"{stage_errors.precise.json,stage_sigma.json} \
+    "$S/calibration/"
+export PHYSVERIFY__PATHS__DATA_DIR=$R/kubric-data PHYSVERIFY__PATHS__CACHE_DIR=<cache> \
+    PHYSVERIFY__PATHS__WEIGHTS_DIR=$R/Repo/data/weights PHYSVERIFY__PATHS__VENDOR_DIR=$R/Repo/data/vendor \
+    PHYSVERIFY__PATHS__HF_HOME=$R/.cache/huggingface PHYSVERIFY__PATHS__CALIBRATION_DIR=$S/calibration \
+    PHYSVERIFY__PATHS__RUNS_DIR=$S/runs PHYSVERIFY__PATHS__ANNOTATIONS_DIR=<one checkout>/annotations \
+    PHYSVERIFY__RUNTIME__HEAVY_LOCK=$S/heavy.lock PHYSVERIFY__RUNTIME__WORKERS=$(~/work/scratch/cpu_workers.sh) \
+    CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+    DD_INSTRUMENT_SERVICE_WITH_APM=false
+# devscore NAME [GLOBAL OPTION...], in a checkout: devscore.json, devscore_oof.json and the full
+# calib fit calibration.json in $S/NAME, the log beside them.
+devscore() {
+    mkdir -p "$S/$1"
+    nice -n 10 uv run --no-sync physverify --profile precise --device cuda --set runtime.threads=16 \
+        "${@:2}" calibrate dev-score --dataset kubric_synthetic --subset full --level both \
+        --out "$S/$1/devscore.json" >"$S/$1/devscore.log" 2>&1 || { tail "$S/$1/devscore.log"; return 1; }
+    local fit
+    fit="$(sed -n 's/^calibration: \(.*\) (full calib fit)$/\1/p' "$S/$1/devscore.log")"
+    cp "$fit" "$(dirname "$fit")/devscore_oof.json" "$S/$1/"
+}
+```
+
+With the extension store switched off (`--set calibration.extension_stores=[]` under precise, or
+any profile that lists none), `devscore base` in a checkout of the base commit and `devscore head`
+in one of the commit under test (each `uv sync --frozen`), at the same configuration, write three
+files that are equal without the keys that name the run. With the store on, the precise R3b
+population differs from the base commit's and only the other eight checks compare.
+
+```sh
+strip='walk(if type == "object" then del(.created_utc, .run_id, .commit) else . end)'
+for f in calibration.json devscore.json devscore_oof.json; do
+    cmp <(jq -S "$strip" "$S/base/$f") <(jq -S "$strip" "$S/head/$f") && echo "$f: equal"
+done
+```
+
+What the store changes, in the commit under test: `devscore without --set
+'calibration.extension_stores=[]'` and `devscore with --set '<the store above>'`; `grep '^extension
+' "$S/with/devscore.log"` shows `calib_f3_extra` superseded and the store's clips and scenes.
+`calibrate compare-devscore` refuses two runs whose labelled clips differ, and R3b's do, so the
+other eight checks and the population of the clip score are compared with `jq` and `cmp`, and R3b
+is reported as not comparable:
+
+```sh
+c=R3b
+dev='[.levels[] | {level, profile, checks: (.checks | del(.[$c])),
+    population: ([.auroc_cv, .auroc_cv_operational] | map({n_positive, n_negative}))}]'
+fit='[.strata[] | {level, profile, checks: (.checks | del(.[$c])), population: (.aggregate
+    | {n_clean_scenes, n_perturbed_clips, n_positive: .auroc.n_positive, n_negative: .auroc.n_negative})}]'
+oof='[.levels[] | {level, clips: [.aggregate[].clip_id], checks: (.checks | del(.[$c]))}]'
+for p in "devscore.json:$dev" "calibration.json:$fit" "devscore_oof.json:$oof"; do
+    f=${p%%:*} q=${p#*:}
+    cmp <(jq -S --arg c "$c" "$q" "$S/without/$f") <(jq -S --arg c "$c" "$q" "$S/with/$f") \
+        && echo "$f: the other checks and the population are equal"
+done
+```
+
+`calibrate dev-score` prints, after the metric lines (so `summary.md` keeps them too), one block
+per stratum of its full calib fit: `<level>/<profile>: rule 1.1 keeps N/M (...); B1 top C`, then
+per check `  C rule 1.1 kept|excluded (reason); weight; tau_b low; B1 weight (monotonicity
+weight)`, rule 1.1 read through the gate `exclusions decide` uses (`app/devscore_rules.py`). The
+same from the files, for R3b in each run and level: rule 1.1 as `exclusions decide` reads the
+artifact (reason, weight, tau_b CI low; `calibration/exclusions/decision.py`, assuming the
+stratum opens), its weight in the graded score B1 (max(0, tau_b CI low) over the checks with status ok and a tau, normalised by the
+largest: `finetune/scorers/graded.py` `stratum_weights`), the largest one and the others' weights,
+which change only when R3b becomes the largest; then its out-of-fold `j_cv` and monotonicity,
+and its store rows (positives with an event have a flag; scored rows have a value):
+
+```sh
+cat >"$S/r3b.jq" <<'EOF'
+.strata[] | .checks as $all
+| ($all | with_entries(select(.value.status == "ok" and .value.tau != null)
+    | .value = ([.value.monotonicity.ci.low // 0, 0] | max))) as $raw
+| ([$raw[]] | max // 0) as $top | $all[$c] as $x
+| (if $x.status == "ok" then $x.weight.value else 0 end) as $w
+| {level, check: $c, status: $x.status, n_clean_scenes: $x.n_clean_scenes, tau: $x.tau,
+   weight: $w, kendall_tau_b_low: $x.monotonicity.ci.low,
+   rule_1_1: (if $x == null then "not_in_stratum" elif ($w > 0 | not) then "weight_not_positive"
+       elif ($x.monotonicity.ci.low == null or ($x.monotonicity.ci.low > 0 | not))
+       then "kendall_tau_b_low_not_positive" else "kept" end),
+   b1_top: ($raw | to_entries | max_by(.value) | .key? // null), b1_top_raw: $top,
+   b1_weight: (if $top > 0 then ($raw[$c] // 0) / $top else 0 end),
+   b1_others: ($raw | del(.[$c]) | map_values(if $top > 0 then . / $top else 0 end))}
+EOF
+for run in without with; do
+    jq -c --arg c R3b -f "$S/r3b.jq" "$S/$run/calibration.json"
+    jq -c --arg c R3b '.levels[] | {level, j_cv: .checks[$c].j_cv, h1: .checks[$c].h1 | {kendall_tau_b, ci}}' \
+        "$S/$run/devscore.json"
+    jq -c --arg c R3b '.levels[] | {level, rows: (.checks[$c] | group_by(.role) | map({role: .[0].role,
+        n: length, scored: map(select(.value != null)) | length, event: map(select(.flag != null)) | length}))}' \
+        "$S/$run/devscore_oof.json"
+done
+```
 
 ### Line-of-sight R5 (arm `k`)
 
-The arm `k` of `perception_arms.tsv` runs the precise profile with depth `vda_large` and R5a and
-R5b on the line-of-sight GLS (`checks/variants/r5a_line_of_sight.py`, `r5b_line_of_sight.py`). It
-is an arm, not a profile: a profile name is part of every error-profile entry and cache key, so a
-separate one would not share them. `PHYSVERIFY_ITERATION_ARM=k` runs it
-through `run_perception_iteration.sh`, `run_dev_b.sh` replays it from the iteration's
-`CHAIN_ARM`, and by hand each of its swaps goes as `--set` after `--profile precise`.
+The arm `k` of `perception_arms.tsv` runs the precise profile with depth `vda_large` and R5a and R5b
+on the line-of-sight GLS (`checks/variants/r5a_line_of_sight.py`, `r5b_line_of_sight.py`). It is an
+arm, not a profile: a profile name is part of every error-profile entry and cache key, so a separate
+one would not share them. `PHYSVERIFY_ITERATION_ARM=k` runs it through
+`run_perception_iteration.sh`, `run_dev_b.sh` replays it from the iteration's `CHAIN_ARM`, and by
+hand each of its swaps goes as `--set` after `--profile precise`.
 
 `los_tilt` reports in `accel_tilt_chi2_4`, so the arm also sets the provisional tau (13.28, the a
 priori chi-square(4) 0.99 quantile, not fitted) and moves the units of the precise R5a tau and
@@ -301,19 +456,18 @@ PHYSVERIFY_DEV_B_ITERATION_DIR=<iteration directory> PHYSVERIFY_DEV_B_EXPECT_COM
 
 `run_dev_b.sh [FROM [TO]]` reads a completed iteration on the two sets of
 `calibration.development_sets`, which the calib-only commands read as calib and the sealed guard
-does not count as looks: on `kubric_fresh` at its development version (`--set
-kubric_fresh.version`; `PHYSVERIFY_DEV_B_FRESH_VERSION` names it when several are declared) and on
-the listed clips, the error profile, relift, `stage-sigma` and `dev-score --level both`, under
-`<dir>/fresh/`; on `kubric_synthetic` at its
-development version (`--set dataset.version`, the iteration's error profile) `extract run` and
-`calibrate evaluate --score-all-clips --no-real` with the iteration's `calibration.json`, under
-`<dir>/hdri/`. It runs on the iteration's device and profile, with no `PHYSVERIFY_UNSEAL` and no
-variable outside its own; `PHYSVERIFY_DEV_B_DRY_RUN=1` runs the startup checks and `doctor` and
-prints the commands without running them, with no GPU visible. The output defaults to
-`<iteration>/dev-b/`. `PHYSVERIFY_DEV_B_WORKERS` is `runtime.workers`, as in the iteration. Steps
-1, 2 and 5 may run a model and 3, 4 and 6 only read the cache, so a cuda reading runs `1 2` and
-`5 5` through the GPU slot launcher and `3 4` and `6 6` without it, with `CUDA_VISIBLE_DEVICES`
-empty; a cuda range that mixes both kinds exits 2.
+does not count as looks: on `kubric_fresh` at its development version (`--set kubric_fresh.version`;
+`PHYSVERIFY_DEV_B_FRESH_VERSION` names it when several are declared) and on the listed clips, the
+error profile, relift, `stage-sigma` and `dev-score --level both`, under `<dir>/fresh/`; on
+`kubric_synthetic` at its development version (`--set dataset.version`, the iteration's error
+profile) `extract run` and `calibrate evaluate --score-all-clips --no-real` with the iteration's
+`calibration.json`, under `<dir>/hdri/`. It runs on the iteration's device and profile, with no
+`PHYSVERIFY_UNSEAL` and no variable outside its own; `PHYSVERIFY_DEV_B_DRY_RUN=1` runs the startup
+checks and `doctor` and prints the commands without running them, with no GPU visible. The output
+defaults to `<iteration>/dev-b/`. `PHYSVERIFY_DEV_B_WORKERS` is `runtime.workers`, as in the
+iteration. Steps 1, 2 and 5 may run a model and 3, 4 and 6 only read the cache, so a cuda reading
+runs `1 2` and `5 5` through the GPU slot launcher and `3 4` and `6 6` without it, with
+`CUDA_VISIBLE_DEVICES` empty; a cuda range that mixes both kinds exits 2.
 
 ### Sealed sets
 
@@ -378,8 +532,7 @@ in this repository) with the freeze's configs and the base `checks.toml`, the ba
 `PHYSVERIFY_UNSEAL_REPEAT=1`, and must leave no `meta.json` in its overlay. It runs on the device
 its own chain was calibrated with, not on the freeze's: the base's `state.env` (`CHAIN_DEVICE`,
 `CHAIN_PROFILE`) must agree with its calibration run's `run.json`, and a base without `state.env` is
-refused.
-`PHYSVERIFY_FINAL_DRYRUN=1` is the rehearsal: `$F`, the data, the cache and its own ledger
+refused. `PHYSVERIFY_FINAL_DRYRUN=1` is the rehearsal: `$F`, the data, the cache and its own ledger
 (`PHYSVERIFY__SEALED__LEDGER`) under `$PHYSVERIFY_H200_ROOT/scratch`, a seed other than the
 freeze's, never `kubric_synthetic_eval`, and, for the new real control,
 `PHYSVERIFY__PHYSICS_IQ_VIEWS__VIEWS='["center"]'` and `PHYSVERIFY__OBJECTRON_STATIC__SPLIT=train`.
@@ -405,19 +558,20 @@ bash scripts/h200/run_human_agreement.sh test   # runs once
 Two phases a person runs in turn, on the CPU (`--profile precise --device cpu`, the cache keys of
 the VideoPhy clips) through `$PHYSVERIFY_AGREEMENT_PYTHON`, with no `uv` and no GPU. `dev` fetches,
 extracts and verifies the dev subset and freezes the rule, gate and cut into the pre-registration;
-`test` does the same on the test subset and runs the one pre-registered `agreement compare --rule
-calibrated`. With `PHYSVERIFY_AGREEMENT_FREEZE` it reads the freeze manifest (`freeze.json` of
-`run_freeze.sh`); without it, the CPU calibration chain in `PHYSVERIFY_AGREEMENT_CHAIN_DIR`, the
-stored output directory of a calibration-chain runner that is no longer in the repository (default:
-`CHAIN_ROOT` of `_common.sh`, under `$PHYSVERIFY_H200_ROOT`). `test` refuses once any comparison is
-logged, also through the list of test logs in `$PHYSVERIFY_H200_ROOT/h2-test-ledger.txt`, and `dev`
-refuses on the same evidence. A pre-registration with a calibration gate makes the study not
-evaluable with the calibrated rule; `test` then needs `PHYSVERIFY_AGREEMENT_ACCEPT_NOT_EVALUABLE=1`.
-Output goes to `PHYSVERIFY_AGREEMENT_DIR` (default `$PHYSVERIFY_H200_ROOT/h2`). `prefetch` fetches and
-extracts the dev subset only, with its runs and bookkeeping in `<dir>/prefetch/` (never under
+`test` does the same on the test subset and runs the one pre-registered
+`agreement compare --rule calibrated`. With `PHYSVERIFY_AGREEMENT_FREEZE` it reads the freeze
+manifest (`freeze.json` of `run_freeze.sh`); without it, the CPU calibration chain in
+`PHYSVERIFY_AGREEMENT_CHAIN_DIR`, the stored output directory of a calibration-chain runner that is
+no longer in the repository (default: `CHAIN_ROOT` of `_common.sh`, under `$PHYSVERIFY_H200_ROOT`).
+`test` refuses once any comparison is logged, also through the list of test logs in
+`$PHYSVERIFY_H200_ROOT/h2-test-ledger.txt`, and `dev` refuses on the same evidence. A
+pre-registration with a calibration gate makes the study not evaluable with the calibrated rule;
+`test` then needs `PHYSVERIFY_AGREEMENT_ACCEPT_NOT_EVALUABLE=1`. Output goes to
+`PHYSVERIFY_AGREEMENT_DIR` (default `$PHYSVERIFY_H200_ROOT/h2`). `prefetch` fetches and extracts the
+dev subset only, with its runs and bookkeeping in `<dir>/prefetch/` (never under
 `PHYSVERIFY_AGREEMENT_DATA`), so that the dev preflight finds its clip cached; an uncached dev
-preflight prints that command. Unlike the freeze,
-iteration and final runners, this script keeps its own startup checks instead of `_guards.sh`.
+preflight prints that command. Unlike the freeze, iteration and final runners, this script keeps its
+own startup checks instead of `_guards.sh`.
 
 ## Generator comparison
 
@@ -460,16 +614,17 @@ bash scripts/h200/run_finetune_chain.sh review --better N        # then `all` ag
 bash scripts/h200/run_finetune_chain.sh status
 ```
 
-`run_finetune_chain.sh` chains the fine-tuning and comparison steps above (`run_finetune_chain.sh steps` lists them):
-train and dev rescored under the frozen calibration, pairs, beta grid (the stop rule), training,
-selection, the AutoEval gate and dev judge, the freeze, eval generation and scores, the eval judge,
-`compare` and the demo scenes. Each GPU step runs alone through `PHYSVERIFY_FT_GPU_SLOT` (default
-`$PHYSVERIFY_H200_ROOT/scratch/gpu_slot.sh`) under `nice -n 10`. The run's directory
-(`PHYSVERIFY_FT_DIR`, default `$PHYSVERIFY_H200_ROOT/finetune-chain`) keeps `steps.tsv`; `all` skips the
-steps with exit 0, and the gate and judge steps once they ran, pass or fail (a verifier-only
-verdict). Exit 3: the stop rule only waits for the hand review. Exit 4: it fired for another reason
-(the comparison is not evaluable; nothing of eval is scored). `PHYSVERIFY_FT_SET` holds
-`KEY=VALUE` overrides of every call (the scorer or pair rule); a rerun of the same directory must keep them, the calibration,
+`run_finetune_chain.sh` chains the fine-tuning and comparison steps above
+(`run_finetune_chain.sh steps` lists them): train and dev rescored under the frozen calibration,
+pairs, beta grid (the stop rule), training, selection, the AutoEval gate and dev judge, the freeze,
+eval generation and scores, the eval judge, `compare` and the demo scenes. Each GPU step runs alone
+through `PHYSVERIFY_FT_GPU_SLOT` (default `$PHYSVERIFY_H200_ROOT/scratch/gpu_slot.sh`) under
+`nice -n 10`. The run's directory (`PHYSVERIFY_FT_DIR`, default
+`$PHYSVERIFY_H200_ROOT/finetune-chain`) keeps `steps.tsv`; `all` skips the steps with exit 0, and
+the gate and judge steps once they ran, pass or fail (a verifier-only verdict). Exit 3: the stop
+rule only waits for the hand review. Exit 4: it fired for another reason (the comparison is not
+evaluable; nothing of eval is scored). `PHYSVERIFY_FT_SET` holds `KEY=VALUE` overrides of every call
+(the scorer or pair rule); a rerun of the same directory must keep them, the calibration,
 `PHYSVERIFY_FT_STOP_RULE_DEVIATION` and the commit.
 
 ## Demo
@@ -482,8 +637,8 @@ bash scripts/h200/run_demo.sh run --prompt "..." --query ball --video clip.mp4  
 ```
 
 With `--video` and no GPU (`nvidia-smi -L` lists none) the script scores the given video with
-`--device cpu`, which is slow but valid; with a GPU it keeps `--device cuda`. `scenes` and the
-generating `run` exit 2 without a GPU.
+`--device cpu`, which is slow and, with a calibration fitted on cuda, falls back to the provisional
+rule; with a GPU it keeps `--device cuda`. `scenes` and the generating `run` exit 2 without a GPU.
 
 Each video gets `<out>/<prompt_id>__<model_tag>/{report.json,report.md,overlay.mp4}`; `scenes`
 adds `<prompt_id>/side_by_side.mp4` and `scenes.md`. `<out>` is `PHYSVERIFY_DEMO_OUT` (default
@@ -492,5 +647,21 @@ never to the comparison's; `scenes` exits 2 until `h3/preregistration.json` exis
 video is missing. `scenes` scores with `finetune.scorer` only, never the provisional fallback, and
 exits 2 when that scorer is unavailable or its label is not the `rule_label` frozen in the
 pre-registration (then refreeze). `run` and `report` fall back to the provisional rule, labelled as
-such, while `demo.allow_provisional` is on. `physverify demo report --results <dir>` rebuilds a
-report on CPU, for example once the calibrated rule replaces the provisional one.
+such, while `demo.allow_provisional` is on.
+
+`physverify demo report --results <dir>` rescores one report's stored check results under the active
+rule and redraws its overlay; it runs no perception. A calibration is usable only on the device it
+was fitted on, so with a calibration fitted on cuda a `--device cpu` rebuild falls back to the
+provisional rule (labelled as such), while `--device cuda` keeps the calibrated rule and still needs
+no GPU, since only stored results are scored. To redraw with the current overlay and keep every
+number as stored, use
+
+```sh
+physverify demo redraw --results <dir> --out <new dir>
+```
+
+It rescores nothing (S, the rule and the check rows stay as stored), so it needs neither the
+calibration nor a GPU. `<dir>` is one report directory or a whole demo output directory; for the
+latter it also rebuilds each prompt's `side_by_side.mp4` (one base and one fine-tuned report) and
+`scenes.md`. The videos name the arms base, fine-tuned or given video; the model tag
+(`lora-<sha12>`, `video-<sha12>`) stays in the report files.

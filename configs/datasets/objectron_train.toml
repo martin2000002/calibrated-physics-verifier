@@ -1,0 +1,13 @@
+# Development real set: the objectron_static selection rule (classes, bucket and license from
+# [sizing]) on the official train split, minus every video the size estimator looked at. Still
+# objects, moving camera; every clip is clean. A test split here is refused: it is the sealed
+# objectron_static population. seed 1 and per_class 6 are the values the existing Objectron train
+# development set (54 clips) was drawn with, so a fetch reproduces it id by id.
+[objectron_train]
+per_class = 6
+seed = 1
+seconds = 4.0
+max_video_mb = 40.0
+max_side = 1920
+retries = 3
+split = "train"

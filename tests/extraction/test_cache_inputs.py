@@ -1,4 +1,4 @@
-"""Clip inputs and the params filter in stage keys (review items 0a.2, 0a.3, 0a.4)."""
+"""Clip inputs and the params filter in stage keys."""
 
 from __future__ import annotations
 

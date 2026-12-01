@@ -20,6 +20,7 @@ from physverify.config.models import Settings
 from physverify.core.errors import UsageError
 from physverify.finetune.cache_claims import CacheGuard
 from physverify.finetune.layout import CampaignStore
+from physverify.finetune.pairs import Rescore
 from physverify.finetune.records import (
     CandidateRecord,
     CandidateScore,
@@ -259,9 +260,6 @@ def _score_chunk(
             str(checks),
         )
         write_record(store.score_path(record.model_tag, scorer.name, cid), score)
-
-
-Rescore = Callable[[CandidateScore, frozenset[str]], AggregateScore]
 
 
 def rescorer(scorer: AggregateScorer) -> Rescore:

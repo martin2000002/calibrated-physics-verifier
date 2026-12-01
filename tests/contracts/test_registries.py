@@ -30,11 +30,13 @@ ADDED_KINDS = frozenset(
         "camera_motion_estimators",
         "judges",
         "scorers",
+        "prompt_domains",
         "truth_measures",
         "check_variants",
         "centre_strategies",
         "event_gates",
         "event_scopes",
+        "figures",
     }
 )
 CLI_KIND = "commands"
@@ -66,12 +68,17 @@ ORDER: Mapping[str, tuple[str, ...]] = {
     ),
     "families": ("f1_projectile", "f2_bounce", "f3_collision", "f4_stack", "f5_contact"),
     "datasets": (
+        "idph_collision",
+        "idph_dev",
         "kubric_fresh",
         "kubric_fresh_ood",
         "kubric_fresh_blind",
         "kubric_synthetic",
         "local_video",
+        "objectron_fresh",
         "objectron_static",
+        "objectron_train",
+        "own_real",
         "physics_iq",
         "physics_iq_views",
         "pisa_real",
@@ -108,6 +115,7 @@ ORDER: Mapping[str, tuple[str, ...]] = {
         "R4_size/v3",
         "R4_size/v3_window_depth",
         "R4_size/v3_window_depth_unoccluded",
+        "R5a/image_gravity",
         "R5a/los_tilt",
         "R5a/whitened",
         "R5b/los_ballistic",
@@ -133,6 +141,14 @@ ORDER: Mapping[str, tuple[str, ...]] = {
         "kubric_render",
         "verify_checks",
         "wan21_generate",
+    ),
+    "figures": (
+        "aggregate_auroc",
+        "check_detection",
+        "pair_accuracy",
+        "real_false_alarms",
+        "risk_coverage",
+        "stage_attribution",
     ),
 }
 
@@ -188,6 +204,7 @@ COMMAND_ORDER = (
     "extract",
     "final-table",
     "finetune",
+    "report",
     "results",
     "scene-stats",
     "selective-risk",

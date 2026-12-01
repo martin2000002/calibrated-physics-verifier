@@ -1,4 +1,4 @@
-"""F2: the verifier's size knowledge never comes from the synthetic generator's size table."""
+"""The verifier's size knowledge never comes from the synthetic generator's size table."""
 
 from __future__ import annotations
 

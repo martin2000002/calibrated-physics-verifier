@@ -9,6 +9,7 @@ import typer
 
 from physverify.app import extraction
 from physverify.cli.context import app_context, heavy_command
+from physverify.cli.options import ClipsOption
 from physverify.core.errors import EXIT_ERROR
 
 NAME = "extract"
@@ -23,7 +24,7 @@ app = typer.Typer(
 def run(
     ctx: typer.Context,
     dataset: Annotated[str, typer.Option(help="Dataset name.")],
-    clips: Annotated[list[str] | None, typer.Option(help="Clip ids (repeatable).")] = None,
+    clips: ClipsOption = None,
     gt: Annotated[list[str] | None, typer.Option(help="Stages replaced by ground truth.")] = None,
     fps: Annotated[float | None, typer.Option(help="Target sampling fps.")] = None,
     max_side: Annotated[int | None, typer.Option(help="Longest frame side in pixels.")] = None,

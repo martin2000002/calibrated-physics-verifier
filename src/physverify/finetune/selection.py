@@ -2,10 +2,9 @@
 
 Each checkpoint is compared with the base model on the same ``dev`` candidates (same seeds): the
 paired difference of the scores re-computed on the checks decided in both members of each
-(checkpoint, base) candidate pair, as the pairs are judged, with a normal
-interval. A
-checkpoint whose abstention rate rises or whose motion drops past the limits is
-``suspected_hacking`` and is never chosen.
+(checkpoint, base) candidate pair, as the pairs are judged, with a normal interval. A checkpoint
+whose abstention rate rises or whose motion drops past the limits is ``suspected_hacking`` and is
+never chosen.
 """
 
 from __future__ import annotations

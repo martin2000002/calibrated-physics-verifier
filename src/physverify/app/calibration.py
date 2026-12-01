@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 
 from physverify.app.context import AppContext
+from physverify.app.devscore_rules import rule_lines
 from physverify.app.diagnosis import diagnosis_context
 from physverify.app.sealing import Selection, guard_sealed
 from physverify.app.services import (
@@ -27,19 +28,24 @@ from physverify.calibration.development import (
     require_all_clips_scorable,
 )
 from physverify.calibration.evaluate import EvaluationMeta, evaluate
-from physverify.calibration.extension import with_population
+from physverify.calibration.extension import Extension, with_population
+from physverify.calibration.extension_store import (
+    calib_extension,
+    calib_meta,
+    population,
+    require_no_stores,
+    store_run,
+)
 from physverify.calibration.fit import FitInputs, fit_calibration
 from physverify.calibration.oof import DEVSCORE_OOF_FILE
 from physverify.calibration.report import EVALUATION_FILE, EVALUATION_MD, evaluation_markdown
 from physverify.calibration.session import (
     Session,
     artifact_at,
-    calib_extension,
     dataset_ref,
     evaluation_inputs,
     fit_clips,
     fit_level_data,
-    fit_meta,
     levels_of,
     live_reports,
     primary_scope,
@@ -80,11 +86,7 @@ from physverify.synth.plan import family_of
 from physverify.synth.scene_scope import scene_of
 from physverify.verification.check_routes import check_routing, still_camera_settings
 from physverify.verification.check_set import CHECKS_SECTION, ChecksSettings, build_checks
-from physverify.verification.inputs import (
-    InputSource,
-    OracleSource,
-    refuse_heavy,
-)
+from physverify.verification.inputs import InputSource, OracleSource, refuse_heavy
 from physverify.verification.policies.raw import RawPolicy
 from physverify.verification.runner import VerificationRunner
 from physverify.verification.sweep import units_of
@@ -122,6 +124,7 @@ def fit_artifact(
     name = picked.subset or cal.subset
     levels: tuple[InputLevel, ...]
     if from_run:
+        require_no_stores(session, source)
         read = run_reports(session, source, from_run)
         guard([Selection(source.name, None, read.clips)], None)
         reports = with_oracle(session, source, read)
@@ -134,12 +137,12 @@ def fit_artifact(
         base = fit_clips(source, name, picked.clips or ())
         extension = calib_extension(session, source, base, picked.clips or ())
         chosen = [*base, *extension.clips]
-        guard([Selection(source.name, name, tuple(chosen))], None)
+        guard(_selections(source, name, chosen, extension), None)
         reports = live_reports(session, source, chosen, levels)
-    data = fit_level_data(session, source, reports, levels, no_sigma, extension)
-    meta = fit_meta(session, source, extension.label(name, reports.clips), reports.clips)
-    checks = [u.check_id for u in session.check_units()]
-    meta = with_population(meta, source, fit_clips(source, name, ()), checks)
+    stored = store_run(session, extension, levels, no_sigma)
+    data = fit_level_data(session, source, reports, levels, no_sigma, extension, stored)
+    meta = calib_meta(session, source, name, extension, reports, stored)
+    meta = with_population(meta, population(session, source, fit_clips(source, name, ())))
     artifact = fit_calibration(FitInputs(data, session.check_units(), meta), session.config)
     path = out or default_artifact_path(context.settings)
     publish_fit(session, path, artifact.to_json())
@@ -168,12 +171,12 @@ def score_devscore(
     extension = calib_extension(session, source, base, picked.clips or ())
     chosen = [*base, *extension.clips]
     require_calib(chosen)
-    guard([Selection(source.name, name, tuple(chosen))], None)
+    guard(_selections(source, name, chosen, extension), None)
     reports = live_reports(session, source, chosen, levels)
-    data = fit_level_data(session, source, reports, levels, no_sigma, extension)
-    meta = fit_meta(session, source, extension.label(name, reports.clips), reports.clips)
-    checks = [u.check_id for u in session.check_units()]
-    meta = with_population(meta, source, calib_clips(source, name, (), cal), checks)
+    stored = store_run(session, extension, levels, no_sigma)
+    data = fit_level_data(session, source, reports, levels, no_sigma, extension, stored)
+    meta = calib_meta(session, source, name, extension, reports, stored)
+    meta = with_population(meta, population(session, source, calib_clips(source, name, (), cal)))
     result = dev_score(data, session.check_units(), meta, session.config, family_of)
     run_dir = session.run.run_dir
     text = result.report.to_json()
@@ -183,7 +186,7 @@ def score_devscore(
     write_text_atomic(run_dir / DEVSCORE_OOF_FILE, result.oof.to_json())
     write_text_atomic(run_dir / cal.artifact, result.artifact.to_json())
     echo(f"calibration: {run_dir / cal.artifact} (full calib fit)")
-    for line in devscore_lines(result.report):
+    for line in (*devscore_lines(result.report), *rule_lines(context, run_dir / cal.artifact)):
         echo(line)
 
 
@@ -329,6 +332,14 @@ def calibration_session(context: AppContext, echo: Echo, err: Echo) -> Session:
         echo=echo,
         err=err,
     )
+
+
+def _selections(
+    source: DatasetSource, subset: str, chosen: Sequence[ClipManifest], extension: Extension
+) -> list[Selection]:
+    """The base calib run and one selection per extension store, on the store's own clips."""
+    stores = [Selection(p.source.name, p.store.subset, p.raw) for p in extension.stores]
+    return [Selection(source.name, subset, tuple(chosen)), *stores]
 
 
 def _guard(context: AppContext, command: str, session: Session, err: Echo) -> Guard:

@@ -5,9 +5,11 @@ import check_scenarios as sc
 import numpy as np
 import pytest
 
+from physverify.checks._params import FallParams
 from physverify.physics.flights import split_at_jumps
 from physverify.physics.signed_distance import signed_distance
 from physverify.physics.tracks import (
+    MIN_NOISE_STENCILS,
     MotionFit,
     body_length,
     check_time_axis,
@@ -447,7 +449,4 @@ def test_noise_stencils_leave_out_any_excluded_row() -> None:
 
 
 def test_the_fall_filter_reads_the_single_stencil_minimum() -> None:
-    from physverify.checks._params import FallParams
-    from physverify.physics.tracks import MIN_NOISE_STENCILS
-
     assert FallParams().min_noise_stencils == MIN_NOISE_STENCILS == 8

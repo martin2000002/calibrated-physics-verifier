@@ -16,6 +16,7 @@ from physverify.app.plugins import PLUGIN_KINDS
 from physverify.config.models import Settings
 from physverify.datasets._base import CacheIdentitySource, DatasetSource, dataset_identity
 from physverify.datasets._kubric_synthetic import KubricSynthetic, content_identity
+from physverify.datasets._versions import VersionedStoreSource
 from physverify.datasets.kubric_fresh import KubricFresh
 from physverify.extraction._base import StageProvider
 from physverify.extraction.pipeline import ExtractionReport
@@ -149,3 +150,14 @@ def assert_keys_apart(
     ]
     assert set(keys[0]) == set(STAGE_ORDER)
     assert all(keys[0][stage] != keys[1][stage] for stage in STAGE_ORDER)
+
+
+def test_a_store_version_is_the_dataset_extract_run_reads(make_settings: SettingsFactory) -> None:
+    """``at_version(v)`` (an extension store) keys its stages as ``--set dataset.version=v``."""
+    settings = make_settings()
+    planned(settings, HDRI_DEV, content_hash="rendered-elsewhere")
+    store = KubricSynthetic(settings).at_version(HDRI_DEV)
+    extracted = KubricSynthetic(make_settings(f"dataset.version={HDRI_DEV}"))
+    assert dataset_identity(store) == dataset_identity(extracted) is not None
+    assert store.content_version() == extracted.content_version() == HDRI_DEV
+    assert isinstance(store, VersionedStoreSource)

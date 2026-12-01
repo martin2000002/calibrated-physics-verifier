@@ -29,7 +29,7 @@ def floor_missing(plan: ResolvedPlan) -> bool:
 
 @pytest.mark.parametrize("profile", ["fast", "precise"])
 @pytest.mark.parametrize("dataset", ["kubric_synthetic", "physics_iq", "pisa_real"])
-def test_b4_the_committed_configuration_never_uses_the_model_sigma_alone(
+def test_the_committed_configuration_never_uses_the_model_sigma_alone(
     make_settings: SettingsFactory,
     real_providers: Mapping[str, type[StageProvider]],
     profile: str,
@@ -66,7 +66,7 @@ def test_b4_the_committed_configuration_never_uses_the_model_sigma_alone(
         ),
     ],
 )
-def test_b4_the_rule_flags_an_estimated_focal_without_a_floor(
+def test_the_rule_flags_an_estimated_focal_without_a_floor(
     make_settings: SettingsFactory,
     real_providers: Mapping[str, type[StageProvider]],
     overrides: tuple[str, ...],

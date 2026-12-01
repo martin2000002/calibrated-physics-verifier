@@ -1,6 +1,6 @@
-"""A ball-ball collision keeps a row's velocity only when a floor record overlaps the
-interval between the row and t_c or the body is within the contact tolerance of the floor there;
-every other row is extrapolated ballistically to t_c."""
+"""A ball-ball collision keeps a row's velocity only when a floor record overlaps the interval
+between the row and t_c or the body is within the contact tolerance of the floor there; every other
+row is extrapolated ballistically to t_c."""
 
 from __future__ import annotations
 
@@ -127,7 +127,7 @@ def test_the_collision_row_brackets_t_c(pair: Pair) -> None:
 
 
 def test_a_ball_that_bounces_two_rows_later_is_extrapolated_to_the_nominal(pair: Pair) -> None:
-    """C5 a: the f3 pattern of s005/s025/s027, a floor bounce at K + 1.6 within the old margin."""
+    """The f3 pattern of s005/s025/s027: a floor bounce at K + 1.6 within the old margin."""
     pair = pair.at_height(pair.a, (0.5, FLIGHT_GAP))
     contacts = pair.contacts((pair.a, K + 1.6, K + 1.6, ContactKind.IMPACT))
     v_minus, v_plus = velocities(pair, contacts, pair.a)
@@ -140,7 +140,7 @@ def test_a_ball_that_bounces_two_rows_later_is_extrapolated_to_the_nominal(pair:
 
 
 def test_a_struck_resting_body_keeps_its_row_values(pair: Pair) -> None:
-    """C5 b: a RESTING record across the impact holds both rows."""
+    """A RESTING record across the impact holds both rows."""
     contacts = pair.contacts((pair.b, 0.0, K + 3.0, ContactKind.RESTING))
     v_minus, v_plus = velocities(pair, contacts, pair.b)
     assert np.array_equal(v_minus, pair.states.velocity[K, pair.b])
@@ -148,7 +148,7 @@ def test_a_struck_resting_body_keeps_its_row_values(pair: Pair) -> None:
 
 
 def test_without_a_floor_contact_nearby_the_result_is_the_old_one(pair: Pair) -> None:
-    """C5 c: the old and new rules agree bit for bit away from the floor."""
+    """The old and new rules agree bit for bit away from the floor."""
     contacts = pair.contacts((pair.a, K + 8.0, K + 9.0, ContactKind.IMPACT))
     for index in (pair.a, pair.b):
         new = velocities(pair, contacts, index)
@@ -164,7 +164,7 @@ def test_without_a_floor_contact_nearby_the_result_is_the_old_one(pair: Pair) ->
 
 
 def test_a_record_ending_on_the_row_holds_only_that_row(pair: Pair) -> None:
-    """C5 d: the interval of row K is [K, t_c], so a record ending at K touches it, not K + 1."""
+    """The interval of row K is [K, t_c], so a record ending at K touches it, not K + 1."""
     contacts = pair.contacts((pair.a, K - 4.0, float(K), ContactKind.RESTING))
     assert row_overlaps_floor(pair.states, contacts, pair.a, K, pair.t_c)
     assert not row_overlaps_floor(pair.states, contacts, pair.a, K + 1, pair.t_c)
@@ -175,7 +175,7 @@ def test_a_record_ending_on_the_row_holds_only_that_row(pair: Pair) -> None:
 
 @pytest.mark.parametrize("offset", [-1e-12, 1e-12])
 def test_a_record_at_t_c_holds_both_rows(pair: Pair, offset: float) -> None:
-    """C5 d: a record starting or ending within 1e-12 frames of t_c overlaps both intervals."""
+    """A record starting or ending within 1e-12 frames of t_c overlaps both intervals."""
     edge = K + PHASE + offset
     for record in ((pair.a, edge, K + 5.0), (pair.a, K - 5.0, edge)):
         contacts = pair.contacts((*record, ContactKind.RESTING))
@@ -186,7 +186,7 @@ def test_a_record_at_t_c_holds_both_rows(pair: Pair, offset: float) -> None:
 def test_a_struck_ball_at_rest_between_resting_records_keeps_its_row_values(
     pair: Pair,
 ) -> None:
-    """R5 f: the f5 pattern, a resting ball whose RESTING records leave a gap around the impact;
+    """The f5 pattern: a resting ball whose RESTING records leave a gap around the impact;
     it is within the contact tolerance at both rows, so it is on the floor by touch."""
     pair = pair.at_height(pair.b, (3e-4, 5e-4))
     contacts = pair.contacts(
@@ -202,7 +202,7 @@ def test_a_struck_ball_at_rest_between_resting_records_keeps_its_row_values(
 
 
 def test_a_tilted_box_resting_on_an_edge_touches_the_floor(pair: Pair) -> None:
-    """R5 g: the gap is the geometric distance, not z - h_z / 2 (a box on an edge sits lower)."""
+    """The gap is the geometric distance, not z - h_z / 2 (a box on an edge sits lower)."""
     edge, clearance = 0.2, 1e-3
     half = math.radians(45.0) / 2.0
     tilt = np.array([math.cos(half), math.sin(half), 0.0, 0.0])
@@ -225,7 +225,7 @@ def test_a_tilted_box_resting_on_an_edge_touches_the_floor(pair: Pair) -> None:
 
 
 def test_a_ball_beyond_the_tolerance_without_a_record_is_extrapolated(pair: Pair) -> None:
-    """R5 h: 3 mm above the floor and no record: flight."""
+    """3 mm above the floor and no record: flight."""
     pair = pair.at_height(pair.a, (3e-3, 3e-3))
     contacts = pair.contacts()
     assert floor_gap(pair.states, pair.a, K + 1) == pytest.approx(3e-3, abs=1e-12)
@@ -235,7 +235,7 @@ def test_a_ball_beyond_the_tolerance_without_a_record_is_extrapolated(pair: Pair
 
 
 def test_the_tolerance_comes_from_the_contact_settings(ds: Any, perturbations: Any) -> None:
-    """R2: the plugin's tolerance is ``[dataset.contacts].tol_m``, not the parameter default."""
+    """The plugin's tolerance is ``[dataset.contacts].tol_m``, not the parameter default."""
     tol = 3.0 * CONTACT_TOL
     contacts = ds.contacts.model_copy(update={"tol_m": tol})
     plugins = instantiate(perturbations, ds.model_copy(update={"contacts": contacts}))
@@ -253,5 +253,5 @@ def test_the_tolerance_comes_from_the_contact_settings(ds: Any, perturbations: A
 def test_a_flight_row_that_could_reach_the_floor_before_t_c_stops(
     gap: float, vz: float, dt: float, stops: bool
 ) -> None:
-    """I11: the stop fires on an extrapolated row whose gap is within free-fall reach of t_c."""
+    """The stop fires on an extrapolated row whose gap is within free-fall reach of t_c."""
     assert (floor_reach(vz, dt, 9.81) >= gap) is stops

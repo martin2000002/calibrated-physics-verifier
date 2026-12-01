@@ -15,7 +15,7 @@ import pytest  # noqa: E402
 from exclusion_cases import write_record  # noqa: E402
 from wiring import active_checks_hash, checks  # noqa: E402
 
-from physverify.app.services import excluded_checks  # noqa: E402
+from physverify.app.services import control_b1, excluded_checks  # noqa: E402
 from physverify.config.loader import load_settings  # noqa: E402
 from physverify.config.models import Settings  # noqa: E402
 from physverify.core.errors import ConfigError, UsageError  # noqa: E402
@@ -61,6 +61,22 @@ def test_the_app_excludes_the_record_ids_and_keeps_the_time_dependent_checks(mak
     write_record(_record_path(settings), ("R1",), checks_hash=active_checks_hash(settings))
     context = SimpleNamespace(settings=settings, registry=lambda _: checks())
     assert excluded_checks(context) == {"R1"}
+
+
+def test_the_first_runs_b1_reads_the_record_at_its_preregistered_bounds(make) -> None:  # type: ignore[no-untyped-def]
+    """R4_jump excluded only at the upper bound of rule 1.5: out of B1, in B1 (v3)."""
+    settings = make()
+    write_record(
+        _record_path(settings),
+        ("R1",),
+        upper_only=("R4_jump",),
+        checks_hash=active_checks_hash(settings),
+    )
+    context = SimpleNamespace(settings=settings, registry=lambda _: checks())
+    assert excluded_checks(context) == {"R1", "R4_jump"}
+    assert excluded_checks(context, preregistered=True) == {"R1"}
+    control = control_b1(context, "centre")
+    assert (control.vote, control.excluded) == ("centre", {"R1"})
 
 
 def test_the_time_dependent_checks_are_the_ones_the_checks_declare(make) -> None:  # type: ignore[no-untyped-def]

@@ -33,26 +33,26 @@ KEY_PATHS = Path(__file__).with_name("data") / "config_key_paths.txt"
 PINNED_ROOT = "/pinned"
 
 SECTIONS_HASH = {
-    "fast": "9708028c12443801078338c1092d4e1306e17fb8a64925b8274bab30ec0f0bda",
-    "precise": "bf0dc6e85e9647a90c83fd18bc1829ae1b2e158ee424fd991f4e29e42d233dc5",
+    "fast": "b31eb9349177dc19ed6b883ce15c7f2fdb211651ebcb3331b5e3135c2ecdc90d",
+    "precise": "c18b714d466746c33c0c55b698525f011260291c1318610facb8de6dfeac9e5e",
 }
 CONFIG_HASH = {
-    "fast": "ee780628134786e928c9710d436b5a54d433776bac282dd33b88f523c6c5b25b",
-    "precise": "2cfeab2692f2ddec3a47b58474c7f14d882c3e4b5823ad2cb76657f058f4f32d",
+    "fast": "44fd7930cf2ec9a82eff706cc68994e1efed22d9f85e2043283b755757854536",
+    "precise": "8133ffe1f9419e3b3cc45fe2454a7aa7f38fbe91963c9cad49870c7126f5bda6",
 }
 LOOK_CONFIG_HASH = {
-    "fast": "98ea340c7592d222f9a4e6e629f98bc53ffa994c8c4cf9ae9ae2d3f34baf1466",
-    "precise": "11e415a08acd2d19d83b2e5f7da335e728e006de03a81593e6658db288c779b1",
+    "fast": "7bc0cf6609bf46b034b60b0785561d3f9695d478992cd5155310908176308194",
+    "precise": "7df13090835a1d85293837b3c1fb31b32da884231a61f5e3172d21b9bccd60ac",
 }
 CHECKS_HASH = "5c5820acaf1bfce8270cdc8653a9eefd373f9feccde4baaac4b3a4510198f78e"
 ROUTED_CHECKS_HASH = {
-    "precise": "c1dc63e268a9b380aede27708bf64587162113b4dabf8ff1fd24b6cefe36bc54",
+    "precise": "39fc2e8c807411f42ffeedfccfd51a0670beb4aa8500667fa1e7c4dfe47cfe6e",
 }
 """``CHECKS_HASH`` with the input routes of a profile that routes a check; a profile without
 routes hashes its default checks as ``CHECKS_HASH``."""
 RUN_CHECKS_HASH = {
     "fast": "5c5820acaf1bfce8270cdc8653a9eefd373f9feccde4baaac4b3a4510198f78e",
-    "precise": "679fac950dc2a0daa6b512c65f02d5a46bb2662cd319a38ecf6091163009bfc7",
+    "precise": "b0ea30f4ccdca6f4b42b139d1538de191d7338199850aa0e7a6792df7de4839e",
 }
 PRECISE_STAGE_KEYS_HASH = "052379bc83efa249807641d15928b476ad6c21d9e3f853c827771daa0f8ba192"
 """Hash of every stage key of the precise plan for the declared calib dataset. It and
@@ -68,7 +68,8 @@ PRECISE_ROUTE_STAGE_KEYS_HASH = {
 PRECISE_CHOICES = (
     "extraction.plan.contacts=kinematic_scene",
     "check_variants.R4_size=v3_window_depth_unoccluded",
-    "check_variants.R5a=whitened",
+    "check_variants.R5a=image_gravity",
+    "verification.check_routes.R5a=contour_centre",
     "check_variants.R4_jump=rigid2_dfloor_shape",
     "check_variants.R3a=image_apex",
     "verification.routes.area_depth.lift=backproject_area_depth",
@@ -89,17 +90,9 @@ DATASET_CONTENT_HASH = {
 NO_IDENTITY_STAGE_KEYS_HASH = "e004eda60b05aadb6ab4a23004ac11382a07e2943c93d2261f28a183ac5371de"
 """Hash of ``STAGE_KEYS`` computed for a dataset without cache identity (PISA, Physics-IQ,
 Objectron): the table as it was before identities entered the key, so those caches stay valid,
-except the three GeoCalib cameras, whose version moved when their draw was seeded,
-``contacts/kinematic_scene``, whose version moved when its sigma_v became ``vel_rel_flight``,
-the back-projecting lifts and every stage after them, whose version moved when the lift output
-gained ``nearer_cover``, the size-prior scales, whose version moved when the extent sigmas of
-a length became correlated axes, ``camera/moge2_focal``, whose version moved when its frame
-spread took the shared robust scale, the three GeoCalib cameras again, whose params gained
-the configured ``assumed`` fallback, and ``track/edgetam`` (the fast tracker) and every stage
-after it, whose version moved when its backbone config was read from ``paths.hf_home``, and
-the back-projecting lifts and every stage after them again, whose version moved when they gained
-the configured image-plane ``centre`` strategy (absent from their params at its default, so their
-params hashes did not move)."""
+except where a provider version or params moved since: the three GeoCalib cameras,
+``contacts/kinematic_scene``, ``camera/moge2_focal``, the size-prior scales, and the
+back-projecting lifts and ``track/edgetam`` (the fast tracker) with every stage after them."""
 STAGE_KEYS = {
     "camera/assumed_fov": "dddd1ad9189f13fabcc53f7e2fe5f8818b5d2bdeaf0900f0473a9207790e3c92",
     "camera/from_depth": "528097477f8abe02aee99fb728a9083fc5d6be7ef2565f09783422a4f7c4822d",

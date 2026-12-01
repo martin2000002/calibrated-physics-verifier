@@ -1,5 +1,5 @@
-"""Fine-tuning wiring shared by the finetune and h3 commands: CUDA, generator, scoring and
-the pilot stop rule.
+"""Fine-tuning wiring shared by the finetune and compare-generators commands: CUDA, generator,
+scoring and the pilot stop rule.
 
 The stop-rule verdict is always recomputed from the current ``pairs.jsonl``, ``report.json``,
 base scores and pilot review; a ``stop_rule.json`` left from other pairs never counts.
@@ -19,7 +19,6 @@ from physverify.config.models import Settings, is_cuda_device
 from physverify.config.plugin_context import registry_of
 from physverify.core.atomic import write_text_atomic
 from physverify.core.choices import choice
-from physverify.core.digests import file_sha256
 from physverify.core.errors import UsageError
 from physverify.core.output import Echo
 from physverify.datasets.local_video import NAME as LOCAL_VIDEO
@@ -27,11 +26,9 @@ from physverify.extraction.cache import StageCache
 from physverify.finetune.cache_claims import PURGE_FLAG as PURGE_FLAG
 from physverify.finetune.cache_claims import CacheGuard
 from physverify.finetune.candidate_scoring import ScoringDeps, score_candidates
-from physverify.finetune.candidates import (
-    CandidateGenerator,
-    generate_candidates,
-    generation_hash,
-)
+from physverify.finetune.candidates import CandidateGenerator, generate_candidates, generation_hash
+from physverify.finetune.domain_guard import check_universe
+from physverify.finetune.domains._base import PROMPT_DOMAINS, load_domain
 from physverify.finetune.layout import (
     PAIRS_FILE,
     REPORT_FILE,
@@ -41,11 +38,18 @@ from physverify.finetune.layout import (
 )
 from physverify.finetune.pairs_report import check_current, pairs_of, report_lines
 from physverify.finetune.pilot import fit_and_val, pilot_prompts
-from physverify.finetune.prompts import build_prompt_set, campaign_prompts, sizing_labels
+from physverify.finetune.prompt_report import build_lines
+from physverify.finetune.prompts import (
+    build_prompt_set,
+    campaign_prompts,
+    only_appends,
+    sizing_labels,
+)
 from physverify.finetune.records import BASE_TAG as BASE_TAG
 from physverify.finetune.records import (
     CandidateScore,
     PromptRecord,
+    records_text,
     write_record,
     write_records,
 )
@@ -237,11 +241,15 @@ def score_prompts(
 
 
 def build_prompts(context: AppContext, check: bool, *, echo: Echo, err: Echo) -> bool:
-    """Writes prompts.jsonl, or with ``check`` only compares it; False when the check fails."""
+    """Writes prompts.jsonl, or with ``check`` only compares it; False when the check fails.
+    Once candidates exist, only ``extra_train`` prompts may be appended."""
     store = CampaignStore.from_settings(context.settings)
     cfg = load_finetune(context.settings)
+    if cfg.prompts.domain is not None:
+        rules = registry_of(context, PROMPT_DOMAINS)
+        check_universe(cfg.prompts, load_domain(context.settings, rules, cfg.prompts.domain))
     records = build_prompt_set(cfg.prompts, sizing_labels(context.settings))
-    text = "".join(record.model_dump_json() + "\n" for record in records)
+    text = records_text(records)
     path = store.prompts_path
     current = path.read_text(encoding="utf-8") if path.is_file() else None
     if check:
@@ -249,15 +257,15 @@ def build_prompts(context: AppContext, check: bool, *, echo: Echo, err: Echo) ->
             err(f"{path} differs from the configuration")
             return False
     elif current != text:
-        if current is not None and store.model_tags():
+        appended = current is not None and only_appends(current, text, cfg.prompts)
+        if current is not None and store.model_tags() and not appended:
             raise UsageError(
                 f"{path} differs from the configuration and candidates exist: "
                 "use a new finetune.campaign"
             )
         write_records(path, records)
-    echo(f"prompts: {path} sha256 {file_sha256(path)}")
-    for split in SPLITS:
-        echo(f"  {split}: {sum(r.split == split for r in records)}")
+    for line in build_lines(path, records):
+        echo(line)
     return True
 
 

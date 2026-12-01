@@ -5,70 +5,30 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Mapping, Sequence
 from pathlib import Path
-from types import MappingProxyType
-from typing import Any, ClassVar
 
 import pytest
-from calibration_cases import DATASET, synthetic_report
+from calib_cli_cases import BASE as CALIB
+from calib_cli_cases import FAST, HELD, CalibRunner, DevFixtureDataset, use
+from calibration_cases import DATASET
 from cli_runner import CliRunner
 from steps_sh import steps_read
 from wiring import checks
 
 from physverify.app import calibration as app_calibration
-from physverify.app import plugins
 from physverify.calibration.artifact_io import load_calibration
 from physverify.config.models import Settings
-from physverify.datasets._base import GroundTruthStore, VideoSource
 from physverify.schema.checks import InputLevel
-from physverify.schema.clip import ClipManifest, Split
-from physverify.verification.runner import VerificationReport
 
 EXIT_USAGE = 2
 DEVELOPMENT_METRIC_LINES = re.compile("^(note: |oracle/|perceived/|  R|selection )")
-CALIB = synthetic_report(24)
-HELD = synthetic_report(4, seed=7, split=Split.EVAL, prefix="e")
-CLIPS = CALIB.clips + HELD.clips
-FAST = ("--set", "calibration.bootstrap=30", "--set", "calibration.folds=3")
-
-
-class DevFixtureDataset:
-    name: ClassVar[str] = DATASET
-
-    def __init__(self, settings: Settings) -> None:
-        self._settings = settings
-
-    def clips(self, subset: str | None = None) -> Sequence[ClipManifest]:
-        return CLIPS
-
-    def video(self, clip: ClipManifest) -> VideoSource:
-        raise NotImplementedError
-
-    def ground_truth(self, clip: ClipManifest) -> GroundTruthStore | None:
-        return None
-
-    def fetch(self, subset: str | None, dest: Path) -> None:
-        return None
-
-
-class _CalibRunner:
-    def __init__(self, calls: list[int]) -> None:
-        self.calls = calls
-
-    def run(self, source: object, clips: Sequence[ClipManifest]) -> VerificationReport:
-        self.calls.append(len(clips))
-        return CALIB
 
 
 @pytest.fixture
 def calls(monkeypatch: pytest.MonkeyPatch) -> list[int]:
-    kinds: Mapping[str, Any] = plugins.PLUGIN_KINDS
-    datasets = kinds["datasets"]
-    patched = {**kinds, "datasets": lambda: {**datasets(), DATASET: DevFixtureDataset}}
-    monkeypatch.setattr(plugins, "PLUGIN_KINDS", MappingProxyType(patched))
+    use(monkeypatch, DevFixtureDataset)
     found: list[int] = []
-    monkeypatch.setattr(app_calibration, "_raw_runner", lambda session: _CalibRunner(found))
+    monkeypatch.setattr(app_calibration, "_raw_runner", lambda session: CalibRunner(found))
     monkeypatch.setattr(app_calibration, "_input_source", lambda session, dataset, level: None)
     return found
 
@@ -95,8 +55,8 @@ def test_bootstrap_zero_is_refused_before_any_check_runs(cli: CliRunner, calls: 
 def test_devscore_writes_only_its_run_and_out(
     cli: CliRunner, calls: list[int], settings: Settings, tmp_path: Path
 ) -> None:
-    """The run holds devscore.json and the full fit; calibration_dir, the
-    thresholds and the error profile keep their listing (sha and mtime)."""
+    """The run holds devscore.json and the full fit; calibration_dir, the thresholds and the
+    error profile keep their listing (sha and mtime)."""
     paths = settings.paths
     paths.calibration_dir.mkdir(parents=True, exist_ok=True)
     (paths.calibration_dir / "calibration.json").write_text("{}\n", encoding="utf-8")
@@ -123,7 +83,7 @@ def test_the_runners_keep_the_development_metric_lines(
     cli: CliRunner, calls: list[int], tmp_path: Path
 ) -> None:
     """run_perception_iteration.sh step 5: run_of finds the run and its grep keeps the metric
-    lines."""
+    lines, then the rule 1.1 / B1 reading of the stratum."""
     result = cli(*FAST, "calibrate", "dev-score", "--dataset", DATASET, "--level", "oracle")
     assert result.code == 0, result.err
     log = tmp_path / "devscore.log"
@@ -131,7 +91,11 @@ def test_the_runners_keep_the_development_metric_lines(
     assert (Path(steps_read(log, "run_of")) / "devscore.json").is_file()
     kept = [line for line in result.out.splitlines() if DEVELOPMENT_METRIC_LINES.match(line)]
     assert kept[0].startswith("note: ") and kept[1].startswith("oracle/fast: ")
-    assert [line.split(":")[0] for line in kept[2:]] == [f"  {c}" for c in sorted(checks())]
+    ids = sorted(checks())
+    metric, rules = kept[2 : 2 + len(ids)], kept[2 + len(ids) :]
+    assert [line.split(":")[0] for line in metric] == [f"  {c}" for c in ids]
+    assert rules[0].startswith("oracle/fast: rule 1.1 keeps ")
+    assert [line.split(" rule 1.1 ")[0] for line in rules[1:]] == [f"  {c}" for c in ids]
     assert InputLevel.PERCEIVED.value == "perceived"
 
 

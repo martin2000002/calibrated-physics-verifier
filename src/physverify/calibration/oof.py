@@ -109,9 +109,7 @@ def level_oof(
         check_id: tuple(
             value
             for held, model in folds
-            for value in check_values(
-                [r for r in held.rows if r.check_id == check_id], model.checks[check_id], policy
-            )
+            for value in check_values(held.check_rows(check_id), model.checks[check_id], policy)
         )
         for check_id in check_ids
     }

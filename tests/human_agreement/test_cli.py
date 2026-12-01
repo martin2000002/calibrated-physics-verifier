@@ -23,10 +23,7 @@ from physverify.core.digests import sha256_if_file  # noqa: E402
 from physverify.core.errors import PhysverifyError  # noqa: E402
 from physverify.datasets._videophy_review import PENDING, load_review  # noqa: E402
 from physverify.human_agreement.clip_decision import CALIBRATED_RULES  # noqa: E402
-from physverify.human_agreement.prereg import (  # noqa: E402
-    load_preregistration,
-    logged_comparisons,
-)
+from physverify.human_agreement.prereg import load_preregistration, logged_comparisons  # noqa: E402
 from physverify.human_agreement.report import REPORT_DIR, _sign_flip_lines  # noqa: E402
 from physverify.schema.checks import InputLevel  # noqa: E402
 
@@ -48,6 +45,14 @@ def _test(world, **kwargs) -> Path:
         "v2t/f2": [world.FAIL],
     }
     return world.run("test", clips, **kwargs)
+
+
+def _metrics(run: Path) -> dict:
+    return json.loads((run / REPORT_DIR / "metrics.json").read_text(encoding="utf-8"))
+
+
+def _preregistration(out: str) -> Path:
+    return Path(out.split("preregistration: ", 1)[1].splitlines()[0])
 
 
 def _agreement_note(out: str) -> str:
@@ -88,7 +93,7 @@ def test_freeze_then_compare_writes_every_output_without_an_agreement_verdict(cl
     out = run / REPORT_DIR
     names = ("items.csv", "per_check.csv", "per_generator.csv", "errors.csv", "summary.md")
     assert all((out / name).is_file() for name in names)
-    metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
+    metrics = _metrics(run)
     assert metrics["h2_verdict"]["applicable"] is False
     assert _agreement_note(result.out) == f"H2: {metrics['h2_verdict']['reason']}"
     assert "no human-agreement verdict" in (out / "summary.md").read_text(encoding="utf-8")
@@ -97,7 +102,7 @@ def test_freeze_then_compare_writes_every_output_without_an_agreement_verdict(cl
 def test_compare_adds_the_complementarity_block_and_section(cli, world) -> None:
     run = _frozen(cli, world)
     assert cli(*FAST, "agreement", "compare", "--verify-run", str(run)).code == 0
-    metrics = json.loads((run / REPORT_DIR / "metrics.json").read_text(encoding="utf-8"))
+    metrics = _metrics(run)
     block = metrics["complementarity"]
     primary = metrics["groups"]["all"]["as_plausible"]
     assert block["replicas"] == 50 and block["counts"]["n"] == primary["verifier"]["n"]
@@ -168,7 +173,7 @@ def test_rerunning_freeze_on_an_unchanged_state_keeps_the_preregistration(cli, w
     dev = str(_dev(world))
     first = cli(*FAST, "agreement", "freeze", "--verify-run", dev)
     assert first.code == 0, first.err
-    path = Path(first.out.split("preregistration: ", 1)[1].splitlines()[0])
+    path = _preregistration(first.out)
     before = path.read_bytes()
     again = cli(*FAST, "agreement", "freeze", "--verify-run", dev)
     assert again.code == 0, again.err
@@ -187,7 +192,7 @@ def test_freeze_refuses_a_different_frozen_state_without_force(cli, world) -> No
     forced = cli(*FAST, *changed, "agreement", "freeze", "--verify-run", dev, "--force")
     assert forced.code == 0, forced.err
     assert "replacing pre-registration" in forced.err
-    path = Path(forced.out.split("preregistration: ", 1)[1].splitlines()[0])
+    path = _preregistration(forced.out)
     assert load_preregistration(path).replaces_sha256 is not None
 
 
@@ -197,7 +202,7 @@ def test_a_refreeze_after_a_test_comparison_is_post_hoc_and_audited(cli, world) 
     assert cli(*FAST, "agreement", "freeze", "--verify-run", dev).code == 0
     run = _test(world)
     assert cli(*FAST, "agreement", "compare", "--verify-run", str(run)).code == 0
-    metrics = json.loads((run / REPORT_DIR / "metrics.json").read_text(encoding="utf-8"))
+    metrics = _metrics(run)
     audit = metrics["preregistration"]
     assert audit["versions"] == 1 and audit["post_hoc"] is False
     assert metrics["h2_verdict"]["post_hoc"] is False
@@ -207,11 +212,11 @@ def test_a_refreeze_after_a_test_comparison_is_post_hoc_and_audited(cli, world) 
     forced = cli(*FAST, *changed, "agreement", "freeze", "--verify-run", dev, *late)
     assert forced.code == 0, forced.err
     assert "post hoc" in forced.err
-    path = Path(forced.out.split("preregistration: ", 1)[1].splitlines()[0])
+    path = _preregistration(forced.out)
     record = load_preregistration(path)
     assert record.post_hoc and record.deviations[0].startswith("alpha corrected")
     assert cli(*FAST, *changed, "agreement", "compare", "--verify-run", str(run)).code == 0
-    metrics = json.loads((run / REPORT_DIR / "metrics.json").read_text(encoding="utf-8"))
+    metrics = _metrics(run)
     assert metrics["preregistration"]["versions"] == 2
     assert metrics["preregistration"]["post_hoc"] is True
     assert metrics["h2_verdict"]["post_hoc"] is True
@@ -230,7 +235,7 @@ def test_per_version_results_are_labelled_descriptive(cli, world) -> None:
     run = _frozen(cli, world)
     assert cli(*FAST, "agreement", "compare", "--verify-run", str(run)).code == 0
     text = (run / REPORT_DIR / "summary.md").read_text(encoding="utf-8")
-    metrics = json.loads((run / REPORT_DIR / "metrics.json").read_text(encoding="utf-8"))
+    metrics = _metrics(run)
     assert metrics["h2_group"] == "all"
     assert metrics["descriptive_groups"] and "all" not in metrics["descriptive_groups"]
     assert "## Group all (aggregate: decides the human-agreement verdict)" in text
@@ -238,11 +243,11 @@ def test_per_version_results_are_labelled_descriptive(cli, world) -> None:
         assert f"## Group {group} (descriptive only" in text
 
 
-def test_the_summary_renders_every_c5_block(cli, world) -> None:
+def test_the_summary_renders_every_block(cli, world) -> None:
     run = _frozen(cli, world)
     assert cli(*FAST, "agreement", "compare", "--verify-run", str(run)).code == 0
     text = (run / REPORT_DIR / "summary.md").read_text(encoding="utf-8")
-    metrics = json.loads((run / REPORT_DIR / "metrics.json").read_text(encoding="utf-8"))
+    metrics = _metrics(run)
     for needle in (
         "| system | n | acc | bal acc | F1 | kappa | Pearson | Spearman | AUC |",
         "constants.implausible",
@@ -300,10 +305,6 @@ def _artifact(world, *, record: bool = True, **kwargs) -> Path:
     return artifact
 
 
-def _metrics(run: Path) -> dict:
-    return json.loads((run / REPORT_DIR / "metrics.json").read_text(encoding="utf-8"))
-
-
 def _freeze(cli, world, *options: str, after: tuple[str, ...] = ()):
     world.keep_all()
     dev = world.root / "runs" / "dev"
@@ -317,7 +318,7 @@ def test_an_unusable_stratum_runs_descriptive_and_the_agreement_verdict_is_not_e
     artifact = _artifact(world, ready=False)
     frozen = _freeze(cli, world, *CALIBRATED)
     assert frozen.code == 0, frozen.err
-    path = Path(frozen.out.split("preregistration: ", 1)[1].splitlines()[0])
+    path = _preregistration(frozen.out)
     prereg = load_preregistration(path)
     assert "aggregate threshold" in str(prereg.calibration_gate)
     assert prereg.calibration_artifact_sha256 == sha256_if_file(artifact)
@@ -339,7 +340,7 @@ def test_a_calibrated_freeze_needs_the_decision_record_of_its_artifact(cli, worl
     _artifact(world)
     frozen = _freeze(cli, world, *CALIBRATED)
     assert frozen.code == 0, frozen.err
-    prereg = load_preregistration(Path(frozen.out.split("preregistration: ", 1)[1].splitlines()[0]))
+    prereg = load_preregistration(_preregistration(frozen.out))
     record = (world.settings.paths.calibration_dir / "exclusions.json").read_text(encoding="utf-8")
     assert prereg.exclusion_record_sha256 == json.loads(record)["sha256"]
     assert prereg.secondary_tests == ["mcnemar_caption_permutation"]
@@ -392,7 +393,7 @@ def test_a_usable_stratum_reports_its_state_per_check(cli, world) -> None:
 def test_the_dev_design_effect_is_used_only_where_it_was_estimated(cli, world) -> None:
     frozen = _freeze(cli, world)
     assert frozen.code == 0, frozen.err
-    path = Path(frozen.out.split("preregistration: ", 1)[1].splitlines()[0])
+    path = _preregistration(frozen.out)
     dev = load_preregistration(path).dev_design_effect
     run = _test(world)
     assert cli(*FAST, "agreement", "compare", "--verify-run", str(run)).code == 0

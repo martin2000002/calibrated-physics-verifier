@@ -1,4 +1,4 @@
-"""AC11: building check inputs (time axis, scale binding, oracle, perceived, no heavy stage)."""
+"""Building check inputs (time axis, scale binding, oracle, perceived, no heavy stage)."""
 
 from __future__ import annotations
 

@@ -21,16 +21,9 @@ from physverify.human_agreement.clip_decision import (
     UnusableCalibrationError,
     calibrated_rule,
 )
-from physverify.human_agreement.comparison import (
-    RuleScope,
-)
-from physverify.human_agreement.settings import (
-    AgreementSettings,
-)
-from physverify.human_agreement.verify_run_reader import (
-    VerifyRun,
-    run_row_step,
-)
+from physverify.human_agreement.comparison import RuleScope
+from physverify.human_agreement.settings import AgreementSettings
+from physverify.human_agreement.verify_run_reader import VerifyRun, run_row_step
 from physverify.schema.checks import InputLevel
 from physverify.schema.clip import Split
 from physverify.verification.runner import guarded_thresholds

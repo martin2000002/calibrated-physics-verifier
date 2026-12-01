@@ -38,6 +38,7 @@ fi
 if [[ "$1" != -c ]]; then
     printf 'query %s %s\n' "$(basename "$1")" "${*:2}" >> "$CALLS"
     [[ "$2" != look-state ]] || echo first
+    [[ "$*" != *" calib-extensions" ]] || printf '%s\n' "${EXTENSIONS:-calib_f3_extra -}"
     exit 0
 fi
 shift 2
@@ -57,6 +58,8 @@ case "$args" in
     new_run; echo '{}' > "$RUN/evaluation.json"; echo "evaluation: $RUN/evaluation.json" ;;
   *" diagnose attribution "*) new_run; echo '{}' > "$RUN/attribution.json" ;;
   *" selective-risk curve"*) new_run; echo '{}' > "$RUN/abstention_report.json" ;;
+  *" extract run "*)
+    [[ " ${EXTRACT_FAILS:-} " != *" $(option dataset) "* ]] || exit 1 ;;
   *" baselines compare "*)
     part="$(option part)"
     [[ " ${COMPARE_FAILS:-} " != *" $part "* ]] || exit 1
@@ -156,14 +159,31 @@ REHEARSAL_9_TO_10 = [
     ),
 ]
 SEALED = ("v3-test", "v3-test-r3b", "v2-dev-b5")
+FRESH_KUBRIC = "datasets/kubric_fresh.toml"
+
+
+def first_run_protocol(configs: Path) -> Path:
+    """``configs`` as the first run read them: kubric_fresh at the counted version and none of
+    the run's sealed versions a development set (the second run declared them development sets
+    since, so a real run of this profile now stops at the preflight)."""
+    declare(configs, FRESH_KUBRIC, "version", f'"{SEALED[0]}"')
+    text = (configs / CALIBRATION_FILE).read_text(encoding="utf-8")
+    listed = re.search(r"(?ms)^development_sets = \[(.*?)\]$", text)
+    assert listed is not None
+    spent = {f'"kubric_fresh@{v}"' for v in SEALED}
+    items = (item.strip() for item in listed.group(1).split(","))
+    kept = [item for item in items if item and item not in spent]
+    declare(configs, CALIBRATION_FILE, "development_sets", f"[{', '.join(kept)}]")
+    return configs
 
 
 class FinalRunSandbox(Sandbox):
-    """final_run.sh in a fake checkout of the committed configs, at HEAD, on cpu."""
+    """final_run.sh in a fake checkout of the committed configs, at HEAD, on cpu, under the first
+    run's protocol (``first_run_protocol``; a second run's commit changes both settings)."""
 
     def __init__(self, root: Path) -> None:
         super().__init__(root.resolve(), SCRIPT_NAMES, TOOLS)
-        self.configs = copy_repo_configs(self.repo / "configs")
+        self.configs = first_run_protocol(copy_repo_configs(self.repo / "configs"))
         executable(self.fakes / "python", FAKE_PYTHON)
         executable(self.fakes / "git", FAKE_GIT)
         for name in RUNNERS:
@@ -264,7 +284,6 @@ def rehearsal(sandbox: FinalRunSandbox) -> FinalRunSandbox:
 
 
 def test_the_rehearsal_of_stages_0_to_8_keeps_its_transcript(rehearsal: FinalRunSandbox) -> None:
-    """The calls of the parent commit, but for the curve's sets, now options."""
     rehearsal.ok("0", "8")
     assert rehearsal.commands() == REHEARSAL_0_TO_8
 
@@ -337,16 +356,23 @@ def _assigned(name: str, text: str) -> list[str]:
     return found.group(1).split()
 
 
-def test_no_sealed_kubric_version_of_the_run_is_a_development_set() -> None:
-    """A development set's look is exempt: none of the run's versions may be one."""
+def test_no_sealed_kubric_version_of_the_first_run_is_a_development_set(tmp_path: Path) -> None:
+    """A development set's look is exempt: none of the run's versions was one under the first
+    run's protocol; the committed configs declare all of them development sets now."""
     text = SCRIPT.read_text(encoding="utf-8")
     versions = _assigned("COUNTED", text) + _assigned("SUPPLEMENTARY", text)
     assert tuple(versions) == SEALED
     pinned = re.findall(r"^    \[([a-z0-9-]+)\]=[0-9a-f]{64}$", text, re.MULTILINE)
     assert tuple(pinned) == SEALED
-    settings = load_settings(REPO / "configs", environ={})
-    declared = set(calibration_settings(settings).development_sets)
-    assert not {f"kubric_fresh@{v}" for v in versions} & declared
+    looks = {f"kubric_fresh@{v}" for v in versions}
+    first = first_run_protocol(copy_repo_configs(tmp_path / "configs"))
+    assert not looks & _development_sets(first)
+    assert looks <= _development_sets(REPO / "configs")
+
+
+def _development_sets(configs: Path) -> set[str]:
+    settings = load_settings(configs, environ={})
+    return set(calibration_settings(settings).development_sets)
 
 
 @pytest.mark.parametrize("version", SEALED)

@@ -163,7 +163,7 @@ def test_the_event_matches_an_onset_within_the_reach(step: int, t: float, matche
 def reference_onset(
     states: ObjectStateTable, i: int, j: int, kappa: float, half: int
 ) -> int | None:
-    """Row-by-row restatement of the definition (the plan's tap), against the vectorized one."""
+    """Row-by-row restatement of the definition, against the vectorized one."""
 
     def radius(n: int, k: int) -> float:
         size = np.asarray(states.size[max(0, k - 2 * half) : k + 1, n], dtype=np.float64)

@@ -34,6 +34,9 @@ development_sets = [
     "kubric_fresh@v2-dev-b6r3b",
     "kubric_fresh@v2-dev-b7r3b",
     "kubric_synthetic@v1-precise-hdri-dev",
+    "kubric_fresh@v3-test",
+    "kubric_fresh@v3-test-r3b",
+    "kubric_fresh@v2-dev-b5",
 ]
 
 # Numerical tolerance epsilon_c per check, in the unit of its default implementation unless
@@ -59,11 +62,21 @@ R5b = 1e-5           # g_rel_error; clean 4.3e-8 (float32 rounding of g)
 [calibration.profiles.fast]
 subset = "local"
 
-# Same rule, measured for the whitened R5a on the oracle clean clips of the precise calib set:
-# clean <= 3.3e-15, level-1 >= 1.4e8.
+# Other rendered versions of the calibration dataset, read by a fit without --clips: each runs
+# its checks on its own manifests and cache identity and is fitted under <version>/<id>. An
+# exclusive store alone fits its checks_only checks, so the base's checks_only subset of R3b
+# (calib_f3_extra) is not read. Declared for precise only, the profile the store was rendered and
+# is extracted with; `--set calibration.extension_stores=[]` fits without them.
+[calibration.profiles.precise]
+extension_stores = [
+    { version = "calib-f3-extra-v2", subset = "calib_f3_extra_v2", checks_only = ["R3b"], exclusive = true },
+]
+
+# The image_gravity R5a of the precise profile reports a standardized contrast (tilt_z), so its
+# tolerance is declared here in that unit.
 [calibration.profiles.precise.tau_tolerance]
-R5a = 1e-5
+R5a = 1e-5           # tilt_z; oracle clean <= 4.6e-11
 
 [calibration.profiles.precise.tau_tolerance_units]
-R5a = "accel_wald_chi2_3"
 R3b = "log_normal_speed_ratio"
+R5a = "tilt_z"

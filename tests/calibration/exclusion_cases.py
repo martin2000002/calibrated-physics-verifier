@@ -33,7 +33,12 @@ from physverify.calibration.exclusions.rules import ExclusionRules
 from physverify.calibration.table import CalibrationRow, Role
 from physverify.schema.checks import InputLevel
 from physverify.stats.intervals import Ci, Rate
-from physverify.verification.exclusion_record import ExclusionRecord, InputHashes, RuleEvidence
+from physverify.verification.exclusion_record import (
+    EXCLUDED_AT_LOWER,
+    ExclusionRecord,
+    InputHashes,
+    RuleEvidence,
+)
 
 REPO = Path(__file__).resolve().parents[2]
 RULES_TOML = REPO / "configs" / "verifier" / "exclusion_rules.toml"
@@ -212,11 +217,21 @@ def record(
     *,
     artifact_sha256: str = "artifact",
     checks_hash: str = FIXTURE_CHECKS_HASH,
+    upper_only: Sequence[str] = (),
 ) -> ExclusionRecord:
-    """A sealed record for consumers' tests: ``exclude`` excluded by rule 1.5."""
+    """A sealed record for consumers' tests: ``exclude`` excluded by rule 1.5, read at the upper
+    bound when ``upper_only`` is given; ``upper_only`` are excluded only at that bound."""
+    upper = {"bound": "upper", "worst_cp_high": 0.25} if upper_only else {}
     evidence = tuple(
-        RuleEvidence(rule="1.5", check_id=c, excluded=True, decided=True, reason="real_fpr_high")
-        for c in exclude
+        RuleEvidence(
+            rule="1.5",
+            check_id=c,
+            excluded=True,
+            decided=True,
+            reason="real_fpr_high",
+            inputs={**upper, EXCLUDED_AT_LOWER: c not in upper_only} if upper else {},
+        )
+        for c in (*exclude, *upper_only)
     )
     return ExclusionRecord(
         rules_version="1",
@@ -235,13 +250,15 @@ def record(
             rules_sha256="rules",
         ),
         evidence=evidence,
-        exclude_checks=tuple(sorted(exclude)),
+        exclude_checks=tuple(sorted({*exclude, *upper_only})),
         h3_families_without_target=(),
     ).sealed()
 
 
-def write_record(path: Path, exclude: Sequence[str] = (), **kw: str) -> ExclusionRecord:
-    found = record(exclude, **kw)
+def write_record(
+    path: Path, exclude: Sequence[str] = (), *, upper_only: Sequence[str] = (), **kw: str
+) -> ExclusionRecord:
+    found = record(exclude, upper_only=upper_only, **kw)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(found.to_json(), encoding="utf-8")
     return found

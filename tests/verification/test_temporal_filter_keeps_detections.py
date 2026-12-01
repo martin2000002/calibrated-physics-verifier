@@ -58,8 +58,6 @@ REL = 1e-9
 WINDOW = LiftParams().temporal_window
 SAVGOL = SavgolParams()
 Make = Callable[[float], sc.Case]
-
-
 EDGES = ["shifted", "keep"]
 
 
@@ -203,9 +201,7 @@ def ladder(check: Any, make: Make, levels: tuple[float, ...], label: str, edges:
 
 
 @pytest.mark.parametrize("edges", EDGES)
-def test_r3a_restitution_levels_survive(
-    edges: EdgeMode,
-) -> None:
+def test_r3a_restitution_levels_survive(edges: EdgeMode) -> None:
     def make(m: float) -> sc.Case:
         return sc.bounce(e=1.0 + m, speed=3.0, pitch_deg=PITCH_DEG)
 
@@ -228,9 +224,7 @@ def test_r3b_energy_levels_survive(edges: EdgeMode, yaw_deg: float) -> None:
 
 
 @pytest.mark.parametrize("edges", EDGES)
-def test_r5a_gravity_change_levels_survive(
-    edges: EdgeMode,
-) -> None:
+def test_r5a_gravity_change_levels_survive(edges: EdgeMode) -> None:
     def make(m: float) -> sc.Case:
         g = sc.STANDARD_GRAVITY
         return sc.parabola(g=g, g_after=g * (1.0 + m), pitch_deg=PITCH_DEG)
@@ -262,9 +256,7 @@ def test_the_clean_parabola_r5a_drift_is_measured(edges: EdgeMode) -> None:
 
 
 @pytest.mark.parametrize("edges", EDGES)
-def test_r5b_gravity_scale_levels_survive(
-    edges: EdgeMode,
-) -> None:
+def test_r5b_gravity_scale_levels_survive(edges: EdgeMode) -> None:
     def make(m: float) -> sc.Case:
         return sc.parabola(g=sc.STANDARD_GRAVITY * (1.0 + m), pitch_deg=PITCH_DEG)
 

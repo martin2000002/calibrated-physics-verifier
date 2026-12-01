@@ -47,13 +47,7 @@ from physverify.finetune.selection import (
 from physverify.finetune.settings import FinetuneSettings, SelectSettings, load_finetune
 from physverify.finetune.stop_rule import pairs_sha256
 from physverify.finetune.stored_pairs import StoredPairSource
-from physverify.finetune.trainer import (
-    ADAPTER_DIR,
-    DpoTrainer,
-    ValMetrics,
-    choose_beta,
-    last_val,
-)
+from physverify.finetune.trainer import ADAPTER_DIR, DpoTrainer, ValMetrics, choose_beta, last_val
 from physverify.finetune.training_run import (
     adapter_model,
     grid_schedule,
@@ -104,10 +98,10 @@ def _campaign(
     cfg = load_finetune(settings)
     store = CampaignStore.from_settings(settings)
     name = scorer or cfg.scorer
-    pairs_ = load_pairs(store, name)
-    require_calibrated(pairs_, allow_provisional)
+    pairs = load_pairs(store, name)
+    require_calibrated(pairs, allow_provisional)
     require_stop_rule(context, cfg, store, scorer_for(context, name), deviation, err=err)
-    return _Campaign(settings, cfg, store, name, pairs_)
+    return _Campaign(settings, cfg, store, name, pairs)
 
 
 def _trainer(
@@ -134,18 +128,18 @@ def train_lora(
     campaign = _campaign(
         context, request.scorer, request.allow_provisional, request.deviation, err=err
     )
-    settings, cfg, pairs_ = campaign.settings, campaign.cfg, campaign.pairs
-    plan = train_schedule(cfg, len(pairs_), request.max_steps)
+    settings, cfg, pairs = campaign.settings, campaign.cfg, campaign.pairs
+    plan = train_schedule(cfg, len(pairs), request.max_steps)
     run_dir = campaign.store.train_dir(request.run_id)
     if not request.resume and not request.force and checkpoints(run_dir):
         raise UsageError(f"{run_dir} holds checkpoints: resume, use a new --run-id or --force")
     require_cuda(settings)
     data, val, _ = pair_sources(campaign.store, campaign.scorer, settings.runtime.device)
-    chosen, source = run_beta(campaign.store, cfg, request.beta, pairs_sha256(pairs_))
+    chosen, source = run_beta(campaign.store, cfg, request.beta, pairs_sha256(pairs))
     gen = load_timing(settings).generation
     commit = current_commit(settings.repo_root)
     record = run_record(
-        cfg, gen, commit, request.run_id, pairs_, len(val), chosen, source, plan, request.max_steps
+        cfg, gen, commit, request.run_id, pairs, len(val), chosen, source, plan, request.max_steps
     )
     start_run(run_dir, record, request.resume)
     trainer = _trainer(campaign, gen, (data, val), run_dir, chosen)
@@ -203,7 +197,7 @@ def beta_grid_runs(
     require_cuda(campaign.settings)
     data, val, _ = pair_sources(store, campaign.scorer, campaign.settings.runtime.device)
     if len(val) == 0:
-        raise UsageError("the beta grid needs val pairs (finetune.prompts.val_fraction > 0)")
+        raise UsageError("the beta grid needs val pairs (val_fraction > 0 in the prompt set)")
     gen = load_timing(campaign.settings).generation
     results = {}
     for value in cfg.train.beta_grid:

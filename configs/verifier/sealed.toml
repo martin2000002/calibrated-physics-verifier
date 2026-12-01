@@ -7,6 +7,10 @@
 # with kubric_synthetic or the development real sets. h2_test keeps its own ledger
 # (run_human_agreement.sh). `~` is the invoking HOME: the H200 scripts source env.sh, so the
 # ledger is $PHYSVERIFY_H200_ROOT/sealed-ledger.txt.
+# physics_iq_views left this list for the second run: its single look is spent and it is a development
+# set from then on; objectron_static stays sealed.
+# own_real is sealed whole: its committed version is the sealed batch, and a development batch
+# is read under another version declared in calibration.development_sets.
 # A line names `spec@version` for a dataset whose content has versions, so a look counts
 # against one render; bare lines written before that are read through sealed_legacy.toml.
 [sealed]
@@ -16,6 +20,8 @@ sets = [
     "kubric_fresh",
     "kubric_fresh_ood",
     "kubric_fresh_blind",
-    "physics_iq_views",
     "objectron_static",
+    "own_real",
+    "objectron_fresh",
+    "idph_collision",
 ]

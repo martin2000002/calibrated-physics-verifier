@@ -370,8 +370,7 @@ phase_dev() {
     save PREREG_SHA "$(sha_of "$PREREG")"
     save FROZEN_COMMIT "$HEAD_COMMIT"
     for field in rule rule_label calibration_gate n_dev n_dev_decided dev_majority dev_cut \
-        dev_cut_rejection dev_tuned_cut \
-        calibration_artifact_sha256 exclusion_record_sha256; do
+        dev_cut_rejection dev_tuned_cut calibration_artifact_sha256 exclusion_record_sha256; do
         note "$field: $(prereg_field "$field")"
     done
     note_gaps "$DEV_SUBSET"

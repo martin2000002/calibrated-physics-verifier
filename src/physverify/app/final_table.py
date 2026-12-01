@@ -16,6 +16,7 @@ from physverify.human_agreement.settings import agreement_settings
 from physverify.reporting import final_comparison as comparison
 from physverify.reporting.final_agreement import Bootstrap
 from physverify.reporting.final_comparison import ComparisonInputs
+from physverify.reporting.final_r3b import final_table_settings
 from physverify.reporting.final_rows import Criteria, input_gaps_over, load_evaluation
 from physverify.reporting.final_table import (
     Inputs,
@@ -73,8 +74,9 @@ def check_inputs(evaluation: Path, preflight: Path, echo: Echo) -> bool:
 def write_final_table(context: AppContext, inputs: Inputs, out: Path, echo: Echo) -> None:
     agreement = agreement_settings(context.settings)
     boot = Bootstrap(agreement.bootstrap_n, agreement.bootstrap_seed, agreement.ci)
-    rows = build_rows(inputs, boot, Criteria(), excluded=excluded_checks(context))
-    extra = supplementary(inputs)
+    r3b_row = final_table_settings(context.settings).r3b_row
+    rows = build_rows(inputs, boot, Criteria(), excluded=excluded_checks(context), r3b_row=r3b_row)
+    extra = supplementary(inputs, r3b_row)
     out.mkdir(parents=True, exist_ok=True)
     write_text_atomic(out / TABLE_MD, markdown(rows, extra))
     write_text_atomic(out / TABLE_JSON, as_json(rows, extra))

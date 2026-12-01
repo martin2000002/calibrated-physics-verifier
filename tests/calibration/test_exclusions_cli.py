@@ -12,7 +12,7 @@ from typing import Any, ClassVar
 import pytest
 from calibration_cases import CHECKS, clip, result, synthetic_report
 from calibration_cases import record as perturbation
-from cli_runner import CliRunner
+from cli_runner import CliResult, CliRunner
 from exclusion_cases import PRECISE, R2_PERT, evaluation, r5a_check, real_fpr, record, rules
 from steps_sh import steps_read
 from stratum_cases import artifact_of, check_calibration, stratum_model
@@ -45,7 +45,9 @@ FAMILY_PREFIX = "f4_stack-s"
 PERTURBATION = "r1_penetration"
 
 
-def _report(level: InputLevel = InputLevel.PERCEIVED, detector: str = "grounding_dino_base"):  # type: ignore[no-untyped-def]
+def _report(
+    level: InputLevel = InputLevel.PERCEIVED, detector: str = "grounding_dino_base"
+) -> VerificationReport:
     report = synthetic_report(4, prefix=FAMILY_PREFIX, level=level)
     results = tuple(
         dataclasses.replace(r, provenance={**r.provenance, "detect": detector})
@@ -54,8 +56,12 @@ def _report(level: InputLevel = InputLevel.PERCEIVED, detector: str = "grounding
     return dataclasses.replace(report, results=results)
 
 
-def _run(  # type: ignore[no-untyped-def]
-    root: Path, name: str, report, profile: str = "precise", checks_hash: str | None = None
+def _run(
+    root: Path,
+    name: str,
+    report: VerificationReport,
+    profile: str = "precise",
+    checks_hash: str | None = None,
 ) -> Path:
     folder = root / name
     folder.mkdir(parents=True)
@@ -222,7 +228,7 @@ def world(config_dir: Path, environ: dict[str, str], monkeypatch: pytest.MonkeyP
     return settings
 
 
-def _decide(cli: CliRunner, world: Settings, *extra: str):  # type: ignore[no-untyped-def]
+def _decide(cli: CliRunner, world: Settings, *extra: str) -> CliResult:
     evaluation_path = world.paths.runs_dir / "eval" / "evaluation.json"
     return cli(
         "exclusions",

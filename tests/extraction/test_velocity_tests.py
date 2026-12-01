@@ -39,9 +39,6 @@ def visible(rows: int) -> np.ndarray:
     return np.ones(rows, dtype=np.bool_)
 
 
-# 1. sigma_v
-
-
 def test_sigma_v_is_the_entry_rms_times_the_reference_speed() -> None:
     velocity = np.random.default_rng(0).normal(0.0, 1.0, (30, 3))
     error = VelocityError.of(cases.VEL_REL)
@@ -58,9 +55,6 @@ def test_an_unknown_entry_is_nan_and_the_provider_returns_an_empty_table() -> No
     assert cases.scene_table(case, entries).records
     del entries[(Stage.KINEMATICS, "vel_rel_flight")]
     assert cases.scene_table(case, entries).records == ()
-
-
-# 2. Rest
 
 
 def test_a_still_object_with_small_noise_is_one_run() -> None:
@@ -142,9 +136,6 @@ def test_a_per_row_sigma_scales_each_row_and_the_run_ends() -> None:
     assert rest_runs(swing, visible(6), loose, ALPHA, MIN_ROWS) == (slice(0, 6),)
 
 
-# 3. Significance along the normal
-
-
 def test_the_bound_is_the_one_sided_bonferroni_quantile() -> None:
     one = NormalChange.along(np.zeros(3), UP, SIGMA, 1)
     assert one.bound(ALPHA) == pytest.approx(1.6448536269514722 * math.sqrt(2.0) * SIGMA)
@@ -188,9 +179,6 @@ def test_a_teleport_has_no_impact() -> None:
     case = replace(case, states=cs.joined(case.states, floor))
     records = cases.outcome(case).records
     assert not [r for r in records if r.kind is ContactKind.IMPACT]
-
-
-# 4. Spurious impacts under H0
 
 
 def parabolas(seed: int, count: int, sigma_x: float) -> list[np.ndarray]:

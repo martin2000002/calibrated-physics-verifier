@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from typing import Final
 
 CHUNK_BYTES = 1 << 20
+SHA256_PATTERN: Final = r"^[0-9a-f]{64}$"
+"""A lowercase hex SHA-256 digest, as a pydantic ``Field(pattern=...)``."""
 
 
 def file_sha256(path: Path) -> str:
@@ -22,3 +25,7 @@ def sha256_if_file(path: Path) -> str | None:
 
 def text_sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def bytes_sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()

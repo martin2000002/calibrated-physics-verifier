@@ -31,6 +31,7 @@ from physverify.reporting.sources import (
 from physverify.reporting.values import Section, Value, interval, leaf, rate, with_ci
 from physverify.schema.checks import InputLevel
 from physverify.selective_risk.settings import CURVE_FILE
+from physverify.selective_risk.tables import CONFIGURED_K, FITTED_K
 
 INTERVAL_ONLY = "interval only: the point difference is not stored"
 NO_AUC_CI = "no interval: the AUROC bootstrap is not implemented"
@@ -98,7 +99,7 @@ def _held_out(doc: Doc, k_star: float | None) -> list[Value]:
     if row is not None:
         values += _risk_at("eval_at_k_star", doc, row)
     for dataset, block in sorted(doc.at("/real_video").items()):
-        for name in sorted(set(block) & {"k_star", "k_2"}):
+        for name in sorted(set(block) & {FITTED_K, CONFIGURED_K}):
             values += _risk_at(f"real.{dataset}.{name}", doc, pointer("real_video", dataset, name))
     return values
 
@@ -158,7 +159,7 @@ def _interval_only(key: str, doc: Doc, where: str) -> Value:
 
 
 def h2_verdict(inputs: Inputs) -> Section:
-    """P7: ``h2_verdict`` as ``agreement compare`` wrote it."""
+    """``h2_verdict`` as ``agreement compare`` wrote it."""
     doc = _agreement_doc(inputs, "h2_verdict")
     if isinstance(doc, Section):
         return doc

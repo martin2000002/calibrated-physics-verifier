@@ -60,12 +60,22 @@ def build(
     real: Annotated[Path | None, typer.Option(help="evaluation.json of the real sets.")] = None,
     attribution: Annotated[Path | None, typer.Option(help="diagnosis/attribution.json.")] = None,
     r3b: Annotated[Path | None, typer.Option(help="evaluation.json of the R3b extension.")] = None,
+    attribution_r3b: Annotated[
+        Path | None, typer.Option(help="diagnosis/attribution.json of the R3b extension.")
+    ] = None,
     replication: Annotated[
         list[str] | None, typer.Option(help="NAME=evaluation.json of a development replication.")
     ] = None,
     dry_run: Annotated[
         bool, typer.Option(help="A rehearsal: the skipped freeze is not a missing output.")
     ] = False,
+    agreement: Annotated[
+        bool,
+        typer.Option(
+            "--agreement/--no-agreement",
+            help="Stage 7 is part of the run: its items are an output R0.one_command requires.",
+        ),
+    ] = True,
 ) -> None:
     pairs = [item.split("=", 1) for item in replication or ()]
     if any(len(p) != 2 for p in pairs):
@@ -81,6 +91,8 @@ def build(
         r3b=r3b,
         replications={name: Path(path) for name, path in pairs},
         dry_run=dry_run,
+        attribution_r3b=attribution_r3b,
+        agreement=agreement,
     )
     write_final_table(app_context(ctx), inputs, out, typer.echo)
 

@@ -1,0 +1,19 @@
+# Sealed real control of the second run: still Objectron test videos drawn with the
+# objectron_static selection rule (classes, bucket and license from [sizing]) under a new seed,
+# minus every video the size estimator looked at and every candidate the sealed objectron_static
+# rule examines (replayed from the index; its stored selection.json, which the draw needs, is
+# left out too and must hash to sealed_selection_sha256). Every clip is clean. A train split is
+# refused.
+# The seed is the second run's own, fixed before any of its clips was drawn.
+[objectron_fresh]
+per_class = 6
+seed = 3082303995
+seconds = 4.0
+max_video_mb = 40.0
+max_side = 1920
+retries = 3
+split = "test"
+# raw/objectron_static/selection.json on the H200: seed 0, test, 6 per class, 54 clips.
+sealed_selection_sha256 = "870db8ce46a43eae701764389b076bb482c78ece5a4fa764e0a90a8f14f13908"
+# selection_sha256 pins this set's own selection.json once fetched (before any extraction).
+selection_sha256 = "c5503d5e01a8e67f6265e2aef65ddd2d0f7e1b776ecaae3a6605bfd21a3bf19c"

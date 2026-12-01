@@ -3,9 +3,8 @@
 The fixture's oracle results equal the oracle golden (``tests/verification/golden/oracle.json``,
 byte-identical to what 2a762ad writes, R4_missing restated in seconds), and its V8 contacts
 (every stage ground truth) equal those written by 2a762ad, also when the plan asks for
-``contacts/kinematic``. Both compare with
-``golden.same`` (relative 1e-9): the goldens were written on another CPU. R4_jump and
-R4_size run as v1 (``v1_checks``).
+``contacts/kinematic``. Both compare with ``golden.same`` (relative 1e-9): the goldens were
+written on another CPU. R4_jump and R4_size run as v1 (``v1_checks``).
 """
 
 from __future__ import annotations

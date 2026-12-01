@@ -17,10 +17,7 @@ from stratum_cases import (
     view,
 )
 
-from physverify.calibration.artifact import (
-    CalibrationArtifact,
-    StageSigma,
-)
+from physverify.calibration.artifact import CalibrationArtifact, StageSigma
 from physverify.calibration.collect import level_data
 from physverify.calibration.fit import FitInputs, FitMeta, LevelData, fit_calibration
 from physverify.calibration.settings import CalibrationConfig, CalibrationSettings

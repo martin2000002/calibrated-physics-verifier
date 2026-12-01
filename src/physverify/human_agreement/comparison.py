@@ -275,7 +275,7 @@ class DevFreeze:
     cut: float | None
     tuned_cut: float | None
     design: dict[str, float | int] | None
-    """Estimated design effect of the primary policy's discordance on dev (frozen, item 1.3)."""
+    """Estimated design effect of the primary policy's discordance on dev (frozen)."""
     n_decided: int
     cut_rejection: str | None
     """Why ``best_cut`` chose no cut (None when it chose one)."""

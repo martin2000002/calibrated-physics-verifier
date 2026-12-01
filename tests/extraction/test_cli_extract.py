@@ -1,4 +1,5 @@
-"""AC16: ``physverify extract run`` over the fixture with heavy fakes (``--help`` is in AC19)."""
+"""``physverify extract run`` over the fixture with heavy fakes (``--help`` is in
+test_registry.py)."""
 
 from __future__ import annotations
 

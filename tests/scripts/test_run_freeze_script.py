@@ -11,8 +11,6 @@ from pathlib import Path
 import pytest
 from shell_sandbox import Sandbox, executable
 
-REPO = Path(__file__).resolve().parents[2]
-H200 = REPO / "scripts" / "h200"
 SCRIPT_NAMES = (
     "_common.sh",
     "_steps.sh",
@@ -35,8 +33,9 @@ GPU = "2"
 CLIPS = "--clips k-calib-1 --clips k-calib-2"
 KS = "--dataset kubric_synthetic --subset full"
 # freeze_query.py select and chosen run for real (they only read the iteration directories);
-# diff, manifest and artifacts answer from the environment; a clip listing gives three clips. pv
-# calls are logged with the paths and the unseal variable they see.
+# diff, manifest and artifacts answer from the environment; a clip listing gives three clips, and
+# calib-extensions lists $EXTENSIONS [calib_f3_extra -]. pv calls are logged with the paths and the
+# unseal variable they see.
 FAKE_PYTHON = r"""#!/bin/bash
 CAL="$PHYSVERIFY__PATHS__CALIBRATION_DIR"
 if [[ "$1" != -c ]]; then
@@ -48,7 +47,12 @@ if [[ "$1" != -c ]]; then
       "freeze_query.py manifest")
         echo '{"freeze": 1}' > "${!#}"; echo "freeze: ${!#} sha256 f00" ;;
       "freeze_query.py artifacts") exit "${ARTIFACTS_EXIT:-0}" ;;
-      "run_query.py --profile") printf '%s-1\n%s-2\n%s-3\n' "$5" "$5" "$5" ;;
+      "run_query.py --profile")
+        if [[ "$4" == calib-extensions ]]; then
+            printf '%s\n' "${EXTENSIONS:-calib_f3_extra -}"; exit 0
+        fi
+        [[ "$4" != --set ]] || shift 2
+        printf '%s-1\n%s-2\n%s-3\n' "$5" "$5" "$5" ;;
       "run_query.py evaluation") echo "real sets physics_iq, pisa_real; h1_primary present" ;;
     esac
     exit 0
@@ -116,8 +120,8 @@ class FreezeSandbox(Sandbox):
         executable(self.fakes / "git", FAKE_GIT)
         for name in ("uv", "nvidia-smi"):
             executable(self.fakes / name, FORBIDDEN)
-        # PHYSVERIFY_FREEZE_ITERATIONS is split on spaces, as run_perception_iteration.sh names
-        # them.
+        # PHYSVERIFY_FREEZE_ITERATIONS is split on spaces, as run_perception_iteration.sh
+        # names them.
         made = [
             iteration_factory(
                 self.root / "iterations", name, n_met, auroc, device=device, commit=HEAD
@@ -253,6 +257,35 @@ def test_extract_shards_warm_the_cache_before_each_full_pass(sandbox: FreezeSand
     assert logs == sorted(f"2-shard-{d}-{s}-{i}.log" for d, s in REAL_DEV for i in (0, 1))
     notes = (sandbox.out / "notes.md").read_text(encoding="utf-8")
     assert notes.count("extract shard 0 (16 threads): exit 0") == len(REAL_DEV)
+
+
+STORE = "calib-f3-extra-v2"
+
+
+@pytest.mark.parametrize("shards", [None, "2"])
+def test_step_2_extracts_an_extension_store_at_its_version(
+    sandbox: FreezeSandbox, shards: str | None
+) -> None:
+    """A store line of calib-extensions: step 2 extracts it (and its shards and listing) with
+    --set dataset.version before the command, and never calib_f3_extra."""
+    env = {"EXTENSIONS": f"calib_f3_extra_v2 {STORE}"}
+    if shards is not None:
+        env["PHYSVERIFY_FREEZE_EXTRACT_SHARDS"] = shards
+    result = sandbox.run("1", "2", **env)
+    assert result.returncode == 0, result.stderr
+    store = f"--set dataset.version={STORE} extract run --strict-profile --dataset kubric_synthetic"
+    full = [PREFIX.sub("", c) for c in sandbox.pv() if "--no-lock" not in c]
+    assert full[-1] == f"{store} --subset calib_f3_extra_v2"
+    assert not any("--subset calib_f3_extra " in f"{c} " for c in sandbox.pv())
+    if shards is not None:
+        stored = [c for c in sandbox.pv() if "--no-lock" in c and "calib_f3_extra_v2" in c]
+        assert len(stored) == 2 and all(
+            f"--set dataset.version={STORE} --no-lock" in c for c in stored
+        )
+        listing = (
+            f"run_query.py --profile precise --set dataset.version={STORE} clips kubric_synthetic"
+        )
+        assert f"{listing} calib_f3_extra_v2" in sandbox.queries()
 
 
 @pytest.mark.parametrize(

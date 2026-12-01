@@ -1,9 +1,12 @@
 """``baselines score`` and ``baselines compare``: an external judge's scores of the final
 run's sets, then, under the look's freeze, every clip's label beside its B1 and its judge score.
 
-``compare`` orders its reads: the ledger line, then B1 of the calibration set's
-clean clips (development data) and the cut u_B1 written to ``cuts.json``, and only then B1 and
-the scores of the looked-at clips.
+``compare`` orders its reads: B1 of the null's clean clips (development data only: the
+calibration set's clean clips, and on a real null every clip of ``[vlm_comparison]
+null_datasets`` too) and the cut u_B1, so a null that cannot set a cut stops before the look;
+then the ledger line, the cut written to ``cuts.json``, and only then B1 and the scores of the
+looked-at clips. The first run's configuration (``[vlm_comparison.v3]``) is read from the same
+check results, in the same call.
 """
 
 from __future__ import annotations
@@ -16,9 +19,17 @@ from typing import Final
 
 from physverify.app.calibration import calibration_session
 from physverify.app.context import AppContext
-from physverify.app.sealing import Selection, guard_sealed, own_looks, refuse_sealed_clips
-from physverify.app.services import dataset_for, external_judge, verifier_b1
+from physverify.app.sealing import (
+    Selection,
+    guard_sealed,
+    own_looks,
+    refuse_sealed_clips,
+    refuse_sealed_null,
+)
+from physverify.app.services import control_b1, dataset_for, external_judge, verifier_b1
 from physverify.baselines.labels import labels_of
+from physverify.baselines.null import CutBasis, null_cuts
+from physverify.baselines.readings import B1Reading, ClipResults, ScoredSet, clip_values
 from physverify.baselines.records import CUTS_FILE, PART_FILES, ClipRow, Cuts, PartRows, SetRows
 from physverify.baselines.score_cache import ClipVideo, ScoreCache, read_scores, score_file
 from physverify.baselines.settings import (
@@ -27,9 +38,8 @@ from physverify.baselines.settings import (
     VlmComparisonSettings,
     load_vlm_comparison,
 )
-from physverify.baselines.stats import clean_cut
 from physverify.baselines.videos import judge_video
-from physverify.calibration.artifact_io import Calibration, default_artifact_path
+from physverify.calibration.artifact_io import default_artifact_path
 from physverify.calibration.clip_values import ClipValueOf
 from physverify.calibration.session import Session, artifact_at, fit_clips
 from physverify.calibration.table import is_perturbed
@@ -103,8 +113,12 @@ def compare_part(
     spec = config.judge(request.judge)
     part = _part(request.part)
     _require_frozen_artifact(default_artifact_path(settings), request.artifact)
-    named = _named_sets(config, part, request, diagnosis_settings(settings).subset)
+    real_subset = diagnosis_settings(settings).subset
+    named = _named_sets(config, part, request, real_subset)
     refuse_sealed_clips(context, [name for name, _ in named], request.clips, err=err)
+    readings = _readings(context, config)
+    null_names = tuple(dict.fromkeys(n for r in readings for n in r.null.null_datasets))
+    refuse_sealed_null(context, null_names, err=err)
     files = {name: score_file(request.scores, request.judge, name) for name, _ in named}
     absent = sorted(str(path) for path in files.values() if not path.is_file())
     if absent:
@@ -116,7 +130,10 @@ def compare_part(
         name: tuple(select_clips(sources[name].clips(subset), request.clips))
         for name, subset in named
     }
-    b1 = verifier_b1(context)
+    null = _null_selections(context, null_names, real_subset)
+    stratum = calibration.stratum(InputLevel.PERCEIVED, settings.profile)
+    values = tuple(reading.b1.under(stratum) for reading in readings)
+    cuts = _cuts(session, calibration.sha256, readings, values, null)
     selections = [Selection(name, subset, chosen[name]) for name, subset in named]
     guard_sealed(
         context,
@@ -126,13 +143,11 @@ def compare_part(
         artifacts={"calibration": calibration.sha256},
         run_dir=session.run.run_dir,
     )
-    value_of = b1.under(calibration.stratum(InputLevel.PERCEIVED, settings.profile))
-    cuts = _cuts(session, calibration, value_of, config.clean_fpr, b1.excluded)
     cuts_path = request.out / CUTS_FILE
     write_text_atomic(cuts_path, cuts.to_json())
     echo(f"cuts: {cuts_path}")
     sets = tuple(
-        _set_rows(session, part, sources[name], subset, chosen[name], value_of, files[name])
+        _set_rows(session, part, sources[name], subset, chosen[name], values, files[name])
         for name, subset in named
     )
     freeze, looks = own_looks(context, command, session.run.run_dir)
@@ -215,26 +230,59 @@ def _named_sets(
     return [(name, real_subset) for name in dict.fromkeys(request.real_datasets)]
 
 
+def _null_selections(
+    context: AppContext, datasets: Sequence[str], subset: str
+) -> tuple[Selection, ...]:
+    """Every clip of each real null set, listed before the look so that a missing set, or one
+    with a perturbed clip, stops it."""
+    found = tuple(
+        Selection(name, subset, tuple(dataset_for(context, name).clips(subset)))
+        for name in datasets
+    )
+    perturbed = [s.dataset for s in found if any(is_perturbed(c.perturbation) for c in s.clips)]
+    if perturbed:
+        raise ConfigError(
+            f"[vlm_comparison] null_datasets holds clean clips only; perturbed clips in {perturbed}"
+        )
+    return found
+
+
+def _readings(context: AppContext, config: VlmComparisonSettings) -> tuple[B1Reading, ...]:
+    """The configured reading, then the first run's control when ``[vlm_comparison.v3]`` is set."""
+    configured = B1Reading(config, verifier_b1(context))
+    if config.v3 is None:
+        return (configured,)
+    return configured, B1Reading(config.v3, control_b1(context, config.v3.vote))
+
+
 def _cuts(
     session: Session,
-    calibration: Calibration,
-    value_of: ClipValueOf,
-    clean_fpr: float,
-    excluded: frozenset[str],
+    calibration_sha256: str,
+    readings: Sequence[B1Reading],
+    values: Sequence[ClipValueOf],
+    null: Sequence[Selection],
 ) -> Cuts:
-    """u_B1 from B1 of the calibration set's clean clips."""
+    """Each reading's u_B1 (the control's as the configured cut's ``v3``), with the checks run once
+    per null set: the calibration set's clean clips, joined on a real null by every clip of its
+    sets as more sets of the strictest cut, so u_B1 never falls below the calibration set's own
+    cut at the same ``clean_fpr``."""
+    real = {
+        s.dataset: ScoredSet(
+            s.dataset, s.subset, _results_by_clip(session, session.dataset(s.dataset), s.clips)
+        )
+        for s in null
+    }
     cal = session.config.calibration
     source = session.dataset(cal.dataset)
     clean = [c for c in fit_clips(source, cal.subset, ()) if not is_perturbed(c.perturbation)]
-    values = [v for v in _b1_by_clip(session, source, clean, value_of).values() if v is not None]
-    return Cuts(
-        u_b1=clean_cut(values, clean_fpr),
-        clean_fpr=clean_fpr,
-        n_clean=len(values),
-        calibration_dataset=source.name,
-        calibration_sha256=calibration.sha256,
-        excluded_checks=tuple(sorted(excluded)),
-    )
+    calibration = ScoredSet(source.name, cal.subset, _results_by_clip(session, source, clean))
+    found = []
+    for reading, value_of in zip(readings, values, strict=True):
+        sets = [real[name] for name in reading.null.null_datasets] + [calibration]
+        basis = CutBasis(cal.dataset, calibration_sha256, reading.b1.excluded, reading.b1.vote)
+        found.append(null_cuts(reading.null, [s.values(value_of) for s in sets], basis))
+    configured, *control = found
+    return configured.model_copy(update={"v3": next(iter(control), None)})
 
 
 def _set_rows(
@@ -243,10 +291,13 @@ def _set_rows(
     source: DatasetSource,
     subset: str | None,
     clips: Sequence[ClipManifest],
-    value_of: ClipValueOf,
+    values: Sequence[ClipValueOf],
     scores: Path,
 ) -> SetRows:
-    b1 = _b1_by_clip(session, source, clips, value_of)
+    """Each clip's label, judge score and B1 of every reading (the control's as ``b1_v3``)."""
+    results = _results_by_clip(session, source, clips)
+    b1, *control = (clip_values(results, value_of) for value_of in values)
+    b1_v3 = next(iter(control), {})
     read = read_scores(scores)
     rows = tuple(
         ClipRow(
@@ -255,6 +306,7 @@ def _set_rows(
             perturbed=label.perturbed,
             b1=b1.get(label.clip_id),
             judge=None if label.clip_id not in read else read[label.clip_id].value,
+            b1_v3=b1_v3.get(label.clip_id),
         )
         for label in labels_of(part, clips)
     )
@@ -267,11 +319,11 @@ def _set_rows(
     )
 
 
-def _b1_by_clip(
-    session: Session, source: DatasetSource, clips: Sequence[ClipManifest], value_of: ClipValueOf
-) -> dict[str, float | None]:
+def _results_by_clip(
+    session: Session, source: DatasetSource, clips: Sequence[ClipManifest]
+) -> ClipResults:
     report = session.raw_runner().run(session.input_source(source, InputLevel.PERCEIVED), clips)
     by_clip: dict[str, list[CheckResult]] = {c.clip_id: [] for c in clips}
     for result in report.results:
         by_clip.setdefault(result.clip_id, []).append(result)
-    return {clip_id: value_of(results) if results else None for clip_id, results in by_clip.items()}
+    return by_clip

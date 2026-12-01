@@ -32,9 +32,6 @@ def table(case: sc.Case, records: tuple) -> ContactTable:  # type: ignore[type-a
     )
 
 
-# 5. Never the judged body's own plane
-
-
 def test_one_object_alone_has_no_environment_record() -> None:
     case = cases.boxes_at([0.0])
     found = cases.outcome(case)
@@ -81,9 +78,6 @@ def test_two_stacked_boxes_alone_rest_on_each_other_and_build_no_plane_below() -
     assert found.planes[0] is None
 
 
-# 6. No simulator constant
-
-
 def tilted(states: ObjectStateTable, rotation: np.ndarray, shift: np.ndarray) -> ObjectStateTable:
     """States moved rigidly by x -> R x + shift; orientations dropped (cubes are assumed
     upright from gravity)."""
@@ -124,9 +118,6 @@ def test_the_size_of_gravity_does_not_matter() -> None:
     g = np.array([0.1, -0.9, 0.3])
     np.testing.assert_allclose(up_of(3.7 * g), up_of(g), atol=1e-15)
     assert up_of(np.full(3, np.nan)) is None
-
-
-# 7. Plane sigma
 
 
 def test_the_plane_sigma_adds_the_height_and_the_tilt_errors() -> None:

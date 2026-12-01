@@ -6,14 +6,16 @@ from typing import Literal
 
 from scipy.stats import binomtest
 
-from physverify.core.models import ArtifactModel, ReportModel
+from physverify.core.models import ArtifactModel, JsonFloat, ReportModel
 
 RateCi = Literal["clopper_pearson", "scene_bootstrap", "clopper_pearson_scenes"]
 
 
 class Interval(ReportModel):
-    low: float
-    high: float
+    """NaN bounds when no replicate was finite; they are written as null and read back as NaN."""
+
+    low: JsonFloat
+    high: JsonFloat
 
 
 class Ci(ArtifactModel):

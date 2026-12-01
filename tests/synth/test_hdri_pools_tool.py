@@ -25,9 +25,7 @@ def test_the_table_lists_the_ids_outside_the_training_panoramas(tmp_path: Path) 
     manifest.write_text(json.dumps({"assets": {"lake": {}, "forest": {}, "seen": {}}}))
     listing = tmp_path / "openpano-listing.txt"
     listing.write_text("openpano/panoramas/train/seen_16k.jpg 1024\nopenpano/README.md 10\n")
-
     lines = _load_tool().pools_table(manifest, listing)
-
     assert lines[0] == "[dataset.hdri_pools]"
     dev = json.loads(lines[1].removeprefix("openpano_ood_dev = "))
     reserved = json.loads(lines[2].removeprefix("openpano_ood_reserved = "))

@@ -24,7 +24,6 @@ from physverify.cli.options import ClipsOption, DiagnosisDatasetOption, Diagnosi
 NAME = "diagnose"
 STAGES, END_TO_END, ATTRIBUTION, REAL = "stages", "end_to_end", "attribution", "real"
 
-
 app = typer.Typer(
     help="Extractor diagnosis: per-stage error, end-to-end error, attribution and real video.",
     no_args_is_help=True,

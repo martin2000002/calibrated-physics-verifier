@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import PurePath
 from typing import Literal
 
 from pydantic import Field, NonNegativeFloat, model_validator
@@ -19,6 +20,25 @@ from physverify.verification.thresholding import THRESHOLD_POLICY, ThresholdPara
 
 SECTION = "calibration"
 PairFilter = Literal["all", "nonzero"]
+
+
+class ExtensionStore(FrozenModel):
+    """Another rendered version of the calibration dataset whose ``subset`` calib clips count only
+    for ``checks_only``; ``exclusive``: those checks are fitted on exclusive stores alone."""
+
+    version: str = Field(min_length=1)
+    subset: str = Field(min_length=1)
+    checks_only: tuple[str, ...] = Field(min_length=1)
+    exclusive: bool = False
+
+    @model_validator(mode="after")
+    def _version_is_a_directory(self) -> ExtensionStore:
+        if PurePath(self.version).name != self.version or self.version == "..":
+            raise ValueError(
+                f"extension store version {self.version!r} must be one directory name under "
+                "paths.synthetic_dir"
+            )
+        return self
 
 
 class CalibrationSettings(FrozenModel):
@@ -52,6 +72,9 @@ class CalibrationSettings(FrozenModel):
     """``name@version`` of the development datasets: every clip of one is a development clip
     for the calib-only commands, it is never a sealed look, and ``calibrate evaluate
     --score-all-clips`` scores all of its rows."""
+    extension_stores: tuple[ExtensionStore, ...] = ()
+    """Versions of the calibration dataset read as extensions by ``calibrate fit`` (live) and
+    ``calibrate dev-score``; empty: the base calib and its ``checks_only`` subsets only."""
 
     @model_validator(mode="after")
     def _development_sets_are_versioned(self) -> CalibrationSettings:
@@ -60,6 +83,37 @@ class CalibrationSettings(FrozenModel):
             raise ValueError(
                 f"calibration.development_sets {loose} must read name@version (a dataset version, "
                 "not only its name)"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _stores_are_consistent(self) -> CalibrationSettings:
+        versions = [s.version for s in self.extension_stores]
+        repeated = sorted({v for v in versions if versions.count(v) > 1})
+        if repeated:
+            raise ValueError(f"calibration.extension_stores repeats versions {repeated}")
+        developed = sorted(
+            spec
+            for spec in self.development_sets
+            if versioned_parts(spec) in {(self.dataset, v) for v in versions}
+        )
+        if developed:
+            raise ValueError(
+                f"calibration.extension_stores reads development sets {developed}: a development "
+                "set never calibrates (drop it from extension_stores)"
+            )
+        exclusive = {c for s in self.extension_stores if s.exclusive for c in s.checks_only}
+        shared = sorted(
+            f"{s.version}: {c}"
+            for s in self.extension_stores
+            if not s.exclusive
+            for c in s.checks_only
+            if c in exclusive
+        )
+        if shared:
+            raise ValueError(
+                f"calibration.extension_stores: non-exclusive stores name exclusive checks "
+                f"{shared} (an exclusive check is fitted on exclusive stores alone)"
             )
         return self
 

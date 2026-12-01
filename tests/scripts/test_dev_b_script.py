@@ -264,7 +264,7 @@ def test_an_undeclared_arm_or_a_doctor_without_its_sets_stops(
 
 
 def test_no_scratch_variable_or_unseal_is_needed(sandbox: DevBSandbox) -> None:
-    """I30e: no PV_* variable reaches physverify and nothing is unsealed or relabelled by hand."""
+    """No PV_* variable reaches physverify and nothing is unsealed or relabelled by hand."""
     assert sandbox.run().returncode == 0
     assert all(env[4].strip() == "" for env in sandbox.envs())
     every = " ".join(sandbox.lines())

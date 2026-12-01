@@ -22,7 +22,7 @@ from physverify.synth.plan import NONE
 from physverify.synth.settings import DatasetSettings, SubsetSettings, load_size_distribution
 from physverify.synth.store import SPEC, DatasetStore, Step
 
-# Deliverable 1 runs `local` on the laptop; `full` is generated on the H200.
+# `local` runs on the laptop; `full` is generated on the H200.
 EXPECTED = {"smoke": (2, 1), "local": (23, 7), "full": (920, 280)}
 
 

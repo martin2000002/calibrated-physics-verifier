@@ -32,7 +32,8 @@ providers = ["size_prior", "free_fall"]
 
 [diagnosis.real]
 datasets = ["physics_iq", "pisa_real"]
-sealed_controls = ["physics_iq_views", "objectron_static"]
+sealed_controls = ["physics_iq_views", "objectron_static", "objectron_fresh", "idph_collision"]
+by_name = ["objectron_train", "idph_dev"]
 motion_threshold = 127
 motion_min_frac = 1e-4
 moving_iou = 0.95

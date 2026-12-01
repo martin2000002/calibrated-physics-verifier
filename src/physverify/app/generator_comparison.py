@@ -15,12 +15,7 @@ from physverify.app.finetune import (
     scoring_deps,
     write_calibration_status,
 )
-from physverify.app.services import (
-    checks_hash_for,
-    external_judge,
-    label_source_class,
-    scorer_for,
-)
+from physverify.app.services import checks_hash_for, external_judge, label_source_class, scorer_for
 from physverify.calibration.artifact_io import default_artifact_path
 from physverify.checks._base import CHECKS
 from physverify.config.plugin_context import registry_of

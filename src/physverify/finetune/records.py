@@ -18,6 +18,7 @@ from physverify.core.models import FrozenModel
 from physverify.finetune.settings import PromptSplit
 
 BASE_TAG = "base"
+ADAPTER_TAG_PREFIX = "lora-"
 DEMO_TAG = "demo"
 VAL_TAG = "val"
 UNSEEN_TAG = "unseen_template"
@@ -151,10 +152,14 @@ class PairsReport(ScorerStamp):
         return self.yield_per_scored_prompt
 
 
+def records_text(records: Iterable[BaseModel]) -> str:
+    """JSON lines, as ``write_records`` writes them."""
+    return "".join(record.model_dump_json() + "\n" for record in records)
+
+
 def write_records(path: Path, records: Iterable[BaseModel]) -> None:
     """JSON lines, written atomically."""
-    text = "".join(record.model_dump_json() + "\n" for record in records)
-    write_bytes_atomic(path, text.encode("utf-8"))
+    write_bytes_atomic(path, records_text(records).encode("utf-8"))
 
 
 def read_records[M: BaseModel](path: Path, model: type[M]) -> list[M]:

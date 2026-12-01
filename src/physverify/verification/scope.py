@@ -17,7 +17,11 @@ from physverify.config.models import Settings
 from physverify.core.errors import ConfigError, UsageError
 from physverify.core.models import FrozenModel
 from physverify.verification.check_set import active_checks_hash
-from physverify.verification.exclusion_record import ExclusionRecord, load_record
+from physverify.verification.exclusion_record import (
+    ExclusionRecord,
+    load_record,
+    preregistered_exclusions,
+)
 
 SECTION = "check_scope"
 
@@ -37,6 +41,7 @@ class CheckScope(FrozenModel):
     manual_deviation: str | None = None
     """Why manual ``exclude_checks`` are added to a record (a declared deviation)."""
     _record: ExclusionRecord | None = PrivateAttr(default=None)
+    _manual: tuple[str, ...] = PrivateAttr(default=())
 
     @property
     def record(self) -> ExclusionRecord | None:
@@ -76,10 +81,24 @@ class CheckScope(FrozenModel):
                 f"[{SECTION}] has manual exclude_checks {list(self.exclude_checks)} next to the "
                 "decision record: declare why in manual_deviation, or remove them"
             )
-        merged = tuple(sorted({*self.exclude_checks, *record.exclude_checks}))
+        return self._merged(record, record.exclude_checks)
+
+    def preregistered(self) -> CheckScope:
+        """This scope with the record's rules read at their preregistered bounds
+        (``preregistered_exclusions``): itself when no rule was decided at another bound."""
+        record = self._record
+        if record is None:
+            return self
+        return self._unmerged()._merged(record, preregistered_exclusions(record))
+
+    def _merged(self, record: ExclusionRecord, ids: tuple[str, ...]) -> CheckScope:
+        merged = tuple(sorted({*self.exclude_checks, *ids}))
         scope = self.model_copy(update={"exclude_checks": merged})
-        scope._record = record
+        scope._record, scope._manual = record, self.exclude_checks
         return scope
+
+    def _unmerged(self) -> CheckScope:
+        return self.model_copy(update={"exclude_checks": self._manual})
 
 
 def record_path(scope: CheckScope, calibration_dir: Path) -> Path | None:

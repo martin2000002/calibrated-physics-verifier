@@ -9,11 +9,7 @@ from typing import ClassVar
 
 import numpy as np
 
-from physverify.diagnosis.measurement_cases import (
-    MetricCase,
-    MetricOutcome,
-    bare_compute,
-)
+from physverify.diagnosis.measurement_cases import MetricCase, MetricOutcome, bare_compute
 from physverify.diagnosis.metrics._lift import gravity_angles, lift_params
 from physverify.diagnosis.settings import MetricSettings
 from physverify.extraction.gravity_pose import LEVEL_CAMERA_GRAVITY

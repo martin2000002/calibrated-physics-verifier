@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+import physverify.sizing.model as sizing_model
 from physverify.config.models import Settings
 from physverify.core.errors import ConfigError, MissingInputError
 from physverify.datasets._videophy_review import (
@@ -17,11 +18,7 @@ from physverify.datasets._videophy_review import (
     template,
     write_review,
 )
-from physverify.datasets._videophy_subset import (
-    audit,
-    reviewed_candidates,
-    sized_labels_or_none,
-)
+from physverify.datasets._videophy_subset import audit, reviewed_candidates, sized_labels_or_none
 
 
 def test_candidates_apply_scope_and_the_lexical_rule(world) -> None:
@@ -129,8 +126,6 @@ def test_a_review_with_another_filter_version_is_refused(world) -> None:
 def test_the_sized_labels_come_from_the_injected_settings(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import physverify.sizing.model as sizing_model
-
     seen: list[Settings] = []
 
     def fake(given: Settings) -> frozenset[str]:

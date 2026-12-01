@@ -20,7 +20,9 @@ from physverify.calibration.table import CalibrationDataError, CalibrationRow, R
 LEVELS = (1, 2, 3, 4)
 
 
-def scene_rows(scene: str, clean: float, values: list[float], check_id: str = "R1") -> list:  # type: ignore[type-arg]
+def scene_rows(
+    scene: str, clean: float, values: list[float], check_id: str = "R1"
+) -> list[CalibrationRow]:
     found: list[CalibrationRow] = [row(clean, scene=scene, check_id=check_id)]
     found += [
         row(v, role=Role.POSITIVE, scene=scene, level=lv, mu=0.1 * lv, check_id=check_id)

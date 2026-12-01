@@ -122,6 +122,47 @@ def test_main_names_the_development_version(
     assert "does not declare kubric_fresh@v9" in capsys.readouterr().err
 
 
+STORE_SET = (
+    'calibration.extension_stores=[{version="calib-f3-extra-v2", subset="calib_f3_extra_v2", '
+    'checks_only=["R3b"], exclusive=true}]'
+)
+NO_STORES = "calibration.extension_stores=[]"
+
+
+def test_calib_extensions_lists_the_configured_store_or_the_base_subset(
+    make_settings: Callable[..., Any],
+) -> None:
+    precise = make_settings(profile="precise")
+    assert queries.calib_extensions(precise) == ["calib_f3_extra_v2 calib-f3-extra-v2"]
+    no_stores = make_settings(NO_STORES, profile="precise")
+    assert queries.calib_extensions(no_stores) == ["calib_f3_extra -"]
+    assert queries.calib_extensions(make_settings()) == ["calib_f3_extra -"]
+
+
+def test_an_exclusive_store_supersedes_the_base_subset(make_settings: Callable[..., Any]) -> None:
+    found = queries.calib_extensions(make_settings(STORE_SET))
+    assert found == ["calib_f3_extra_v2 calib-f3-extra-v2"]
+    shared = STORE_SET.replace("exclusive=true", "exclusive=false")
+    found = queries.calib_extensions(make_settings(shared))
+    assert found == ["calib_f3_extra -", "calib_f3_extra_v2 calib-f3-extra-v2"]
+
+
+def test_calib_extensions_refuses_a_partial_cover_or_another_dataset(
+    make_settings: Callable[..., Any], query: ModuleType, capsys: pytest.CaptureFixture[str]
+) -> None:
+    two = 'dataset.subsets.calib_f3_extra.checks_only=["R3b", "R1"]'
+    with pytest.raises(queries.QueryError, match="only \\['R3b'\\] are exclusive"):
+        queries.calib_extensions(make_settings(STORE_SET, two))
+    with pytest.raises(queries.QueryError, match="extend kubric_synthetic only"):
+        queries.calib_extensions(make_settings("calibration.dataset=kubric_fresh"))
+    assert query.main(["--set", STORE_SET, "--set", two, "calib-extensions"]) == 2
+    assert "exclusive to calibration.extension_stores" in capsys.readouterr().err
+    assert query.main(["calib-extensions"]) == 0
+    assert capsys.readouterr().out == "calib_f3_extra_v2 calib-f3-extra-v2\n"
+    assert query.main(["--set", NO_STORES, "calib-extensions"]) == 0
+    assert capsys.readouterr().out == "calib_f3_extra -\n"
+
+
 def test_main_exits_2_with_the_reason(
     query: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -1,4 +1,4 @@
-"""Optional estimates added for depth models that also give the camera: DepthMap.focal_px and
+"""Optional estimates of depth models that also give the camera: DepthMap.focal_px and
 CameraModel.gravity_sigma_deg. Unknown by default, round-trip, absent in older files."""
 
 from __future__ import annotations

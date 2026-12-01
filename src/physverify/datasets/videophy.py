@@ -254,7 +254,8 @@ class VideophyDataset:
             )
             for row in missing:
                 fetched = self._fetch_video(archive, members.get(row.video_url), row, dest)
-                records.extend([fetched] if fetched is not None else [])
+                if fetched is not None:
+                    records.append(fetched)
         failed = len(rows) - len(records)
         log.info("%s: %d/%d videos (%d failed)", part.videos.file, len(records), len(rows), failed)
         return records

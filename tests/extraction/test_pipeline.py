@@ -1,4 +1,4 @@
-"""AC13: the pipeline over the fixture with ground truth and heavy fakes."""
+"""The pipeline over the fixture with ground truth and heavy fakes."""
 
 from __future__ import annotations
 

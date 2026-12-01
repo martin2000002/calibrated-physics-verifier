@@ -69,7 +69,7 @@ def _values(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def test_every_section_is_written_and_every_source_resolves(cli: CliRunner, chain: Chain) -> None:
-    """Criterion 1: each value read again from its ``path#pointer`` is the same number."""
+    """Each value read again from its ``path#pointer`` is the same number."""
     data = _results(cli, chain)
     assert set(data["sections"]) == SECTIONS
     assert all(s["missing"] is None for s in data["sections"].values()), data["sections"]
@@ -85,7 +85,7 @@ def test_every_section_is_written_and_every_source_resolves(cli: CliRunner, chai
 
 
 def test_the_values_are_the_typed_fields(cli: CliRunner, chain: Chain) -> None:
-    """Criterion 2, spot checks against the loaded models and files; NaN is null and '-'."""
+    """Spot checks against the loaded models and files; NaN is null and '-'."""
     values = _values(_results(cli, chain))
     stratum = load_calibration(chain.artifact).stratum(InputLevel.PERCEIVED, PROFILE).model
     r1 = stratum.checks["R1"]
@@ -122,7 +122,7 @@ def test_the_values_are_the_typed_fields(cli: CliRunner, chain: Chain) -> None:
 
 
 def test_the_estimates_are_labelled(cli: CliRunner, chain: Chain) -> None:
-    """Criterion 5: L_D, sigma, p_c, k* and risks are estimates; s* is in-sample."""
+    """L_D, sigma, p_c, k* and risks are estimates; s* is in-sample."""
     values = _values(_results(cli, chain))
     for key in (
         "per_check.R1.detection_limit",
@@ -144,8 +144,14 @@ def _doc(data: dict[str, Any]) -> Doc:
 
 @pytest.mark.parametrize(("censored", "text"), [("below", "<= 0.05"), ("above", "> 0.05")])
 def test_a_censored_detection_limit_is_a_bound(censored: str, text: str) -> None:
-    ld = {"value": None, "ci": {"low": None, "high": None}, "censored": censored,
-          "bound": 0.05, "unit": "m", "n": 9}  # fmt: skip
+    ld = {
+        "value": None,
+        "ci": {"low": None, "high": None},
+        "censored": censored,
+        "bound": 0.05,
+        "unit": "m",
+        "n": 9,
+    }
     value = detection_limit("ld", _doc({"ld": ld}), "/ld")
     assert value.value is None and value.bound == 0.05 and value.estimated
     assert value_text(value) == text
@@ -155,7 +161,7 @@ def test_a_censored_detection_limit_is_a_bound(censored: str, text: str) -> None
 def test_a_monotonicity_pass_is_reported_as_fitted_and_the_medians_are_descriptive(
     cli: CliRunner, chain: Chain
 ) -> None:
-    """Criterion 7: medians that are not monotone leave the reported h1_pass as it is."""
+    """Medians that are not monotone leave the reported h1_pass as it is."""
     inputs = collect_inputs(
         Request(chain.dir, check_scope=CheckScope(decision_record="exclusions.json"))
     )
@@ -197,7 +203,6 @@ def test_a_1_3_0_evaluation_leaves_the_primary_tau_missing(
 
 
 def test_a_cuda_chain_is_a_rehearsal(cli: CliRunner, tmp_path: Path) -> None:
-    """Criterion 4."""
     chain = build_chain(tmp_path, device="cuda")
     data = _results(cli, chain, with_agreement=False)
     assert data["reportable"] is False
@@ -248,9 +253,6 @@ def test_nothing_is_written_outside_out(cli: CliRunner, chain: Chain, tmp_path: 
     assert code == 0, output
     assert _tree(tmp_path / "data") | _tree(chain.dir) == before
     assert sorted(p.name for p in out.iterdir()) == ["results.json", "results.md"]
-
-
-# Refusals.
 
 
 def _refused(
@@ -307,7 +309,7 @@ def test_a_calibration_evaluation_of_another_artifact_is_refused(
 def test_a_pooled_tau_that_differs_from_the_artifact_is_refused(
     cli: CliRunner, chain: Chain, tmp_path: Path
 ) -> None:
-    """Criterion 6 on the collector's side: the equality control runs on the given data."""
+    """The collector runs the equality control on the data it is given."""
     data = json.loads(chain.evaluation.read_text())
     data["strata"][0]["monotonicity"][0]["monotonicity"]["kendall_tau_b"] = 0.123
     changed = write_json(tmp_path / "changed" / "evaluation.json", data)

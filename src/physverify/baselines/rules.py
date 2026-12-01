@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Literal
 
 from physverify.baselines.stats import Estimate
@@ -26,10 +26,21 @@ def p1(delta: Estimate | None, unread_share: float, max_unread: float) -> Verdic
 
 
 def part2(
-    real: Mapping[str, Rate], detection: Estimate | None, max_fpr: float, max_upper: float
+    real: Mapping[str, Rate],
+    detection: Estimate | None,
+    max_fpr: float,
+    max_upper: float,
+    *,
+    required: Collection[str] = (),
 ) -> Verdict:
     """Per real set the per-clip FPR of B1 > u_B1 within ``max_fpr`` and its upper bound within
-    ``max_upper``, and on the fresh Kubric set detection at u_B1 with its lower bound above 0."""
+    ``max_upper``, and on the fresh Kubric set detection at u_B1 with its lower bound above 0.
+    With ``required``, only those sets are judged and each one must be read: one missing leaves
+    the part not evaluable."""
+    if required:
+        if any(name not in real for name in required):
+            return NOT_EVALUABLE
+        real = {name: real[name] for name in required}
     if not real or detection is None or detection.ci.low is None:
         return NOT_EVALUABLE
     bounds = [(r.value, r.ci.high) for r in real.values()]

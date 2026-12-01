@@ -22,11 +22,7 @@ from physverify.calibration.artifact_io import (
     unique_row_step,
 )
 from physverify.schema.checks import InputLevel
-from physverify.verification.thresholding import (
-    CALIBRATED,
-    ThresholdTable,
-    load_thresholds,
-)
+from physverify.verification.thresholding import CALIBRATED, ThresholdTable, load_thresholds
 
 
 @pytest.fixture(scope="module")
@@ -150,7 +146,7 @@ def usable(
 
 
 def test_a_stratum_with_one_ok_check_is_usable(tmp_path: Path, text: str) -> None:
-    """R3a and R5b are not ok, R1 is: only the stratum used is required (0b.2)."""
+    """R3a and R5b are not ok, R1 is: only the stratum used is required."""
     path = write(tmp_path, text)
     assert parse_calibration(text).status == "insufficient"
     assert usable(path) is None

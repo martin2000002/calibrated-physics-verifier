@@ -212,7 +212,6 @@ def test_two_directories_of_one_iteration_are_refused(
 
 
 def test_the_seed_is_the_preregistered_formula() -> None:
-    """The preregistered seed formula, by hand."""
     calibration, exclusions = "1" * 64, "2" * 64
     digest = hashlib.sha256((HEAD + calibration + exclusions).encode("utf-8")).hexdigest()
     assert seed_of(HEAD, calibration, exclusions) == int(digest[:8], 16)
@@ -426,7 +425,7 @@ def _render(
 def test_the_render_settings_are_the_fresh_sets(
     tmp_path: Path, config_dir: Path, environ: dict[str, str]
 ) -> None:
-    """Section 2.2: new seed, no calib scene, the set's version, scene count and backgrounds."""
+    """New seed, no calib scene, the set's version, scene count and backgrounds."""
     _, fresh = _render(config_dir, environ, tmp_path, "kubric_fresh")
     _, ood = _render(config_dir, environ, tmp_path, "kubric_fresh_ood")
     _, blind = _render(config_dir, environ, tmp_path, "kubric_fresh_blind")
@@ -448,7 +447,7 @@ def test_the_render_settings_are_the_fresh_sets(
     ("environment", "dataset", "spec"),
     [
         ({VERSION_OVERRIDE: "v2-fresh"}, "kubric_fresh", "kubric_fresh@v2-fresh"),
-        ({}, "kubric_fresh", "kubric_fresh@v3-test"),
+        ({}, "kubric_fresh", "kubric_fresh@v4-test"),
         ({}, "kubric_fresh_ood", "kubric_fresh_ood@v2-fresh-ood"),
     ],
     ids=["environment", "file", "ood"],
@@ -636,7 +635,7 @@ def test_a_versioned_line_blocks_its_render(
     script: ModuleType, legacy_ledger: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     run = legacy_ledger.parent / "run"
-    append_entry(legacy_ledger, ledger_line(["kubric_fresh@v3-test"], HEAD, run))
+    append_entry(legacy_ledger, ledger_line(["kubric_fresh@v4-test"], HEAD, run))
     code, out = _query(script, capsys, "look-state", "kubric_fresh", "kubric_fresh_blind")
     assert (code, "already has 1 ledger lines" in out) == (2, True)
     assert _query(script, capsys, "look-recorded", str(run), HEAD, "kubric_fresh")[0] == 0

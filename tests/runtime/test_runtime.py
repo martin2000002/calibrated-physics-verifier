@@ -76,9 +76,8 @@ def test_run_context_records_how_a_result_was_produced(tmp_path: Path) -> None:
         now=now,
     )
     record = json.loads((context.run_dir / "run.json").read_text(encoding="utf-8"))
-    assert (
-        record["argv"] == ["verify", "x"] and record["created_utc"] == "2026-09-24T13:05:07+00:00"
-    )
+    assert record["argv"] == ["verify", "x"]
+    assert record["created_utc"] == "2026-09-24T13:05:07+00:00"
     assert context.run_dir.parent == tmp_path / "runs"
 
 

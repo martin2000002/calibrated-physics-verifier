@@ -6,6 +6,7 @@ import hashlib
 import json
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, ClassVar
@@ -25,7 +26,7 @@ from physverify.calibration.artifact_io import load_calibration, projection_name
 from physverify.config.models import Settings
 from physverify.datasets._base import GroundTruthStore, VideoSource
 from physverify.runtime.runs import RUN_FILE
-from physverify.schema.checks import InputLevel
+from physverify.schema.checks import InputLevel, Verdict
 from physverify.schema.clip import ClipManifest
 from physverify.verification.runner import CHECKS_HASH_FILE
 from physverify.verification.thresholding import CALIBRATED
@@ -153,7 +154,7 @@ def test_publish_writes_the_thresholds_verify_reads(
 def test_publish_follows_the_consumers_gate(
     cli: CliRunner, raw_run: str, tmp_path: Path, settings: Settings
 ) -> None:
-    """Without require_calibrated_artifact only the stratum is required (0b.2): the fixture is
+    """Without require_calibrated_artifact only the stratum is required: the fixture is
     ``insufficient`` but its oracle stratum is usable, as the human-agreement study and the
     generator comparison would see it."""
     out = tmp_path / "calibration.json"
@@ -202,10 +203,6 @@ def test_a_missing_artifact_is_a_usage_error(cli: CliRunner, tmp_path: Path, com
 
 
 def test_a_policy_decided_run_is_refused(cli: CliRunner, settings: Settings) -> None:
-    from dataclasses import replace
-
-    from physverify.schema.checks import Verdict
-
     decided = replace(REPORT, results=(replace(REPORT.results[0], verdict=Verdict.PASS),))
     write_verify_run(settings, "decided", decided)
     result = cli("calibrate", "fit", "--dataset", DATASET, "--from-run", "decided")

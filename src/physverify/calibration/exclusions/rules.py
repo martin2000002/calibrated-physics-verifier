@@ -8,12 +8,12 @@ fields have no defaults, so no number of a rule lives in code. It imports no con
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
-from typing import Literal
+from typing import Final, Literal
 
 from pydantic import Field, ValidationError, model_validator
 
 from physverify.core.errors import ConfigError
-from physverify.core.models import FrozenModel
+from physverify.core.models import FrozenModel, absent_when_default
 from physverify.schema.checks import InputLevel
 from physverify.schema.clip import Split
 from physverify.schema.io import stable_hash
@@ -25,6 +25,9 @@ ARMS = ("base", "tiny")
 R5A_RULE_ID = "1.1"
 R2_RULE_ID = "1.2"
 REAL_FPR_RULE_ID = "1.5"
+Bound = Literal["lower", "upper"]
+LOWER: Final[Bound] = "lower"
+UPPER: Final[Bound] = "upper"
 RULE_IDS = (R5A_RULE_ID, R2_RULE_ID, REAL_FPR_RULE_ID)
 """The preregistered rule ids, in the order ``exclusions.decision.RULES`` applies them."""
 
@@ -59,19 +62,29 @@ class R2Rule(FrozenModel):
 
 
 class RealRule(FrozenModel):
-    """1.5: excluded when the worst exact Clopper-Pearson low of the real FPR exceeds the max."""
+    """1.5: excluded when the worst exact Clopper-Pearson low of the real FPR exceeds
+    ``max_fpr_lower``, the preregistered reading; with ``bound = "upper"``, when the worst high
+    exceeds ``max_fpr_upper`` (the second run's fallback). Both keys are left out of
+    the hashed rules at the preregistered bound, so its ``rules_sha256`` is unchanged."""
 
     datasets: tuple[str, ...]
     max_fpr_lower: float
     ci: float
     sided: Literal["two_sided"]
     allowed_sets: tuple[dict[str, int], ...]
+    bound: Bound = absent_when_default(LOWER)
+    max_fpr_upper: float | None = absent_when_default(None)
 
     @model_validator(mode="after")
     def _sets_name_the_datasets(self) -> RealRule:
         for allowed in self.allowed_sets:
             if set(allowed) != set(self.datasets):
                 raise ValueError(f"allowed set {allowed} must name exactly {list(self.datasets)}")
+        if (self.bound == UPPER) != (self.max_fpr_upper is not None):
+            raise ValueError(
+                f"max_fpr_upper goes with bound = '{UPPER}', and only with it; got bound "
+                f"{self.bound!r}, max_fpr_upper {self.max_fpr_upper}"
+            )
         return self
 
 

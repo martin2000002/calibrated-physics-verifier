@@ -18,12 +18,14 @@ from physverify.calibration.exclusions.rules import (
     R2_RULE_ID,
     R5A_RULE_ID,
     REAL_FPR_RULE_ID,
+    UPPER,
     ExclusionRules,
     R5aRule,
     RealRule,
 )
 from physverify.stats.intervals import clopper_pearson
 from physverify.verification.exclusion_record import (
+    EXCLUDED_AT_LOWER,
     EvidenceValue,
     ExclusionInputError,
     ExclusionRecord,
@@ -33,7 +35,12 @@ from physverify.verification.exclusion_record import (
 
 
 def r5a_rule(inputs: DecisionInputs, rules: ExclusionRules) -> tuple[RuleEvidence, ...]:
-    return tuple(_r5a(inputs.consumed, c, rules.r5a) for c in sorted(rules.r5a.check_ids))
+    return r5a_decisions(inputs.consumed, rules.r5a)
+
+
+def r5a_decisions(consumed: ConsumedStratum, cfg: R5aRule) -> tuple[RuleEvidence, ...]:
+    """Rule 1.1 on ``consumed`` alone, as the decision record applies it."""
+    return tuple(_r5a(consumed, c, cfg) for c in sorted(cfg.check_ids))
 
 
 def _r5a(consumed: ConsumedStratum, check_id: str, cfg: R5aRule) -> RuleEvidence:
@@ -119,6 +126,7 @@ def _real(
 ) -> RuleEvidence:
     evidence: dict[str, EvidenceValue] = {"ci": cfg.ci, "sided": cfg.sided}
     lows: list[float] = []
+    highs: list[float] = []
     for name in cfg.datasets:
         ref = sets[name]
         evidence |= {f"{name}.n_clips": ref.n_clips, f"{name}.clip_ids_hash": ref.clip_ids_hash}
@@ -139,11 +147,18 @@ def _real(
         }
         if exact.low is not None:
             lows.append(exact.low)
+        if exact.high is not None:
+            highs.append(exact.high)
     if not lows:
         return rule_evidence(REAL_FPR_RULE_ID, check_id, "no_rows", evidence, decided=False)
     worst = max(lows)
     evidence["worst_cp_low"] = worst
-    reason = "real_fpr_high" if worst > cfg.max_fpr_lower else KEPT
+    high = worst > cfg.max_fpr_lower
+    if cfg.bound == UPPER and cfg.max_fpr_upper is not None:
+        worst_high = max(highs)
+        evidence |= {"bound": UPPER, "worst_cp_high": worst_high, EXCLUDED_AT_LOWER: high}
+        high = worst_high > cfg.max_fpr_upper
+    reason = "real_fpr_high" if high else KEPT
     return rule_evidence(REAL_FPR_RULE_ID, check_id, reason, evidence, decided=True)
 
 

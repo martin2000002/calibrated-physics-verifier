@@ -1,4 +1,4 @@
-"""AC1, AC2 and AC19: the real provider registry, its execution contract and lazy heavy imports."""
+"""The real provider registry, its execution contract and lazy heavy imports."""
 
 from __future__ import annotations
 

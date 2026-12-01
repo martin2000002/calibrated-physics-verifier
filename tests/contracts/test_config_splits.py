@@ -30,7 +30,22 @@ ADDED_SINCE_SPLIT: dict[str, dict[str, frozenset[str]]] = {
 }
 CHANGED_SINCE_SPLIT: dict[str, dict[str, dict[str, object]]] = {
     "agreement.toml": {"agreement": {"rule": "calibrated"}},
+    "diagnosis.toml": {
+        "diagnosis": {
+            "real": {
+                "datasets": ["physics_iq", "pisa_real"],
+                "sealed_controls": ["physics_iq_views", "objectron_static"],
+                "motion_threshold": 127,
+                "motion_min_frac": 0.0001,
+                "moving_iou": 0.95,
+                "fall_speed_drop": 0.5,
+                "min_fall_frames": 6,
+            }
+        }
+    },
 }
+"""The values at the split of keys changed since: ``diagnosis.real.sealed_controls`` gained the
+controls of the second run."""
 
 
 def _without_added(original: str, merged: dict[str, object]) -> dict[str, object]:

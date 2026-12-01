@@ -1,4 +1,4 @@
-"""The error of every freeze query: a check failed or an input is unusable (exit 2)."""
+"""The error of every freeze query."""
 
 from __future__ import annotations
 

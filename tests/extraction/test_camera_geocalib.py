@@ -153,7 +153,7 @@ def test_equal_frames_give_their_direction_and_a_vague_frame_barely_counts() -> 
 
 
 @pytest.mark.parametrize("bad", [0.0, -0.1, math.nan])
-def test_t5b_a_non_positive_or_unknown_sigma_gives_equal_weights(bad: float) -> None:
+def test_a_non_positive_or_unknown_sigma_gives_equal_weights(bad: float) -> None:
     frames = np.vstack([unit([0.0, 1.0, 0.0]), unit([0.0, 1.0, 1.0])])
     expected = unit(frames.sum(axis=0))
     np.testing.assert_allclose(combine_gravity(frames, np.array([0.01, bad])), expected, atol=TOL)
@@ -309,11 +309,11 @@ PHI0 = 0.12
         (FOCAL_SIGMA_PX, 0.01, FOCAL_SIGMA_PX / FOCAL_PX),  # model above the floor
         (0.0, PHI0, PHI0),  # invalid model sigma with a floor: the floor
         (math.nan, PHI0, PHI0),
-        (0.0, math.nan, math.nan),  # no floor: the sigma stays unknown, as before
+        (0.0, math.nan, math.nan),  # no floor: the sigma stays unknown
         (FOCAL_SIGMA_PX, math.nan, FOCAL_SIGMA_PX / FOCAL_PX),
     ],
 )
-def test_t4b_the_focal_sigma_floor(sigma_f: float, floor: float, expected: float) -> None:
+def test_the_focal_sigma_floor(sigma_f: float, floor: float, expected: float) -> None:
     phi = focal_rel(FOCAL_PX, sigma_f, floor)
     if math.isnan(expected):
         assert math.isnan(phi)
@@ -359,7 +359,7 @@ class VaryingCalibrator(FakeCalibrator):
 def test_the_pose_carries_the_gravity_the_gates_evaluate(
     fixture_clip: SyntheticClip, focal: str
 ) -> None:
-    """P0's gates read clip_gravity of the call made in the adopted focal mode (the free one, or
+    """The gates read clip_gravity of the call made in the adopted focal mode (the free one, or
     the one with the assumed focal as prior); the provider's pose carries exactly that."""
     fake = VaryingCalibrator()
     camera = run(fixture_clip, fake, focal=focal)

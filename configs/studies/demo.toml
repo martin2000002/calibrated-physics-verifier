@@ -8,9 +8,13 @@ allow_provisional = true                 # fall back to the provisional rule, la
 select_run = "main"                      # `finetune select` run of `scenes --from-select`
 
 [demo.overlay]                           # pixels of a 480-pixel-high frame; scaled with height
-font_scale = 0.5
+font_scale = 0.55
+min_font_scale = 0.35                    # the top bar shrinks down to this to fit the frame width
+label_scale = 0.7                        # arm names under the side by side
 bar_height = 26
-badge_height = 20
-badge_width = 190
+badge_height = 18
+badge_width = 120                        # minimum width of the badge panel
+badge_alpha = 0.6                        # opacity of the badge boxes over the scene
+all_checks = false                       # badge every check, not only targeted, decided or failing
 margin = 6
 reference_height = 480

@@ -67,6 +67,9 @@ def test_energy_scale_reaches_the_requested_gain() -> None:
     m = np.asarray(masses)
     cm = sum(mi * v for mi, v in zip(m, after, strict=True)) / m.sum()
     scaled = [cm + lam * (v - cm) for v in after]
-    energy = lambda vs: 0.5 * sum(mi * float(v @ v) for mi, v in zip(m, vs, strict=True))  # noqa: E731
+
+    def energy(vs: list[np.ndarray]) -> float:
+        return 0.5 * sum(mi * float(v @ v) for mi, v in zip(m, vs, strict=True))
+
     assert energy(scaled) == pytest.approx(1.25 * energy(before))
     assert math.isnan(energy_scale(masses, before, [after[0], after[0]], -1.0))

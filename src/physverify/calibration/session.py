@@ -26,12 +26,7 @@ from physverify.calibration.collect import (
     sigma_pairs,
 )
 from physverify.calibration.evaluate import EvaluationInputs, PrimaryScope
-from physverify.calibration.extension import (
-    Extension,
-    declared,
-    extension_of,
-    unloaded,
-)
+from physverify.calibration.extension import NO_STORES, Extension, StoreRun, unloaded
 from physverify.calibration.fit import FitMeta, LevelData
 from physverify.calibration.report import (
     CALIBRATION_MD,
@@ -171,8 +166,10 @@ def fit_level_data(
     levels: Sequence[InputLevel],
     no_sigma: bool,
     extension: Extension,
+    stored: StoreRun = NO_STORES,
 ) -> tuple[LevelData, ...]:
-    """Per level; ``extension`` clips count only for their checks and must have loaded."""
+    """Per level; ``extension`` clips count only for their checks and must have loaded;
+    ``stored`` joins the extension stores' reports and sigma pairs (``reports`` are the base's)."""
     require_loaded(reports, extension, dataset.name)
     units, config = session.check_units(), session.config
     found: list[LevelData] = []
@@ -189,11 +186,11 @@ def fit_level_data(
                 f"sigma pairs: {len(measured.pairs)} "
                 f"({len(measured.unpaired_clips)} clips without a subject map)"
             )
-            pairs = measured.pairs
+            pairs = (*measured.pairs, *stored.pairs)
         found.append(
             level_data(
                 level,
-                reports.by_level[level],
+                stored.joined(level, reports.by_level[level]),
                 units,
                 config,
                 split=Split.CALIB,
@@ -237,24 +234,6 @@ def fit_clips(source: DatasetSource, subset: str, wanted: Sequence[str]) -> list
     if not chosen:
         raise UsageError(f"subset {subset!r} of {source.name} has no split=calib clip")
     return chosen
-
-
-def calib_extension(
-    session: Session, source: DatasetSource, base: Sequence[ClipManifest], wanted: Sequence[str]
-) -> Extension:
-    """The extensions (``checks_only`` subsets) of the ``base`` calib; none with ``--clips``."""
-    subsets = () if wanted else declared(source)
-    if not subsets:
-        return Extension()
-    units = session.check_units()
-    found = extension_of(subsets, base, [u.check_id for u in units])
-    for part in found.subsets:
-        scenes = len({scene_of(c) for c in part.clips})
-        session.echo(
-            f"extension {part.name}: {len(part.clips)} clips, {scenes} scenes, "
-            f"only for {', '.join(part.checks)}"
-        )
-    return found
 
 
 def require_loaded(reports: Reports, extension: Extension, dataset: str) -> None:

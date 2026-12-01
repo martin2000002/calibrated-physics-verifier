@@ -1,4 +1,4 @@
-"""AC10: the threshold policy truth table, the raw policy and where the thresholds come from."""
+"""The threshold policy truth table, the raw policy and where the thresholds come from."""
 
 from __future__ import annotations
 

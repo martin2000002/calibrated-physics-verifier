@@ -1,4 +1,4 @@
-"""AC9: error entries as numbers and draws, and Monte Carlo propagation."""
+"""Error entries as numbers and draws, and Monte Carlo propagation."""
 
 from __future__ import annotations
 

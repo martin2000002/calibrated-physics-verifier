@@ -241,7 +241,7 @@ def test_the_clustered_mde_is_never_below_the_independent_one(seed: int) -> None
 
 def _paired_labels(seed: int, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     rng = np.random.default_rng(seed)
-    return tuple(rng.integers(0, 2, n) for _ in range(3))  # type: ignore[return-value]
+    return rng.integers(0, 2, n), rng.integers(0, 2, n), rng.integers(0, 2, n)
 
 
 @pytest.mark.parametrize("seed", [0, 1, 2, 3])

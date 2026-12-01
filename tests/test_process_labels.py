@@ -37,7 +37,7 @@ JARGON = re.compile(
     r"|\bJuicio\b|\bJ[0-9]{1,2}\b|\bplan-it[0-9]\b|\bit[1-5]\b|\bD[0-9]{1,2}(\.[0-9]+)?\b"
     r"|\bAC-[0-9]+\b|\bT[0-9]{1,2}\b|[Pp]lan[- ]congelado|[Ee]nmienda|\bC_F\b|\bC_V1\b"
     r"|\b(?i:wp)-?[0-9]+[a-z]?\b|\bWP-[A-Z0-9]+\b|\bP[1-5]\b|§|\b20[0-9]{2}-[01][0-9]-[0-3][0-9]\b"
-    r"|(?<![-\w])[Aa]udit [A-Za-z]?[0-9]|\b[Jj]udge change|(?<![-\w])[Aa]mendments?\b"
+    r"|(?<![-\w])[Aa]udit [A-Za-z]?[0-9]|\b[Jj]udge change|(?<![-\w])[Aa]mendment(?:s|[0-9]+)?\b"
     r"|\bKnowledge/"
     r"|\b(?:[Cc]andidate|[Pp]robe|[Ss]tate) [A-Z]\b|\b[C-Z] (?:probe|candidate|reading)\b"
 )
@@ -91,6 +91,10 @@ AGREEMENT_SED = "the sed expression of scripts/h200/run_human_agreement.sh:376"
 CHAIN_DIR = "on-disk calibration-chain directory on the H200 ($H200_ROOT/a8v2, _common.sh:9)"
 ARM_IDS = "arm ids of perception_arms.tsv: existing iteration directories and CHAIN_ARM values"
 ITERATION_IDS = "fixture: iteration directory ids as they exist on the H200"
+EXTRA_TAG = (
+    "tag of the extra train prompts in the built prompts.jsonl; only_appends reads it back, so a "
+    "renamed tag makes 'finetune prompts build' refuse the file"
+)
 
 KEPT_FRAGMENTS = (
     Kept(
@@ -99,6 +103,7 @@ KEPT_FRAGMENTS = (
         1,
         "renamed-names table: the old `results` option that stored launchers may still pass",
     ),
+    Kept("configs/studies/prompt_sets.toml", '"extra:amendment4"', 1, EXTRA_TAG),
     Kept("scripts/h200/_common.sh", '"$H200_ROOT/a8v2"', 1, CHAIN_DIR),
     Kept("scripts/h200/perception_arms.tsv", "it3-r", 1, ARM_IDS),
     Kept("scripts/h200/perception_arms.tsv", "it3-ak", 1, ARM_IDS),
@@ -129,6 +134,7 @@ KEPT_FRAGMENTS = (
     Kept("tests/calibration/test_monotonicity_primary.py", '"H1 primary"', 1, PRIMARY_HEADING),
     Kept("tests/contracts/test_parsed_output.py", "'/^H2: /{p;q}'", 1, AGREEMENT_SED),
     Kept("tests/contracts/test_parsed_output.py", '"H2: "', 1, AGREEMENT_LINE),
+    Kept("tests/finetune/test_prompt_sets.py", '"extra:amendment4"', 1, EXTRA_TAG),
     Kept(
         "tests/fixtures/videophy_world.py",
         '"2026-10-17"',
@@ -224,6 +230,7 @@ KEPT_IDENTIFIERS: Mapping[str, Mapping[str, int]] = {
     "src/physverify/human_agreement/report.py": {"h2_verdict": 1},
     "src/physverify/human_agreement/workflow.py": {"h2_verdict": 1},
     "src/physverify/reporting/numbers.py": {"h2_verdict": 2},
+    "src/physverify/reporting/final_r3b.py": {"heldout_h1": 1},
     "src/physverify/reporting/final_rows.py": {"heldout_h1": 1},
     "src/physverify/synth/scene_scope.py": {"h1_scope": 1},
     "src/physverify/verification/exclusion_record.py": {"h3_families_without_target": 1},
@@ -247,7 +254,8 @@ KEPT_IDENTIFIERS: Mapping[str, Mapping[str, int]] = {
     },
     "tests/human_agreement/test_stats.py": {"h2_verdict": 7},
     "tests/reporting/reporting_cases.py": {"h3_families_without_target": 1},
-    "tests/reporting/test_final_table.py": {"heldout_h1": 1},
+    "tests/reporting/test_final_r3b.py": {"h1_pass": 1, "heldout_h1": 1, "meets_h1": 1},
+    "tests/reporting/test_final_table.py": {"heldout_h1": 3},
     "tests/reporting/test_results.py": {"h1_pass": 1},
     "tests/scripts/test_generator_comparison_scripts.py": {AUTOEVAL_ROOT: 1},
 }
@@ -449,6 +457,7 @@ def test_no_labels_in_file_or_directory_names() -> None:
         "the audit 2 notes",
         "judge change",
         "per amendment 7",
+        "extra:amendment4",
         "Knowledge/x.md",
         "since WP7",
         "wp9-c-help-text.diff",

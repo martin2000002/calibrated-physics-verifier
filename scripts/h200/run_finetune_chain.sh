@@ -11,10 +11,10 @@
 #
 # Each step's last exit is in $D/steps.tsv; a step with exit 0 is skipped by `all`, and every
 # physverify call resumes on its own. GPU steps run one by one through the GPU slot script, under
-# nice; the others hide the GPUs (the cache keys keep the cuda device). Exit 3: the stop rule
-# waits only for the hand review (run `review --sample`, then `review --better N`, then `all`).
-# Exit 4: the stop rule fired for another reason, so the generator comparison is not evaluable with this verifier (the
-# negative result; nothing of eval is scored).
+# nice; the others hide the GPUs (the cache keys keep the cuda device). Exit 3: the stop rule waits
+# only for the hand review (run `review --sample`, then `review --better N`, then `all`). Exit 4:
+# the stop rule fired for another reason, so the generator comparison is not evaluable with this
+# verifier (the negative result; nothing of eval is scored).
 #
 # Required:
 #   PHYSVERIFY_FT_CALIBRATION   the frozen calibration directory (paths.calibration_dir)
@@ -40,7 +40,7 @@ STEP_NAMES=(score-train score-dev pairs beta-grid train select gate-autoeval jud
     generate-base generate-ft score-base score-ft judge-eval compare demo)
 GPU_STEPS=" score-train score-dev beta-grid train select gate-autoeval judge-dev generate-base"
 GPU_STEPS+=" generate-ft score-base score-ft judge-eval demo "
-# The steps a failure of which leaves the rest valid: a failed gate means a verifier-only verdict.
+# Steps whose failure leaves the rest valid: a failed gate means a verifier-only verdict.
 OPTIONAL_STEPS=" gate-autoeval judge-dev judge-eval demo "
 # The freeze records the gate and the dev judge: neither may run after it.
 BEFORE_FREEZE=" gate-autoeval judge-dev "

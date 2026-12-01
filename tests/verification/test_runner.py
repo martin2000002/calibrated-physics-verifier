@@ -1,4 +1,4 @@
-"""AC12: the runner with check doubles (9 rows per clip, aggregation, row_step, outputs)."""
+"""The runner with check doubles (9 rows per clip, aggregation, row_step, outputs)."""
 
 from __future__ import annotations
 
@@ -271,18 +271,29 @@ def test_a_provisional_tau_in_another_unit_than_its_check_stops_the_suite(
         configured_suite(mislabelled, plugins.configured("checks", mislabelled), policies)
 
 
-def test_the_precise_profile_runs_the_whitened_fall_with_a_threshold_in_its_unit(
+def test_the_precise_profile_runs_the_image_gravity_fall_in_its_own_unit(
     make_settings: SettingsFactory,
 ) -> None:
+    def tau(*overrides: str, profile: str = "precise") -> float:
+        found = make_settings(*overrides, profile=profile)
+        checks = plugins.configured("checks", found)
+        return configured_suite(found, checks, policies).thresholds.tau_of("R5a")
+
     policies = PLUGIN_KINDS[POLICIES.name]()
-    precise = make_settings(profile="precise")
-    checks = plugins.configured("checks", precise)
-    assert checks["R5a"] is plugins.build("check_variants")["R5a/whitened"]
-    assert configured_suite(precise, checks, policies).thresholds.tau_of("R5a") == 11.34
-    v1 = make_settings("check_variants.R5a=default", profile="precise")
-    mismatch = r"R5a \(tau in accel_wald_chi2_3, check reports accel_rel"
-    with pytest.raises(ConfigError, match=mismatch):
-        configured_suite(v1, plugins.configured("checks", v1), policies)
+    precise = plugins.configured("checks", make_settings(profile="precise"))
+    assert precise["R5a"] is plugins.build("check_variants")["R5a/image_gravity"]
+    assert tau() == 2.576
+    assert tau(profile="fast") == 0.15
+    v1 = "check_variants.R5a=default"
+    with pytest.raises(ConfigError, match=r"R5a \(tau in tilt_z, check reports accel_rel_diff"):
+        tau(v1)
+    declared = (
+        "verification.thresholds.R5a=0.15",
+        "verification.threshold_units.R5a=accel_rel_diff",
+    )
+    assert tau(v1, *declared) == 0.15
+    with pytest.raises(ConfigError, match=r"R5a \(tau in tilt_z, check reports accel_wald_chi2_3"):
+        tau("check_variants.R5a=whitened")
 
 
 ARMS = Path(__file__).resolve().parents[2] / "scripts" / "h200" / "perception_arms.tsv"
@@ -313,9 +324,7 @@ def test_the_k_variants_without_the_tau_and_units_of_the_arm_are_refused_under_p
 ) -> None:
     swaps = [s for s in _arm_swaps("k") if s.startswith(("extraction.", "check_variants."))]
     bare = make_settings(*swaps, profile="precise")
-    with pytest.raises(
-        ConfigError, match=r"R5a \(tau in accel_wald_chi2_3, check reports accel_tilt"
-    ):
+    with pytest.raises(ConfigError, match=r"R5a \(tau in tilt_z, check reports accel_tilt"):
         configured_suite(bare, plugins.configured("checks", bare), PLUGIN_KINDS["policies"]())
 
 

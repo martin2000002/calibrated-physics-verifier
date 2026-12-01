@@ -19,7 +19,8 @@ import pytest
 from settings_factory import SettingsFactory
 
 from physverify.config.models import Settings
-from physverify.datasets._videophy_review import write_review
+from physverify.datasets._videophy_review import record, write_review
+from physverify.datasets._videophy_subset import audit, reviewed_candidates
 from physverify.datasets.videophy import VideophyDataset
 from physverify.schema.checks import AbstainReason, CheckResult, InputLevel, Verdict
 from physverify.verification.runner import (
@@ -126,9 +127,6 @@ def dataset(settings: Settings) -> VideophyDataset:
 
 def keep_all(dataset: VideophyDataset) -> None:
     """Record a review that keeps every candidate caption of the reviewed test parts."""
-    from physverify.datasets._videophy_review import record
-    from physverify.datasets._videophy_subset import audit, reviewed_candidates
-
     pending = audit(dataset, "h2_test")
     decisions = {p: dict.fromkeys(t, "keep") for p, t in pending.decisions.items()}
     filled = pending.model_copy(update={"decisions": decisions, "date": "2026-10-17"})

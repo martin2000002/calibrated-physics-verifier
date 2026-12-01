@@ -16,10 +16,7 @@ from physverify.runtime.runs import new_run
 from physverify.schema.checks import InputLevel
 from physverify.schema.stages import Stage, parse_stages
 from physverify.verification._base import POLICIES
-from physverify.verification.inputs import (
-    InputSource,
-    OracleSource,
-)
+from physverify.verification.inputs import InputSource, OracleSource
 from physverify.verification.runner import (
     CHECKS_HASH_FILE,
     ConfiguredSuite,
@@ -28,9 +25,7 @@ from physverify.verification.runner import (
     configured_suite,
     write_report,
 )
-from physverify.verification.summary import (
-    LEVELS as LEVELS,
-)
+from physverify.verification.summary import LEVELS as LEVELS
 from physverify.verification.summary import (
     matrix_lines,
     parse_level,

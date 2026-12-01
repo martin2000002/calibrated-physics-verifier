@@ -1,6 +1,6 @@
-"""Hand-made calibration artifacts shared by the calibration tests and by its consumers
-(human-agreement study, generator comparison): one
-stratum builder, so every test of the stratum gate sees the same artifact and messages."""
+"""Hand-made calibration artifacts shared by the calibration tests and by their consumers
+(human-agreement study, generator comparison): one stratum builder, so every test of the stratum
+gate sees the same artifact and messages."""
 
 from __future__ import annotations
 

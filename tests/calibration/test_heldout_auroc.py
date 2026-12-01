@@ -30,6 +30,7 @@ from physverify.calibration.evaluate import (
     heldout_auroc,
 )
 from physverify.calibration.fit import FitInputs, LevelData, fit_calibration
+from physverify.finetune.scorers.graded import CENTRE
 from physverify.schema.checks import CheckResult, InputLevel
 from physverify.schema.clip import Split
 from physverify.synth.plan import family_of
@@ -109,6 +110,6 @@ def test_b1_excluding_every_check_leaves_no_clip_to_rank(frozen: Calibration) ->
     held = synthetic_report(40, seed=7, split=Split.EVAL, prefix="held-s")
     data = _data(synthetic_report(40, prefix="fam-s"), held)
     everything = frozenset(frozen.stratum(InputLevel.ORACLE, "fast").model.checks)
-    found = _report(frozen, data, B1(calibration_api(), everything).under).strata[0]
+    found = _report(frozen, data, B1(calibration_api(), everything, CENTRE).under).strata[0]
     assert found.auroc_graded is not None and found.auroc_graded.value is None
     assert found.auroc_graded.n_positive == found.auroc_graded.n_negative == 0

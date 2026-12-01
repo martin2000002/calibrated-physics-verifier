@@ -30,6 +30,7 @@ from physverify.synth.perturb import (
     perturb_scene,
     perturb_trajectory,
 )
+from physverify.synth.perturbations import r4_teleport
 from physverify.synth.perturbations._base import PerturbationTarget
 from physverify.synth.settings import DatasetSettings, load_dataset_settings, perturbation_params
 from physverify.synth.truth_measures._base import measure_truth
@@ -310,9 +311,6 @@ def test_a_toml_override_changes_the_plugin_params(
     assert tuple(perturbation_params(perturbations["r4_resize"], ds).levels) != override
 
 
-# r2_unsupported_rest target selection.
-
-
 def box(template: ObjectSpec, object_id: str, size: float, xyz: tuple[float, float, float]) -> Any:
     return replace(
         template,
@@ -416,8 +414,6 @@ def test_r2_refuses_without_a_lone_top_body(
 def test_r4_teleport_refuses_a_clip_too_short_to_jump(
     monkeypatch: pytest.MonkeyPatch, bank: Any, plugins: dict[str, Any]
 ) -> None:
-    from physverify.synth.perturbations import r4_teleport
-
     monkeypatch.setattr(r4_teleport, "floor_resting", lambda *_: [0])
     clip = bank.recorded("f2_bounce")
     states = SimpleNamespace(n_frames=2)

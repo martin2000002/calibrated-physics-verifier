@@ -13,8 +13,6 @@ from typing import Any
 import pytest
 from shell_sandbox import Sandbox, executable
 
-REPO = Path(__file__).resolve().parents[2]
-H200 = REPO / "scripts" / "h200"
 SCRIPT_NAMES = ("_common.sh", "_steps.sh", "_guards.sh", "run_final.sh", "freeze_query.py")
 TOOLS = (
     "awk", "basename", "bash", "cat", "cmp", "cp", "cut", "date", "diff", "dirname", "env",

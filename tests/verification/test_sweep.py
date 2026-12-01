@@ -1,4 +1,4 @@
-"""AC13 (doubles): the specificity sweep rules over labelled perturbation clips."""
+"""The specificity sweep rules over labelled perturbation clips, with check doubles."""
 
 from __future__ import annotations
 

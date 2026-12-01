@@ -36,6 +36,10 @@
       "digest": "91eb588f261d09c6f4b632f4542341607ce9c3f6dc2eb5eaeca6b2cc254d4bb7",
       "version": "2"
     },
+    "R5a/image_gravity": {
+      "digest": "0aa8efbffc3e961d5fab91e71bcaccdd610f0424cab0947c052c67ec957751d8",
+      "version": "3"
+    },
     "R5a/los_tilt": {
       "digest": "9b44ed088a7941fed4228df1ccaf2f9e5f4b9c90663f354bf1f25fcfb908c214",
       "version": "1"

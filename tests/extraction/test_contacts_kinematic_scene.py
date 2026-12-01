@@ -22,9 +22,6 @@ Providers = Mapping[str, type[StageProvider]]
 TOL = 1e-9
 
 
-# 8. Point convention
-
-
 def test_environment_points_sit_on_the_body_bottom_with_distance_zero() -> None:
     lift = 0.05 * cases.LENGTH
     case = cases.boxes_at([0.0, 0.0, lift])
@@ -54,9 +51,6 @@ def test_records_are_sorted_and_marked_as_kinematic() -> None:
     order = [(r.object_a, r.object_b, r.t_start) for r in records]
     assert order == sorted(order)
     assert {r.source for r in records} == {"kinematic_scene"}
-
-
-# 9. The oracle is untouched
 
 
 def test_the_provider_reads_the_track_lift_and_kinematics_entries_and_is_light() -> None:

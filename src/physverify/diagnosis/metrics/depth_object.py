@@ -15,10 +15,7 @@ from physverify.diagnosis.measurement_cases import (
     bare_compute,
     stage_output,
 )
-from physverify.diagnosis.metrics._depth import (
-    object_depths,
-    relative_object_error,
-)
+from physverify.diagnosis.metrics._depth import object_depths, relative_object_error
 from physverify.diagnosis.metrics._lift import lift_params
 from physverify.diagnosis.settings import MetricSettings
 from physverify.schema.clip import ClipManifest

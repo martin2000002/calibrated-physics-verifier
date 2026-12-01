@@ -7,9 +7,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from fractions import Fraction
 
 from physverify.calibration.apply import policy_for, rule_for
-from physverify.calibration.artifact_io import (
-    Stratum,
-)
+from physverify.calibration.artifact_io import Stratum
 from physverify.calibration.exclusions.inputs import (
     ArmRun,
     DecisionInputs,

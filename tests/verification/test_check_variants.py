@@ -21,7 +21,7 @@ from physverify.checks.variants.r4_size_v3 import DetrendedSizeCheck
 from physverify.checks.variants.r4_size_window_depth_unoccluded import (
     UnoccludedWindowDepthSizeCheck,
 )
-from physverify.checks.variants.r5a_whitened import WhitenedFallShapeCheck
+from physverify.checks.variants.r5a_image_gravity import ImageGravityCheck
 from physverify.core.errors import ConfigError
 from physverify.verification.check_set import (
     CHECKS_SECTION,
@@ -71,7 +71,7 @@ def test_the_precise_profile_runs_the_adopted_variants(make_settings: SettingsFa
     precise = plugins.configured("checks", make_settings(profile="precise"))
     assert precise["R4_size"] is UnoccludedWindowDepthSizeCheck
     assert precise["R4_jump"] is StepShapeJumpCheck
-    assert precise["R5a"] is WhitenedFallShapeCheck
+    assert precise["R5a"] is ImageGravityCheck
     assert precise["R3a"] is ImageApexRestitutionCheck
     assert precise["R3b"] is RelSpeedCheck
     adopted = {"R4_size", "R4_jump", "R5a", "R3a", "R3b"}
@@ -131,7 +131,7 @@ def test_the_precise_checks_hash_as_their_explicit_choices(make_settings: Settin
         selected(
             R4_size="v3_window_depth_unoccluded",
             R4_jump="rigid2_dfloor_shape",
-            R5a="whitened",
+            R5a="image_gravity",
             R3a="image_apex",
             R3b="image_relspeed",
         ),

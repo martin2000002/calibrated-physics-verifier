@@ -13,6 +13,7 @@ import typer
 
 from physverify.app import timing as service
 from physverify.cli.context import app_context, echo_err, heavy_command
+from physverify.cli.options import ClipsOption, ExtractBatchOption
 from physverify.core.errors import EXIT_OK
 
 NAME = "timing"
@@ -53,7 +54,7 @@ def run(
         str | None, typer.Option(help="Dataset for targets that do not bring their own clips.")
     ] = None,
     subset: Annotated[str | None, typer.Option(help="Dataset subset.")] = None,
-    clips: Annotated[list[str] | None, typer.Option(help="Clip ids (repeatable).")] = None,
+    clips: ClipsOption = None,
     limit: Annotated[int | None, typer.Option(min=1, help="Keep the first N clips.")] = None,
     repetitions: Annotated[
         int | None, typer.Option(help="Timed calls per clip, for every selected target.")
@@ -92,9 +93,7 @@ def budget(
     eval_prompts: Annotated[int, typer.Option(help="Evaluation prompts (Q).")] = 0,
     eval_samples: Annotated[int, typer.Option(help="Samples per prompt, trained model (K').")] = 1,
     finetune_hours: Annotated[float, typer.Option(help="GPU hours of fine-tuning (T_ft).")] = 0.0,
-    extract_batch: Annotated[
-        int | None, typer.Option(help="Clips per extraction process (B_x).")
-    ] = None,
+    extract_batch: ExtractBatchOption = None,
     batch_size: Annotated[int, typer.Option(help="Generation batch size (B).")] = 1,
 ) -> None:
     query = service.BudgetQuery(

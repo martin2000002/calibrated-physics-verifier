@@ -233,7 +233,7 @@ NAN = math.nan
 def test_failing_candidates_rank_by_how_badly_they_fail(
     make_score: Score, make_result: Result, rules: PairSettings
 ) -> None:
-    """The H200 smoke magnitudes: provisional v1 clipped every FAIL to 0 and tied this pair."""
+    """Magnitudes from an H200 smoke run; clipping every FAIL to 0 would tie this pair."""
     shared = [("R1", FAIL, 2.45, 0.05, NAN), ("R2", FAIL, 1.0, 0.01, NAN)]
     scores, rescore = _scored(
         make_score,

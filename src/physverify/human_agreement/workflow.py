@@ -17,12 +17,7 @@ from physverify.core.errors import UsageError
 from physverify.core.log import get_logger
 from physverify.core.output import Echo
 from physverify.human_agreement.clip_decision import CALIBRATED_RULES
-from physverify.human_agreement.comparison import (
-    Comparison,
-    ComparisonInputs,
-    compare,
-    freeze_dev,
-)
+from physverify.human_agreement.comparison import Comparison, ComparisonInputs, compare, freeze_dev
 from physverify.human_agreement.coverage import dataset_gaps
 from physverify.human_agreement.policy_metrics import SECONDARY_TESTS
 from physverify.human_agreement.prereg import (
@@ -49,11 +44,7 @@ from physverify.human_agreement.settings import (
     agreement_settings,
     preregistration_path,
 )
-from physverify.human_agreement.verify_run_reader import (
-    VerifyRun,
-    load_run,
-    run_files,
-)
+from physverify.human_agreement.verify_run_reader import VerifyRun, load_run, run_files
 from physverify.runtime.runs import current_commit
 from physverify.schema.clip import Split
 from physverify.schema.io import stable_hash
@@ -213,7 +204,7 @@ def run_comparison[S: CalibrationStratum](
     state = frozen_state(settings, dataset, setup, run.profile)
     on_test = any(row.split is Split.EVAL for row in rows)
     frozen, preregistered = _frozen(path, on_test, state)
-    audit_ = (
+    audit = (
         freeze_audit(path, frozen, run, str(state["commit"]), logged_comparisons(default_path))
         if preregistered and frozen is not None
         else None
@@ -228,7 +219,7 @@ def run_comparison[S: CalibrationStratum](
             dev_tuned_cut=None if frozen is None else frozen.dev_tuned_cut,
             dev_majority=None if frozen is None else frozen.dev_majority,
             preregistered=preregistered,
-            audit=audit_,
+            audit=audit,
             scope=setup.scope,
             gate=setup.gate,
             calibration=setup.calibration,
@@ -243,12 +234,12 @@ def log_test_comparison(
 ) -> Path | None:
     """Logs a pre-registered comparison next to the file ``agreement freeze`` writes, so a
     later refreeze is known to be post hoc."""
-    audit_ = comparison.audit
-    if audit_ is None:
+    audit = comparison.audit
+    if audit is None:
         return None
     path = preregistration_path(settings, agreement_settings(settings))
     entry = LoggedComparison(
-        prereg_sha256=audit_.prereg_sha256, run=str(run_dir), compared_utc=now.isoformat()
+        prereg_sha256=audit.prereg_sha256, run=str(run_dir), compared_utc=now.isoformat()
     )
     log_comparison(path, entry)
     return path
@@ -300,7 +291,7 @@ def apply_freeze(
     """Write the frozen state at ``path`` unless it is unchanged; a replacement is announced."""
     previous = sha256_if_file(path)
     old = None if previous is None else load_preregistration(path)
-    record_ = plan_refreeze(
+    record = plan_refreeze(
         old,
         previous,
         current,
@@ -308,21 +299,21 @@ def apply_freeze(
         deviation=deviation,
         tested=bool(logged_comparisons(path)),
     )
-    if record_ is None:
+    if record is None:
         echo(f"preregistration: {path}")
         echo("unchanged frozen state; the existing pre-registration is kept")
         return
     if previous is not None:
         log.warning("replacing pre-registration %s (sha256 %s)", path, previous)
         err(f"replacing pre-registration {path} (sha256 {previous})")
-    if record_.post_hoc:
+    if record.post_hoc:
         err(
             "WARNING: a test comparison already exists; the human-agreement verdict is now post hoc"
         )
-    write_preregistration(path, record_)
+    write_preregistration(path, record)
     echo(f"preregistration: {path}")
     echo(
-        f"rule {record_.rule_label}; n_dev {record_.n_dev}; decided {record_.n_dev_decided}; "
-        f"majority {record_.dev_majority}; cut {record_.dev_cut}; "
-        f"tuned cut {record_.dev_tuned_cut}; cut rejected: {record_.dev_cut_rejection}"
+        f"rule {record.rule_label}; n_dev {record.n_dev}; decided {record.n_dev_decided}; "
+        f"majority {record.dev_majority}; cut {record.dev_cut}; "
+        f"tuned cut {record.dev_tuned_cut}; cut rejected: {record.dev_cut_rejection}"
     )

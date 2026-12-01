@@ -16,7 +16,7 @@ EXPECTED = {
 HEAVY_MODULES = ("torch", "transformers", "diffusers", "kubric", "bpy")
 
 
-def test_the_registry_holds_the_four_targets() -> None:
+def test_the_registry_holds_the_five_targets() -> None:
     registry = PLUGIN_KINDS["timing_targets"]()
     assert {name: cls.requires_gpu for name, cls in registry.items()} == EXPECTED
 

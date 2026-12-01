@@ -3,6 +3,7 @@
 Ad-hoc prompts and given videos live in their own campaign (``demo.adhoc_campaign``), never in
 the generator-comparison campaign. ``scenes`` reuses that campaign's k = 0 videos of the fixed
 demo prompts and scores them only once its preregistration exists, with the rule it froze.
+``report`` rescores stored results under the active rule; ``redraw`` only draws stored reports.
 """
 
 from __future__ import annotations
@@ -63,10 +64,27 @@ def scenes(
     )
 
 
-@app.command("report", help="Rebuild a report and overlay from its stored results (CPU).")
+@app.command(
+    "report", help="Rebuild a report and overlay from its stored results under the active rule."
+)
 def report(
     ctx: typer.Context,
     results: Annotated[Path, typer.Option(help="A report directory or its report.json.")],
     out: OutOption = None,
 ) -> None:
     service.rebuild(app_context(ctx), results, out, echo=typer.echo)
+
+
+@app.command(
+    "redraw",
+    help="Redraw overlays, side by sides and scenes.md from stored reports, without rescoring.",
+)
+def redraw(
+    ctx: typer.Context,
+    results: Annotated[
+        Path,
+        typer.Option(help="A report directory, its report.json, or a demo output directory."),
+    ],
+    out: OutOption = None,
+) -> None:
+    service.redraw_reports(app_context(ctx), results, out, echo=typer.echo)

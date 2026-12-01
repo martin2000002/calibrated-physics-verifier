@@ -1,10 +1,11 @@
 """The pilot's stop rule: when it fires, the generator comparison is not evaluable with this
 verifier, and training or the eval arm is refused unless a deviation is declared.
 
-It fires on too few pairs per scored prompt, too many abstaining candidates, or a hand review
-(``finetune pilot-review``) of other pairs or with too few better winners. With fewer pairs than
-``inspected`` all of them are inspected, and ``ceil(min_better_fraction * n)`` must be better.
-The inspection itself stays manual: the code only requires that it is recorded, on these pairs.
+It fires on too few pairs per scored prompt (or, with ``min_pairs`` set, too few fit pairs), too
+many abstaining candidates, or a hand review (``finetune pilot-review``) of other pairs or with too
+few better winners. With fewer pairs than ``inspected`` all of them are inspected, and
+``ceil(min_better_fraction * n)`` must be better. The inspection itself stays manual: the code only
+requires that it is recorded, on these pairs.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import datetime as dt
 import math
 import random
 from collections.abc import Mapping, Sequence
-from typing import Final
+from typing import Final, Literal
 
 from pydantic import Field
 
@@ -55,6 +56,13 @@ class PilotReview(FrozenModel):
     created_utc: str
 
 
+class YieldCriterion(FrozenModel):
+    """The yield condition a verdict applied: pairs per scored prompt, or a count of fit pairs."""
+
+    name: Literal["min_pairs_per_prompt", "min_pairs"]
+    threshold: int | float
+
+
 class StopVerdict(FrozenModel):
     passed: bool
     enforced: bool
@@ -64,6 +72,8 @@ class StopVerdict(FrozenModel):
     thresholds: str | None
     families: dict[str, list[str]]
     deviation: str | None = None
+    yield_criterion: YieldCriterion | None = None
+    """None in a verdict written before the criterion was recorded."""
 
 
 class StopRuleState(FrozenModel):
@@ -150,6 +160,21 @@ def _stamp_reasons(
     return []
 
 
+def _yield_check(
+    measured: float | None, n_pairs: int, rules: StopRuleSettings
+) -> tuple[YieldCriterion, list[str]]:
+    """The fit-pair count when ``min_pairs`` is set, else the rate per scored prompt."""
+    if rules.min_pairs is not None:
+        count = YieldCriterion(name="min_pairs", threshold=rules.min_pairs)
+        if n_pairs < rules.min_pairs:
+            return count, [f"fit pairs {n_pairs} < {rules.min_pairs}"]
+        return count, []
+    rate = YieldCriterion(name="min_pairs_per_prompt", threshold=rules.min_pairs_per_prompt)
+    if measured is None or round(measured, ROUNDING) < rules.min_pairs_per_prompt:
+        return rate, [f"pairs per scored prompt {measured} < {rules.min_pairs_per_prompt}"]
+    return rate, []
+
+
 def evaluate_stop(
     report: PairsReport | None,
     pairs: Sequence[PairRecord],
@@ -164,8 +189,8 @@ def evaluate_stop(
     sha256 = pairs_sha256(pairs)
     reasons = _stamp_reasons(report, pairs, stamp)
     measured = None if report is None else report.measured_yield
-    if measured is None or round(measured, ROUNDING) < rules.min_pairs_per_prompt:
-        reasons.append(f"pairs per scored prompt {measured} < {rules.min_pairs_per_prompt}")
+    criterion, short = _yield_check(measured, len(pairs), rules)
+    reasons += short
     if abstention is None or round(abstention, ROUNDING) > rules.max_candidate_abstention:
         reasons.append(f"candidate abstention {abstention} > {rules.max_candidate_abstention}")
     reasons += _review_reasons(review, pairs, sha256, rules)
@@ -183,6 +208,7 @@ def evaluate_stop(
         pairs_sha256=sha256,
         thresholds=None if report is None else report.thresholds,
         families=dict(families),
+        yield_criterion=criterion,
     )
 
 
@@ -221,6 +247,9 @@ def verdict_lines(verdict: StopVerdict) -> list[str]:
     state = "passed" if verdict.passed else "FIRED"
     mode = "enforced" if verdict.enforced else "reported only"
     lines = [f"pilot stop rule: {state} ({mode}); measured {verdict.measured}"]
+    if verdict.yield_criterion is not None:
+        criterion = verdict.yield_criterion
+        lines.append(f"  yield criterion: {criterion.name} = {criterion.threshold}")
     lines += [f"  reason: {reason}" for reason in verdict.reasons]
     lines += [f"  family {name}: targets {kept}" for name, kept in verdict.families.items()]
     if verdict.deviation is not None:

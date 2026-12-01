@@ -73,7 +73,12 @@ def test_the_command_line_route_adds_to_the_profiles_routes(
     profiled = check_routing(make_settings(profile=profile)).check_routes
     routed = check_routing(make_settings(*CC_ROUTE, profile=profile)).check_routes
     assert routed == {**profiled, "R3b": "contour_centre"}
-    precise = {"R3a": "area_depth", "R3b": "contour_centre", "R4_size": "da3mono_depth"}
+    precise = {
+        "R3a": "area_depth",
+        "R3b": "contour_centre",
+        "R4_size": "da3mono_depth",
+        "R5a": "contour_centre",
+    }
     assert profiled == (precise if profile == "precise" else {})
 
 
@@ -89,10 +94,7 @@ def test_the_route_leaves_the_main_plan_and_its_keys_and_shares_the_heavy_keys(
     assert without_contour_centre(routes) == without_contour_centre(before)
     route = routes["contour_centre"]
     assert dict(route.names) == {**main.names, Stage.LIFT: CC_LIFT}
-    main_keys, route_keys = (
-        keys_of(main, errors),
-        keys_of(route, errors),
-    )
+    main_keys, route_keys = keys_of(main, errors), keys_of(route, errors)
     assert [s for s in STAGE_ORDER if main_keys[s] == route_keys[s]] == HEAVY
     assert [s for s in STAGE_ORDER if main_keys[s] != route_keys[s]] == FROM_LIFT
 
@@ -114,7 +116,7 @@ class RecordingSource:
             yield item
 
 
-def test_r3b_alone_reads_the_route_and_every_other_check_the_main_item(
+def test_r3b_and_r5a_read_the_route_and_every_other_check_the_main_item(
     make_settings: SettingsFactory,
 ) -> None:
     built: dict[tuple[str, str], RecordingSource] = {}
@@ -136,16 +138,20 @@ def test_r3b_alone_reads_the_route_and_every_other_check_the_main_item(
     check_ids = [check.check_id for check in PLUGIN_KINDS["checks"]().values()]
     assert len(check_ids) == 9
     for check_id in check_ids:
-        expected = {"R3a": area, "R3b": route, "R4_size": sized}.get(check_id, main)
+        routed = {"R3a": area, "R3b": route, "R4_size": sized, "R5a": route}
+        expected = routed.get(check_id, main)
         assert item.for_check(check_id).inputs is expected.inputs, check_id
 
 
 @pytest.mark.parametrize("profile", PROFILES)
-def test_the_route_lifts_r3b_alone(make_settings: SettingsFactory, profile: str) -> None:
+def test_the_route_lifts_r3b_and_the_precise_variants_of_r3a_and_r5a(
+    make_settings: SettingsFactory, profile: str
+) -> None:
     lifts = lift_by_check(make_settings(*CC_ROUTE, profile=profile))
     assert lifts.pop("R3b") == CC_LIFT
     if profile == "precise":
         assert lifts.pop("R3a") == AREA_LIFT
+        assert lifts.pop("R5a") == CC_LIFT
     assert set(lifts.values()) == {"backproject"}
 
 
@@ -190,7 +196,7 @@ def test_the_size_guard_accepts_the_route_and_still_refuses_r4_size_on_area_dept
         source_for(make_settings(*on_area, profile=profile))
 
 
-def test_only_precise_routes_r3b_alone_to_the_contour_circle_lift(
+def test_only_precise_routes_r3b_and_r5a_to_the_contour_circle_lift(
     make_settings: SettingsFactory,
 ) -> None:
     for profile in PROFILES:
@@ -200,4 +206,4 @@ def test_only_precise_routes_r3b_alone_to_the_contour_circle_lift(
             for check, route in routing.check_routes.items()
             if CC_LIFT in routing.routes[route].values()
         }
-        assert on_contour == ({"R3b"} if profile == "precise" else set())
+        assert on_contour == ({"R3b", "R5a"} if profile == "precise" else set())

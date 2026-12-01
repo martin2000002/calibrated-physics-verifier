@@ -35,7 +35,7 @@ def test_conformal_rank_needs_19_scenes_at_alpha_005() -> None:
 
 
 def test_conformal_counts_nan_and_ranks_infinity_as_the_largest() -> None:
-    """calibration.md #8: a NaN is dropped and counted; +inf is not silently dropped."""
+    """A NaN is dropped and counted; +inf is not silently dropped."""
     values = [*np.arange(1.0, 20.0), math.nan]
     found = conformal_quantile(values, 0.05)
     assert (found.value, found.n, found.n_dropped) == (19.0, 19, 1)

@@ -1,6 +1,6 @@
-"""``kubric_fresh`` over a store is ``kubric_synthetic`` over it, except the
-dataset name and the cache root; the blind and OOD variants only change what they declare. Both
-read the queries blind unless ``dataset.blind_queries`` is false."""
+"""``kubric_fresh`` over a store is ``kubric_synthetic`` over it, except the dataset name and the
+cache root; the blind and OOD variants only change what they declare. Both read the queries blind
+unless ``dataset.blind_queries`` is false."""
 
 from __future__ import annotations
 
@@ -27,11 +27,7 @@ from physverify.datasets._base import DatasetSource
 from physverify.datasets._kubric_synthetic import KubricSynthetic
 from physverify.datasets.kubric_fresh import KubricFresh, KubricFreshBlind, KubricFreshOod
 from physverify.extraction.cache import StageCache
-from physverify.extraction.pipeline import (
-    ExtractionPipeline,
-    ExtractionReport,
-    PipelineDeps,
-)
+from physverify.extraction.pipeline import ExtractionPipeline, ExtractionReport, PipelineDeps
 from physverify.extraction.pipeline_resources import LazyLock, ProcRssProbe
 from physverify.schema.checks import InputLevel
 from physverify.schema.clip import ClipManifest

@@ -33,6 +33,7 @@ DEFAULT_PROFILE = "fast"
 PROFILES_KEY = "profiles"
 LOCAL_FILE = "local.toml"
 MODEL_ONLY_SECTIONS = frozenset({"paths", "runtime", "container", "check_variants"})
+"""Sections that may lack a configs/**/*.toml table: their defaults live in their model."""
 FILE_ONLY_KEYS = (
     ("sealed", "sets"),
     ("calibration", "development_sets"),
@@ -41,7 +42,6 @@ FILE_ONLY_KEYS = (
 """(section, key) pairs only ``configs/**/*.toml`` declare: from ``local.toml``, the environment or
 ``--set`` they would lift a seal that the committed files keep. ``[sealed] ledger`` stays
 overridable: a dry run writes its own ledger, and a look still needs PHYSVERIFY_UNSEAL."""
-"""Sections that may lack a configs/**/*.toml table: their defaults live in their model."""
 
 Table = dict[str, Any]
 

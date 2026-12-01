@@ -1,9 +1,9 @@
-"""R4_jump and R4_size results of the v1 code (commit 10e37ff) on analytic scenes, written once
-into ``golden/r4_v1.json``. The v1 jump (``ContinuityCheck``, out of the registry) and R4_size
-with ``reference = "self"`` must reproduce them. To regenerate
-the golden, run this module with the old ``src`` and the ``tests/checks`` of commit 3775138 (the
-old tree has no ``reference`` parameter, so it is passed only when given); today's
-``check_scenarios.py`` gives ``CheckInputs`` a camera, which the old ``src`` does not know:
+"""R4_jump and R4_size results of the v1 code (commit 10e37ff) on analytic scenes, written once into
+``golden/r4_v1.json``. The v1 jump (``ContinuityCheck``, out of the registry) and R4_size with
+``reference = "self"`` must reproduce them. To regenerate the golden, run this module with the old
+``src`` and the ``tests/checks`` of commit 3775138 (the old tree has no ``reference`` parameter, so
+it is passed only when given); today's ``check_scenarios.py`` gives ``CheckInputs`` a camera, which
+the old ``src`` does not know:
 
     git archive 10e37ff src | tar -x -C OLD; git archive 3775138 tests/checks | tar -x -C OLD
     PYTHONPATH=OLD/src:OLD/tests/checks python OLD/tests/checks/r4_v1_golden_case.py

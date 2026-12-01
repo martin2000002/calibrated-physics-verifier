@@ -29,8 +29,6 @@ from physverify.human_agreement.stats import (
 )
 from physverify.human_agreement.undecided_policy import PolicyView, labels_of
 
-PAIRED_KEYS = ("accuracy", "balanced_accuracy", "kappa")
-
 
 @dataclass(frozen=True)
 class BootstrapPlan:

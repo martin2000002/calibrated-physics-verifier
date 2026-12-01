@@ -33,3 +33,12 @@ def declare(config_dir: Path, relative: str, key: str, value: str) -> None:
     declared, count = re.subn(rf"(?ms)^{key} = (\[.*?\]|[^\n]*)$", f"{key} = {value}", text)
     assert count == 1, f"{relative} has {count} '{key} =' lines"
     path.write_text(declared, encoding="utf-8")
+
+
+def undeclare(config_dir: Path, relative: str, key: str) -> None:
+    """Remove the one ``key = ...`` line of ``config_dir/relative``: the key takes its default."""
+    path = config_dir / relative
+    text = path.read_text(encoding="utf-8")
+    kept, count = re.subn(rf"(?m)^{key} = [^\n]*\n", "", text)
+    assert count == 1, f"{relative} has {count} '{key} =' lines"
+    path.write_text(kept, encoding="utf-8")

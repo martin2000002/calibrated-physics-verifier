@@ -1,0 +1,6 @@
+# The final table (final-table build). r3b_row: where the clause row of R3b is read: "main", the
+# counted Kubric set like every other check, or "extension", the R3b extension rendered for that
+# check (final-table build --r3b), whose rows print the scenes and clean clips it rests on beside
+# the counted set's. The aggregate AUROC is the counted set's either way.
+[final_table]
+r3b_row = "extension"

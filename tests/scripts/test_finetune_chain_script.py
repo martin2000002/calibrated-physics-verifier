@@ -206,6 +206,20 @@ def test_review_passes_its_arguments_without_a_gpu(sandbox: ChainSandbox) -> Non
     assert sandbox.commands() == ["gpu= finetune pilot-review --better 7 --note looked at all ten"]
 
 
+@pytest.mark.parametrize(
+    "reasons",
+    [
+        "fit pairs 53 < 54",
+        "fit pairs 53 < 54; no pilot review recorded: run 'finetune pilot-review'",
+    ],
+)
+def test_a_pair_count_short_of_its_minimum_is_not_evaluable(
+    sandbox: ChainSandbox, reasons: str
+) -> None:
+    result = sandbox.run("all", FAIL_ON="beta-grid", FAIL_TEXT=FIRED.format(reasons))
+    assert result.returncode == 4
+
+
 def test_a_better_winner_shortfall_is_not_evaluable(sandbox: ChainSandbox) -> None:
     reason = "3 of 10 inspected pairs show a better winner (< 7)"
     result = sandbox.run("all", FAIL_ON="beta-grid", FAIL_TEXT=FIRED.format(reason))

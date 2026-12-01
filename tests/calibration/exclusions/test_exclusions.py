@@ -45,24 +45,29 @@ from physverify.core.errors import ConfigError
 from physverify.stats.intervals import Ci
 from physverify.verification.exclusion_record import (
     ExclusionInputError,
+    RuleEvidence,
     load_record,
     parse_record,
 )
 from physverify.verification.runner import RowStatus
 
 
-def _one(evidence: tuple) -> object:  # type: ignore[type-arg]
+def _one(evidence: tuple[RuleEvidence, ...]) -> RuleEvidence:
     assert len(evidence) == 1
     return evidence[0]
 
 
 def test_every_threshold_comes_from_the_toml() -> None:
-    """No rule number has a code default: the model without the TOML values does not load."""
+    """No rule number has a code default: the model without the TOML values does not load. The
+    one optional pair, 1.5's upper bound, defaults to the preregistered bound and no number."""
     for name, field in ExclusionRules.model_fields.items():
         assert field.is_required(), name
+    optional = {"bound": "lower", "max_fpr_upper": None}
     for sub in ("r5a", "r2", "real"):
         model = ExclusionRules.model_fields[sub].annotation
-        assert all(f.is_required() for f in model.model_fields.values())  # type: ignore[union-attr]
+        fields = model.model_fields  # type: ignore[union-attr]
+        defaults = {k: f.default for k, f in fields.items() if not f.is_required()}
+        assert defaults == (optional if sub == "real" else {}), sub
     loaded = rules()
     assert loaded.r2.max_fpr_increase == 0.10 and loaded.real.max_fpr_lower == 0.10
     assert set(loaded.rules) == set(RULES)

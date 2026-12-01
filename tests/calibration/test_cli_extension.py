@@ -5,73 +5,40 @@ and the other checks come out as without it."""
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
-from types import MappingProxyType
-from typing import Any, ClassVar
+from typing import Any
 
 import pytest
-from calibration_cases import CHECKS, DATASET, extension_report, merged, missing, synthetic_report
+from calib_cli_cases import (
+    ALL,
+    BASE,
+    EXTENSION,
+    EXTRA,
+    FAST,
+    ExtendedDataset,
+    PlainDataset,
+    SubsetRunner,
+    only,
+    use,
+)
+from calibration_cases import CHECKS, DATASET, missing
 from cli_runner import CliRunner
 from verify_runs import write_verify_run
 
 from physverify.app import calibration as app_calibration
-from physverify.app import plugins
 from physverify.calibration.artifact import DatasetRef
 from physverify.calibration.artifact_io import load_calibration
 from physverify.config.models import Settings
-from physverify.datasets._base import GroundTruthStore, ScopedSubset, VideoSource
 from physverify.schema.checks import InputLevel
 from physverify.schema.clip import ClipManifest
 from physverify.verification.runner import VerificationReport
 
-BASE = synthetic_report(24)
-EXTRA = extension_report()
-ALL = merged(BASE, EXTRA)
-EXTENSION = "calib_extra"
 OTHERS = ("R1", "R3a")
-FAST = ("--set", "calibration.bootstrap=30", "--set", "calibration.folds=3")
 
 
-class PlainDataset:
-    """The base calib clips under every subset; ``clips(None)`` also lists the extension's."""
-
-    name: ClassVar[str] = DATASET
-
-    def __init__(self, settings: Settings) -> None:
-        self._settings = settings
-
-    def clips(self, subset: str | None = None) -> Sequence[ClipManifest]:
-        return ALL.clips if subset is None else BASE.clips
-
-    def video(self, clip: ClipManifest) -> VideoSource:
-        raise NotImplementedError
-
-    def ground_truth(self, clip: ClipManifest) -> GroundTruthStore | None:
-        return None
-
-    def fetch(self, subset: str | None, dest: Path) -> None:
-        return None
-
-
-class ExtendedDataset(PlainDataset):
-    def scoped_subsets(self) -> tuple[ScopedSubset, ...]:
-        return (ScopedSubset(EXTENSION, ("R5b",), EXTRA.clips),)
-
-
-class _SubsetRunner:
-    """The rows and results of the clips it is given."""
-
-    def __init__(self, calls: list[int]) -> None:
-        self.calls = calls
-
-    def run(self, source: object, clips: Sequence[ClipManifest]) -> VerificationReport:
-        self.calls.append(len(clips))
-        return only(ALL, {c.clip_id for c in clips})
-
-
-class _UncachedRunner(_SubsetRunner):
+class _UncachedRunner(SubsetRunner):
     """The extension's clips come back as the verify runner returns a clip whose heavy stage is
     not in the cache: every check abstains MISSING_INPUT and the run goes on."""
 
@@ -91,25 +58,10 @@ class _UncachedRunner(_SubsetRunner):
 UNCACHED = "a heavy stage is not cached; run `physverify extract run --dataset x` first"
 
 
-def only(report: VerificationReport, ids: set[str]) -> VerificationReport:
-    return VerificationReport(
-        results=tuple(r for r in report.results if r.clip_id in ids),
-        table=tuple(r for r in report.table if r.clip_id in ids),
-        clips=tuple(c for c in report.clips if c.clip_id in ids),
-    )
-
-
-def use(monkeypatch: pytest.MonkeyPatch, dataset: type[PlainDataset]) -> None:
-    kinds: Mapping[str, Any] = plugins.PLUGIN_KINDS
-    datasets = kinds["datasets"]
-    patched = {**kinds, "datasets": lambda: {**datasets(), DATASET: dataset}}
-    monkeypatch.setattr(plugins, "PLUGIN_KINDS", MappingProxyType(patched))
-
-
 @pytest.fixture
 def calls(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     found: list[int] = []
-    monkeypatch.setattr(app_calibration, "_raw_runner", lambda session: _SubsetRunner(found))
+    monkeypatch.setattr(app_calibration, "_raw_runner", lambda session: SubsetRunner(found))
     monkeypatch.setattr(app_calibration, "_input_source", lambda session, dataset, level: None)
     return found
 

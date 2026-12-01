@@ -17,10 +17,12 @@ from physverify.demo.report import (
     VideoReport,
     build_report,
     check_row,
+    plus_minus,
     read_report,
     render_markdown,
     rule_info,
     score_text,
+    stored_reports,
     summaries_of,
     write_report,
 )
@@ -106,6 +108,12 @@ def test_small_sigmas_keep_three_significant_figures(
     assert "S = 0.612 +/- 0.0043" in render_markdown(tiny)
 
 
+def test_plus_minus_marks_missing_value_and_unknown_sigma() -> None:
+    assert plus_minus(3.0, 0.5) == "3 +/- 0.5"
+    assert plus_minus(3.0, None) == "3 +/- unknown"
+    assert plus_minus(None, 0.5) == "-"
+
+
 def test_markdown_shows_rule_score_and_every_verdict(
     settings: Settings, clip_results: Results
 ) -> None:
@@ -134,6 +142,19 @@ def test_reports_round_trip(tmp_path: Path, settings: Settings, clip_results: Re
     assert (tmp_path / "r" / REPORT_MD).is_file()
     assert read_report(tmp_path / "r") == report
     assert read_report(tmp_path / "r" / REPORT_JSON) == report
+
+
+def test_stored_reports_are_one_report_or_every_report_one_level_down(
+    tmp_path: Path, settings: Settings, clip_results: Results
+) -> None:
+    report = make_report(settings, clip_results)
+    for name in ("p__base", "p__lora-0123456789ab"):
+        write_report(tmp_path / "out" / name, report)
+    (tmp_path / "out" / "p").mkdir()
+    assert stored_reports(tmp_path / "out" / "p__base") == [report]
+    assert stored_reports(tmp_path / "out" / "p__base" / REPORT_JSON) == [report]
+    assert stored_reports(tmp_path / "out") == [report, report]
+    assert stored_reports(tmp_path / "out" / "p") == []
 
 
 def test_a_nan_subject_listed_first_does_not_pick_the_row_span(

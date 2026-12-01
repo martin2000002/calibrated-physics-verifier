@@ -15,12 +15,18 @@ SECTION: Final = "demo"
 
 
 class OverlayStyle(FrozenModel):
-    """Sizes are in pixels of a 480-pixel-high frame and scale with the frame height."""
+    """Sizes are in pixels of a 480-pixel-high frame and scale with the frame height.
+    ``badge_width`` is the badge panel's minimum width; ``all_checks`` badges every check, not only
+    the targeted, decided and failing ones."""
 
     font_scale: float = Field(0.5, gt=0)
+    min_font_scale: float = Field(0.35, gt=0)
+    label_scale: float = Field(0.7, gt=0)
     bar_height: int = Field(26, ge=4)
-    badge_height: int = Field(20, ge=4)
-    badge_width: int = Field(190, ge=8)
+    badge_height: int = Field(18, ge=4)
+    badge_width: int = Field(120, ge=8)
+    badge_alpha: float = Field(0.6, ge=0, le=1)
+    all_checks: bool = False
     margin: int = Field(6, ge=0)
     reference_height: int = Field(480, ge=1)
 

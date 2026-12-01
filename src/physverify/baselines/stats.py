@@ -14,24 +14,41 @@ from dataclasses import dataclass
 
 from physverify.baselines.records import ClipRow
 from physverify.baselines.settings import BootstrapSettings
+from physverify.calibration.stats import auroc
 from physverify.stats.bootstrap import ClusterBlock, scene_bootstrap
 from physverify.stats.intervals import Ci, Rate, rate
 
 Score = Callable[[ClipRow], float | None]
 Flag = Callable[[ClipRow], bool]
 TIE: float = 0.5
+DELTA = "delta"
 
 
 def b1_score(row: ClipRow) -> float | None:
     return row.b1
 
 
+def b1_v3_score(row: ClipRow) -> float | None:
+    """B1 under the first run's configuration (``ClipRow.b1_v3``)."""
+    return row.b1_v3
+
+
 def judge_score(row: ClipRow) -> float | None:
     return None if row.judge is None else -row.judge
 
 
+def above(cut: float, score: Score) -> Flag:
+    """Flagged when ``score`` is above ``cut``; an unscored clip flags nothing."""
+
+    def flag(row: ClipRow) -> bool:
+        value = score(row)
+        return value is not None and value > cut
+
+    return flag
+
+
 def b1_flag(cut: float) -> Flag:
-    return lambda row: row.b1 is not None and row.b1 > cut
+    return above(cut, b1_score)
 
 
 def judge_flag(cut: float) -> Flag:
@@ -79,16 +96,21 @@ def pair_accuracy(scenes: Sequence[ScenePairs], score: Score) -> float:
     return sum(outcomes) / len(outcomes) if outcomes else math.nan
 
 
-def pair_difference(scenes: Sequence[ScenePairs]) -> Mapping[str, float]:
-    b1, judge = pair_accuracy(scenes, b1_score), pair_accuracy(scenes, judge_score)
-    return {"b1": b1, "judge": judge, "delta": b1 - judge}
+def pair_difference(scenes: Sequence[ScenePairs], score: Score = b1_score) -> Mapping[str, float]:
+    b1, judge = pair_accuracy(scenes, score), pair_accuracy(scenes, judge_score)
+    return {"b1": b1, "judge": judge, DELTA: b1 - judge}
 
 
-def paired_pairs(scenes: Sequence[ScenePairs], boot: BootstrapSettings) -> dict[str, Estimate]:
-    """PA of B1, of the judge and their difference, each with its whole-scene interval."""
-    point = pair_difference(scenes)
+def paired_pairs(
+    scenes: Sequence[ScenePairs], boot: BootstrapSettings, score: Score = b1_score
+) -> dict[str, Estimate]:
+    """PA of B1 (``score``: the configured B1 or another reading of it), of the judge and their
+    difference, each with its whole-scene interval."""
+    point = pair_difference(scenes, score)
     blocks = [ClusterBlock(s.scene, s) for s in scenes]
-    cis = scene_bootstrap(blocks, pair_difference, boot.n, boot.seed, boot.ci)
+    cis = scene_bootstrap(
+        blocks, lambda sample: pair_difference(sample, score), boot.n, boot.seed, boot.ci
+    )
     n = sum(len(s.perturbed) for s in scenes)
     return {key: Estimate(_finite(value), cis.get(key, Ci()), n) for key, value in point.items()}
 
@@ -131,6 +153,38 @@ def scene_detection(
 def false_alarms(rows: Sequence[ClipRow], flag: Flag, score: Score, ci: float) -> Rate:
     """``flagged_clean`` with its Clopper-Pearson interval."""
     return rate(*flagged_clean(rows, flag, score), ci)
+
+
+def true_alarms(rows: Sequence[ClipRow], flag: Flag, ci: float) -> Rate:
+    """Flagged perturbed clips over every perturbed clip (an unscored one is missed), the TPR of
+    ``detection``, with its Clopper-Pearson interval."""
+    positives = [r for r in rows if r.perturbed]
+    return rate(sum(map(flag, positives)), len(positives), ci)
+
+
+def score_auroc(rows: Sequence[ClipRow], score: Score) -> float:
+    """AUROC of ``score``, perturbed against clean clips, over the clips it scores."""
+    values = [(v, r.perturbed) for r in rows if (v := score(r)) is not None]
+    return auroc([v for v, p in values if p], [v for v, p in values if not p])
+
+
+def paired_auroc(
+    rows: Sequence[ClipRow], scores: Mapping[str, Score], boot: BootstrapSettings
+) -> dict[str, Estimate]:
+    """The AUROC of each score and ``delta``, the first minus the second, each with its
+    whole-scene interval (the same resamples for every key)."""
+    first, second = scores
+
+    def statistic(sample: Sequence[ClipRow]) -> dict[str, float]:
+        found = {key: score_auroc(sample, score) for key, score in scores.items()}
+        return {**found, DELTA: found[first] - found[second]}
+
+    point = statistic(rows)
+    blocks = [ClusterBlock(r.scene, r) for r in rows]
+    cis = scene_bootstrap(blocks, statistic, boot.n, boot.seed, boot.ci)
+    return {
+        key: Estimate(_finite(value), cis.get(key, Ci()), len(rows)) for key, value in point.items()
+    }
 
 
 def unread_share(rows: Sequence[ClipRow]) -> float:

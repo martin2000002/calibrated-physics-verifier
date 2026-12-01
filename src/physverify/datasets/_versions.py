@@ -14,15 +14,21 @@ VERSION_MARK: Final = "@"
 
 @runtime_checkable
 class VersionedSource(Protocol):
-    def content_version(self) -> str:
-        """The version label of this content."""
-        ...
+    def content_version(self) -> str: ...
 
 
 @runtime_checkable
 class SealedRender(Protocol):
     def sealed_version(self, sections: Mapping[str, Any]) -> str:
         """The version of the sealed render that the configuration ``sections`` declare."""
+        ...
+
+
+@runtime_checkable
+class VersionedStoreSource(Protocol):
+    def at_version(self, version: str) -> DatasetSource:
+        """The same plugin reading the rendered dataset ``version`` instead of its configured one
+        (its own cache identity, as ``--set dataset.version=<version>`` reads it)."""
         ...
 
 

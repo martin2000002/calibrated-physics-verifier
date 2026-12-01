@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from calibration_cases import check_calibration, pair_units, settings, view
 
+from physverify.calibration.settings import CalibrationSettings
 from physverify.calibration.sigma_recalibration import (
     FEW_PAIRS,
     SigmaPair,
@@ -218,8 +219,6 @@ def test_cross_fitting_skips_a_fold_whose_training_lacks_informative_pairs() -> 
 
 def test_the_pair_filter_has_no_silent_default() -> None:
     """Neither the settings nor ``bias_factor`` pick an estimator on their own."""
-    from physverify.calibration.settings import CalibrationSettings
-
     with pytest.raises(ValueError, match="sigma_pair_filter"):
         CalibrationSettings.model_validate({})
     assert "pair_filter" not in {

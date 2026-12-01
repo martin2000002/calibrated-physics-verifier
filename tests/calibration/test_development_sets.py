@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import ClassVar
+from types import MappingProxyType
+from typing import Any, ClassVar
 
 import pytest
 from calibration_cases import DATASET, settings, synthetic_report
 
+from physverify.app import plugins
+from physverify.app.context import AppContext, GlobalOptions, Invocation
+from physverify.app.sealing import refuse_sealed_null
 from physverify.calibration.development import (
     calib_clips,
     development_clips,
@@ -72,11 +76,26 @@ class FreshRender(VersionedDataset):
     name: ClassVar[str] = "kubric_fresh"
 
 
+def _stored_render(version: str) -> type[FreshRender]:
+    """``kubric_fresh`` whose store holds ``version``; its sealed render is the configured one."""
+
+    class StoredRender(FreshRender):
+        def __init__(self, settings: Settings) -> None:
+            super().__init__(version)
+
+        @classmethod
+        def sealed_version(cls, sections: Mapping[str, Any]) -> str:
+            return KubricFresh.sealed_version(sections)
+
+    return StoredRender
+
+
 def test_the_committed_sets_hold_the_fresh_development_renders(
     make_settings: Callable[..., Settings],
 ) -> None:
-    """The kubric_fresh development renders are development sets; any other version of the name
-    is not, and the sealed renders kubric_fresh reads by default are neither."""
+    """The kubric_fresh development renders, the first run's spent test renders among them, are
+    development sets; any other version of the name is not, and the sealed renders kubric_fresh
+    reads by default (the second run's test) are neither."""
     committed = make_settings()
     declared = calibration_settings(committed)
     assert declared.development_sets == (
@@ -88,9 +107,12 @@ def test_the_committed_sets_hold_the_fresh_development_renders(
         "kubric_fresh@v2-dev-b6r3b",
         "kubric_fresh@v2-dev-b7r3b",
         "kubric_synthetic@v1-precise-hdri-dev",
+        "kubric_fresh@v3-test",
+        "kubric_fresh@v3-test-r3b",
+        "kubric_fresh@v2-dev-b5",
     )
     fresh = fresh_settings(committed)
-    assert (fresh.version, fresh.ood_version) == ("v3-test", "v2-fresh-ood")
+    assert (fresh.version, fresh.ood_version) == ("v4-test", "v2-fresh-ood")
     for version, expected in (
         ("v2-fresh", True),
         ("v2-dev-b2", True),
@@ -100,8 +122,11 @@ def test_the_committed_sets_hold_the_fresh_development_renders(
         ("v2-dev-b6r3b", True),
         ("v2-dev-b7r3b", True),
         ("v2-fresh2", False),
-        ("v3-test", False),
-        ("v3-test-r3b", False),
+        ("v3-test", True),
+        ("v3-test-r3b", True),
+        ("v2-dev-b5", True),
+        ("v4-test", False),
+        ("v4-test-r3b", False),
     ):
         assert is_development(FreshRender(version), declared) is expected
     for cls in (KubricFresh, KubricFreshOod, KubricFreshBlind):
@@ -149,3 +174,31 @@ def test_another_version_keeps_its_splits() -> None:
 def test_another_version_has_no_calib_clip_to_fit() -> None:
     with pytest.raises(UsageError, match="no split=calib clip"):
         calib_clips(VersionedDataset("v3"), "full", (), DECLARED)
+
+
+@pytest.mark.parametrize(
+    ("stored", "sealed"),
+    [("v3-test", False), ("v3-test-r3b", False), ("v2-dev-b5", False), ("v4-test", True)],
+)
+def test_the_committed_files_read_the_spent_tests_as_development_and_seal_the_new_one(
+    config_dir: Path,
+    environ: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    stored: str,
+    sealed: bool,
+) -> None:
+    """A read of a first-run test render is a development read; the second run's test render is
+    sealed (it is the configured sealed render, never a development set)."""
+    kinds: Mapping[str, Any] = plugins.PLUGIN_KINDS
+    datasets = kinds["datasets"]
+    patched = {**kinds, "datasets": lambda: {**datasets(), "kubric_fresh": _stored_render(stored)}}
+    monkeypatch.setattr(plugins, "PLUGIN_KINDS", MappingProxyType(patched))
+    context = AppContext(Invocation(("physverify",), environ), GlobalOptions(config_dir))
+    errors: list[str] = []
+    if sealed:
+        with pytest.raises(UsageError, match="sealed: kubric_fresh"):
+            refuse_sealed_null(context, ["kubric_fresh"], err=errors.append)
+        assert errors == []
+    else:
+        refuse_sealed_null(context, ["kubric_fresh"], err=errors.append)
+        assert errors == [f"development set kubric_fresh@{stored}: not a sealed look"]

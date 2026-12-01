@@ -1,9 +1,8 @@
-"""R5a v1 results (commit 5140a4e) on analytic scenes, written once into
-``golden/r5a_v1.json``: the registered ``FallShapeCheck`` must keep reproducing them after the
-statistic was made a method that its variants override. The exact scenes are degenerate (every
-candidate scores ~1e-14, so the chosen one is float noise); the jittered ones carry deterministic
-position noise so that the magnitude and the chosen candidate are both well defined. To
-regenerate the golden from the old tree:
+"""R5a v1 results (commit 5140a4e) on analytic scenes, written once into ``golden/r5a_v1.json``: the
+registered ``FallShapeCheck`` must keep reproducing them after the statistic was made a method that
+its variants override. The exact scenes are degenerate (every candidate scores ~1e-14, so the chosen
+one is float noise); the jittered ones carry deterministic position noise so that the magnitude and
+the chosen candidate are both well defined. To regenerate the golden from the old tree:
 
     git archive 5140a4e src | tar -x -C OLD
     PYTHONPATH=OLD/src:tests/checks python tests/checks/r5a_v1_golden_case.py

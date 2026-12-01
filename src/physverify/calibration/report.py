@@ -328,8 +328,8 @@ def _medians(m: Monotonicity) -> str:
 def _pooled_side_by_side(
     primary: Sequence[CheckMonotonicity], whole: Sequence[CheckMonotonicity]
 ) -> list[str]:
-    """h1_pass is the lower CI bound of tau_b above 0; the medians are
-    descriptive and do not condition it."""
+    """h1_pass is the lower CI bound of tau_b above 0; the medians are descriptive and do not
+    condition it."""
     if not primary:
         return []
     by_id = {m.check_id: m.monotonicity for m in whole}

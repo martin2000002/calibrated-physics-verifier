@@ -273,8 +273,8 @@ def test_the_named_real_datasets_enter_the_ledger_line(
     config_dir: Path,
     checkout: Path,
 ) -> None:
-    """``--real-dataset`` replaces ``calibration.real_datasets`` in the
-    selections, so the line names the new controls only and its config hash stays the same."""
+    """``--real-dataset`` replaces ``calibration.real_datasets`` in the selections, so the line
+    names the new controls only and its config hash stays the same."""
     sealed = (f"{DATASET}:eval", *NEW_REAL)
     declare(config_dir, SEALED_FILE, "sets", json.dumps(sealed))
     _git(checkout, "commit", "-qam", "new real controls sealed")

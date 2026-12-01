@@ -4,7 +4,8 @@
 #
 #   run_equivalence.sh <left-rev> <right-rev>     e.g. 9eb5888 HEAD
 #
-# Output under $EQ_WORKDIR (default $TMPDIR/physverify-equivalence): out/<label>/ (raw run dirs), norm/<label>/ (normalized), diff.txt, golden.txt.
+# Output under $EQ_WORKDIR (default $TMPDIR/physverify-equivalence): out/<label>/ (raw run dirs),
+# norm/<label>/ (normalized), diff.txt, golden.txt.
 # EQ_EXPECTED: space-separated file names under expected/ whose concatenated lines are the expected
 # normalized diff (default: every expected/*.diff; set it empty to expect no difference).
 # Exit 0 only when the sorted normalized diff equals the sorted expected lines and the golden blob

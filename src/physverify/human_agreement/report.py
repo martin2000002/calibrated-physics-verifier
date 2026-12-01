@@ -246,13 +246,11 @@ def _verdict_lines(verdict: PrimaryVerdict, primary: ViewBlock) -> list[str]:
 
 
 def _not_evaluable_lines(gate: str, rate: str) -> list[str]:
-    """Item 1.3: the stratum was not usable, so the provisional rule ran and the study has no
-    verdict."""
+    """The stratum was not usable, so the provisional rule ran and the study has no verdict."""
     return [
         (
             "**Human-agreement hypothesis not evaluable with the calibrated rule** "
-            f"({gate}). The numbers below "
-            f"are descriptive, from the provisional rule; {rate}."
+            f"({gate}). The numbers below are descriptive, from the provisional rule; {rate}."
         ),
         (
             "Abstention and coverage follow; the `decided_only` policy block shows the agreement "

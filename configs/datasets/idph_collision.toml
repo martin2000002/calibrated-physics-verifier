@@ -1,0 +1,52 @@
+# Sealed real control of the second run: third-party footage of steel balls rolling and colliding
+# on a rail, still camera, every clip clean. The archive (pinned revision, archive_sha256) is
+# downloaded, kept and extracted by hand under <paths.raw_dir>/idph_collision; `physverify download
+# fetch idph_collision` prints the commands, then, beside the archive, makes the selection once
+# (src/physverify/datasets/_idph_selection.py states the rule): per family, by sha256 of
+# "<family>/<file name>", the first `clips` that are not in `seen` (stems whose frames were looked
+# at while the set was chosen), are not a copy, decode, are at least min_height pixels high and
+# last at least min_seconds. A copy is a file whose content sha256 was met before, in a family
+# earlier by name or earlier in its own family's order: a video the archive holds in two families
+# belongs to the first by name only, and no two taken clips are the same video (selection.json
+# counts each family's files by what the rule did with them). Each taken clip is resampled by
+# its timestamps to `fps`, keeping its first max_seconds, at its native size, lossless (FFV1 in
+# AVI, the same bytes on every run; the opencv wheels write no H.264). The high-speed clip the
+# search also looked at is of another subset, never a candidate.
+# manifest_sha256 pins the written manifest once it is made (before any extraction).
+[idph_collision]
+repo_url = "https://huggingface.co/datasets/Idphilosea/Physical_Video_Dataset"
+revision = "641e52f4aed7f6e9ed2589fe7d92f9c1c75ccca0"
+archive = "archives/collision.tar.gz"
+archive_sha256 = "f77d90f5565b82d4b4048b33ad1abba422ec40b2fe9361f795496b8459f6a419"
+license = "Apache-2.0"
+source = "collision/scenes"     # the extracted scene folders, under the dataset's raw directory
+selection = "selection"         # the selected clips, selection.json and the manifest
+manifest = "manifest.csv"
+manifest_sha256 = "a459903c6ff1eebb0f2cd717968aca97050836f386f1c40f2bac9f615cf466e7"
+min_height = 480
+min_seconds = 2.0
+max_seconds = 10.0
+fps = 30.0
+seen = [
+    "IMG_1210",
+    "IMG_1279",
+    "IMG_1353",
+    "IMG_0895",
+    "IMG_0984",
+    "IMG_1120",
+    "IMG_0946",
+    "IMG_0979",
+    "IMG_1173",
+]
+
+[idph_collision.families.single_ball_single_ball_collision]
+clips = 34
+queries = "ball:2"
+
+[idph_collision.families.single_ball_double_ball_collision]
+clips = 33
+queries = "ball:3"
+
+[idph_collision.families.two_ball_head_on_collision]
+clips = 33
+queries = "ball:2"

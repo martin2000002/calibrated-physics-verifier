@@ -79,24 +79,18 @@ def test_wrong_shape_is_rejected() -> None:
 
 def test_inconsistent_dimensions_are_rejected() -> None:
     table = records.states()
-    import dataclasses
-
     with pytest.raises(SchemaError, match="elsewhere"):
-        dataclasses.replace(table, visible=np.ones((3, 3), dtype=bool))
+        replace(table, visible=np.ones((3, 3), dtype=bool))
 
 
 def test_wrong_dtype_is_rejected() -> None:
-    import dataclasses
-
     with pytest.raises(SchemaError, match="dtype"):
-        dataclasses.replace(records.states(), t=np.zeros(3, dtype=np.float32))
+        replace(records.states(), t=np.zeros(3, dtype=np.float32))
 
 
 def test_too_many_manifold_points_are_rejected() -> None:
-    import dataclasses
-
     with pytest.raises(SchemaError, match="manifold"):
-        dataclasses.replace(
+        replace(
             records.contact(), points=np.zeros((9, 3)), point_normals=None, point_distances=None
         )
 

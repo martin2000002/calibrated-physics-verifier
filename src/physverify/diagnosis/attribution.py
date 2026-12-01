@@ -14,20 +14,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from statistics import fmean
 
-from physverify.diagnosis.chain_variants import (
-    CELLS,
-    FACTORS,
-    Cell,
-    cell_name,
-    perceived_variant,
-)
+from physverify.diagnosis.chain_variants import CELLS, FACTORS, Cell, cell_name, perceived_variant
 from physverify.diagnosis.factorial import FLOOR, budget, shapley, yates_effects
 from physverify.diagnosis.pairing import Paired, Span, Subject, common_unit
-from physverify.diagnosis.report import (
-    MISSING,
-    BudgetRow,
-    CheckAttribution,
-)
+from physverify.diagnosis.report import MISSING, BudgetRow, CheckAttribution
 from physverify.diagnosis.settings import FactorialSettings
 from physverify.schema.checks import CheckResult
 from physverify.schema.stages import STAGE_ORDER, Stage

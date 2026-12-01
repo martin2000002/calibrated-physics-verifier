@@ -20,8 +20,8 @@ from physverify.human_agreement.settings import agreement_settings
 from physverify.selective_risk.settings import population
 from physverify.verification.runner import configured_suite
 
-MISMATCH = r"R5a \(tau in accel_wald_chi2_3, check reports accel_rel"
-V1 = "check_variants.R5a=default"
+MISMATCH = r"R5a \(tau in tilt_z, check reports accel_wald"
+WHITENED = "check_variants.R5a=whitened"
 
 
 def suite(settings: Settings, _: Path) -> object:
@@ -37,7 +37,7 @@ def agreement_rule(settings: Settings, _: Path) -> object:
 
 
 def selective_risk(_: Settings, config_dir: Path) -> object:
-    options = GlobalOptions(config_dir=config_dir, profile="precise", overrides=(V1,))
+    options = GlobalOptions(config_dir=config_dir, profile="precise", overrides=(WHITENED,))
     context = AppContext(Invocation(argv=("physverify",), environ={}), options)
     return _session(context, population(context.settings), None, None, provisional=True)
 
@@ -51,7 +51,7 @@ def test_every_provisional_reader_refuses_a_tau_in_another_unit(
     make_settings: SettingsFactory, config_dir: Path, reader: Callable[[Settings, Path], object]
 ) -> None:
     with pytest.raises(ConfigError, match=MISMATCH):
-        reader(make_settings(V1, profile="precise"), config_dir)
+        reader(make_settings(WHITENED, profile="precise"), config_dir)
 
 
 @pytest.mark.parametrize("flag", ["oracle", "perceived"])

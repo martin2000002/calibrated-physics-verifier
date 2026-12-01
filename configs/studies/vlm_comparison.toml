@@ -3,10 +3,35 @@
 # AutoEval, integer scores at the published cut.
 
 [vlm_comparison]
-clean_fpr = 0.10            # u_B1: the smallest calib clean B1 value u with frac(clean B1 > u) <= this
+clean_fpr = 0.05            # u_B1: the smallest null B1 value u with frac(null B1 > u) <= this
+# The null u_B1 is set on: "kubric_clean" (the calibration set's clean clips) or "real_clean"
+# (every clip of null_datasets, real development sets whose clips are all clean, at [diagnosis]
+# subset, a sealed set or a perturbed clip refused, plus the calibration set's clean clips as one
+# more set). null_datasets is empty with kubric_clean, e.g. ["physics_iq", "pisa_real",
+# "objectron_train"] with real_clean. null_combine: "strictest" (the largest per-set cut);
+# real_clean takes only it, and "pooled" is left for kubric_clean, whose one set makes the two the
+# same. Each null set needs null_min_scored clips with a B1 value, or the cut is not set (0: no
+# minimum). The second run's null: four real development sets (idph_dev from the collision
+# archive, objectron_train from Objectron's) and the calibration set's clean clips, at 0.05.
+null_source = "real_clean"
+null_datasets = ["physics_iq", "pisa_real", "objectron_train", "idph_dev"]
+null_combine = "strictest"
+null_min_scored = 40
+# The first run's configuration, read in the same call as the one above: baselines
+# compare writes its B1 per clip (b1_v3) and its u_B1 (cuts.json "v3"), with [check_scope]'s
+# exclusion record read at the rules' preregistered bounds; final-table comparison describes it
+# beside the configured reading and never chooses between them. The null's keys above, plus the
+# [graded_score] vote. Without v3 no control column is written.
+v3 = { vote = "centre", clean_fpr = 0.10, null_source = "kubric_clean" }
 max_uninterpretable = 0.10  # Part 1 is not evaluable when the judge reads no score on more clips
-real_fpr = 0.10             # Part 2, per real sealed set: FPR of B1 > u_B1 at most this...
+real_fpr = 0.10             # Part 2, per judged real set: FPR of B1 > u_B1 at most this...
 real_fpr_upper = 0.20       # ...and its Clopper-Pearson upper bound at most this
+# A real set u_B1 was set on (a null set) is in-sample: its FPR is printed, never judged. Part 2
+# judges every other real set read, or, with part2_required (real sets of the tables below, none
+# a null set of either reading), those sets only, each one required: one not read leaves Part 2
+# not evaluable. Empty: any real set the comparison reads outside the null. The second run's
+# freeze fixes the list at idph_collision and objectron_fresh (own_real was not recorded).
+part2_required = ["idph_collision", "objectron_fresh"]
 agreement_partition = "v2"  # Part 3 on the h2_test items of this VideoPhy-2 version
 
 [vlm_comparison.pairs]      # PA, Delta and detection: whole scenes resampled
@@ -48,3 +73,23 @@ caption = "Objects move on a table."
 [vlm_comparison.sets.pisa_real]
 part = "real"
 caption = "Objects fall."
+
+[vlm_comparison.sets.objectron_train]
+part = "real"
+caption = "Objects rest on a surface."
+
+[vlm_comparison.sets.own_real]
+part = "real"
+caption = "Rigid objects fall, roll and collide on a table or floor."
+
+[vlm_comparison.sets.objectron_fresh]
+part = "real"
+caption = "Objects rest on a surface."
+
+[vlm_comparison.sets.idph_collision]
+part = "real"
+caption = "Steel balls roll and collide on a rail."
+
+[vlm_comparison.sets.idph_dev]
+part = "real"
+caption = "Steel balls roll and collide on a rail."

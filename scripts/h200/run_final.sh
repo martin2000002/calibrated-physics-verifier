@@ -23,11 +23,11 @@
 #
 # Every command, before any physverify call (exit 2): HEAD is PHYSVERIFY_FINAL_EXPECT_COMMIT and the
 # freeze's commit, with nothing uncommitted or untracked under src, configs, scripts, annotations,
-# pyproject.toml or uv.lock; no configs/local.toml, no PHYSVERIFY_CONFIG_DIR, no PHYSVERIFY__* variable but the paths exported
-# here; no PHYSVERIFY_UNSEAL or PHYSVERIFY_UNSEAL_REPEAT from the caller (this script sets them for
-# a look and a v1 arm only); freeze.json of this run's PV_DEVICE and profile precise (_common.sh
-# require_pair; cuda needs CUDA_VISIBLE_DEVICES in 0-3) with its calibration
-# directory $F/calibration and its frozen files unchanged (freeze_query artifacts);
+# pyproject.toml or uv.lock; no configs/local.toml, no PHYSVERIFY_CONFIG_DIR, no PHYSVERIFY__*
+# variable but the paths exported here; no PHYSVERIFY_UNSEAL or PHYSVERIFY_UNSEAL_REPEAT from the
+# caller (this script sets them for a look and a v1 arm only); freeze.json of this run's PV_DEVICE
+# and profile precise (_common.sh require_pair; cuda needs CUDA_VISIBLE_DEVICES in 0-3) with its
+# calibration directory $F/calibration and its frozen files unchanged (freeze_query artifacts);
 # PHYSVERIFY_FINAL_SEED is the freeze's preregistered seed; $F/run-final/state.env of the same
 # commit and dry-run mode; for any command but seed, the seed command has run. Then doctor must
 # report the committed configs, the device, precise, the cache and the calibration in $F.
@@ -35,15 +35,15 @@
 # Fresh data: extract refuses a set whose cache directory ($CACHE/<dataset>) exists before its first
 # extraction (the marker $F/run-final/extract-SET.started tells a resume), and every Kubric command
 # needs the render's plan.json of the seed (freeze_query plan); render, extract and look refuse a
-# render version declared in calibration.development_sets. Render resumes the same version
-# and seed only, never after a look; the exported share of the plan is noted against 90 %. One
-# look: look refuses a set any ledger line covers, and stops unless its run left a ledger line of
-# this commit covering exactly its specs; --retry passes once, when that line's run wrote
-# no evaluation, with PHYSVERIFY_UNSEAL_REPEAT=1; a missing ledger stops render, look and v1arm (it
-# is created once by hand, never by a look). Fixed downloads: fetch writes the sha256 manifest of
-# the downloaded files; extract and look check it, and fetch is refused once extraction has started.
-# A set's commands hold $F/run-final/<command>-<set>.lock; extract also holds its render's and its
-# fetch's lock, and look its extractions' locks.
+# render version declared in calibration.development_sets. Render resumes the same version and seed
+# only, never after a look; the exported share of the plan is noted against 90 %. One look: look
+# refuses a set any ledger line covers, and stops unless its run left a ledger line of this commit
+# covering exactly its specs; --retry passes once, when that line's run wrote no evaluation, with
+# PHYSVERIFY_UNSEAL_REPEAT=1; a missing ledger stops render, look and v1arm (it is created once by
+# hand, never by a look). Fixed downloads: fetch writes the sha256 manifest of the downloaded files;
+# extract and look check it, and fetch is refused once extraction has started. A set's commands hold
+# $F/run-final/<command>-<set>.lock; extract also holds its render's and its fetch's lock, and look
+# its extractions' locks.
 #
 # Required:
 #   PHYSVERIFY_FINAL_EXPECT_COMMIT  prefix (>= 7 chars) of the freeze commit, the HEAD this
@@ -61,16 +61,18 @@
 #   PHYSVERIFY_FINAL_EXTRACT_LIMIT  extract only the first N clips (to measure the pace) [all]
 #   PHYSVERIFY_FINAL_EXTRACT_SHARDS --no-lock extract shards under nice before the full pass [none]
 #   PHYSVERIFY_FINAL_SHARD_THREADS  runtime.threads of each shard [THREADS / SHARDS]
-#   PHYSVERIFY_FINAL_DRYRUN         1 for a dry-run rehearsal: $F, the data, the cache and the ledger
-#                                   (PHYSVERIFY__SEALED__LEDGER, then required) under
+#   PHYSVERIFY_FINAL_DRYRUN         1 for a dry-run rehearsal: $F, the data, the cache and the
+#                                   ledger (PHYSVERIFY__SEALED__LEDGER, then required) under
 #                                   $H200_ROOT/scratch; PHYSVERIFY__KUBRIC_FRESH__*,
-#                                   PHYSVERIFY__PHYSICS_IQ_VIEWS__* and PHYSVERIFY__OBJECTRON_STATIC__*
-#                                   allowed; the seed must differ from the freeze's (and from that
-#                                   of $H200_ROOT/final/freeze.json, when it exists); never
+#                                   PHYSVERIFY__PHYSICS_IQ_VIEWS__* and
+#                                   PHYSVERIFY__OBJECTRON_STATIC__* allowed; the seed must differ
+#                                   from the freeze's (and from that of
+#                                   $H200_ROOT/final/freeze.json, when it exists); never
 #                                   kubric_synthetic_eval; physics_iq_views and real_new need
-#                                   PHYSVERIFY__PHYSICS_IQ_VIEWS__VIEWS='["center"]', objectron_static
-#                                   and real_new PHYSVERIFY__OBJECTRON_STATIC__SPLIT=train, so that a
-#                                   rehearsal never reads a sealed population [0]
+#                                   PHYSVERIFY__PHYSICS_IQ_VIEWS__VIEWS='["center"]',
+#                                   objectron_static and real_new
+#                                   PHYSVERIFY__OBJECTRON_STATIC__SPLIT=train, so that a rehearsal
+#                                   never reads a sealed population [0]
 # v1arm (the v1 commit's checks with the base iteration's calibration, after the look):
 #   PHYSVERIFY_FINAL_V1_CHECKOUT    clean checkout at the freeze's v1.commit (the v1 commit)
 #   PHYSVERIFY_FINAL_V1_BASE        the base iteration directory (its calibration.json is the
@@ -428,9 +430,8 @@ cmd_look() {
     note "evaluation $evaluation sha256 $(sha_of "$evaluation") (report $(dirname "$evaluation")/evaluation.md)"
 }
 
-# flat_files DIR ARRAY: fills ARRAY with every file under DIR, sorted. The v1 arm's configs are
-# one flat directory (the v1 checkout reads only configs/*.toml), so two files sharing a basename
-# stop.
+# flat_files DIR ARRAY: fills ARRAY with every file under DIR, sorted. The v1 arm's configs are one
+# flat directory (the v1 checkout reads only configs/*.toml), so two files sharing a basename stop.
 flat_files() {
     local -n flat_out="$2"
     local file seen=" "

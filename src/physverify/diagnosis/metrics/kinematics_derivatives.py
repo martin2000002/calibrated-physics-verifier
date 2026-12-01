@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -99,7 +100,7 @@ def true_gravity(case: MetricCase) -> float:
     """g0/s_true in table units from context SCALE; NaN without it."""
     scale = stage_output(case.context, Stage.SCALE, ScaleEstimate)
     if scale is None or scale.meters_per_unit is None:
-        return float("nan")
+        return math.nan
     return gravity_in_units(scale.meters_per_unit)
 
 

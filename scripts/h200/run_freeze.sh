@@ -18,7 +18,10 @@
 #                      stage_sigma.json are copied to $F/calibration (a different file already
 #                      there stops)
 #    2 real-dev        extract run on physics_iq and pisa_real (full), the kubric_synthetic calib
-#                      clips and its calib_f3_extra extension (R3b only; split calib leaves it out;
+#                      clips and each extension the calibration reads (run_query.py
+#                      calib-extensions: the committed store, calib_f3_extra without one, R3b
+#                      only, split calib leaves it out; a store line is extracted with --set
+#                      dataset.version=VERSION;
 #                      LIFT reads the adopted profile, --strict-profile stops on a stale one;
 #                      failed clips tolerated, noted); with PHYSVERIFY_FREEZE_EXTRACT_SHARDS,
 #                      shards warm the cache before each set's full pass
@@ -31,15 +34,14 @@
 #
 # Startup (exit 2 before any physverify call): HEAD is PHYSVERIFY_FREEZE_EXPECT_COMMIT with nothing
 # uncommitted or untracked under src, configs, scripts, annotations, pyproject.toml or uv.lock; no
-# configs/local.toml and no
-# PHYSVERIFY_CONFIG_DIR; no PHYSVERIFY__* variable but the ones exported here; no PHYSVERIFY_UNSEAL
-# or PHYSVERIFY_UNSEAL_REPEAT; $F (and its calibration/ and runs/) not inside $CHAIN_ROOT* (the
-# CPU calibration chain and its CUDA run, $CHAIN_ROOT-cuda), $H200_ROOT/iterations,
-# $DATA/calibration* or $DATA/runs*; no other instance
-# on its run.lock; PV_DEVICE cpu or cuda (cuda with CUDA_VISIBLE_DEVICES in 0-3); state.env of
-# another commit or device; steps 1..FROM-1 completed. Then doctor must report config_dir
-# $REPO_ROOT/configs, the device, profile precise, the cache, and the calibration directory, runs
-# directory, error profile and thresholds inside $F.
+# configs/local.toml and no PHYSVERIFY_CONFIG_DIR; no PHYSVERIFY__* variable but the ones exported
+# here; no PHYSVERIFY_UNSEAL or PHYSVERIFY_UNSEAL_REPEAT; $F (and its calibration/ and runs/) not
+# inside $CHAIN_ROOT* (the CPU calibration chain and its CUDA run, $CHAIN_ROOT-cuda),
+# $H200_ROOT/iterations, $DATA/calibration* or $DATA/runs*; no other instance on its run.lock;
+# PV_DEVICE cpu or cuda (cuda with CUDA_VISIBLE_DEVICES in 0-3); state.env of another commit or
+# device; steps 1..FROM-1 completed. Then doctor must report config_dir $REPO_ROOT/configs, the
+# device, profile precise, the cache, and the calibration directory, runs directory, error profile
+# and thresholds inside $F.
 #
 # Required:
 #   PHYSVERIFY_FREEZE_EXPECT_COMMIT  prefix (>= 7 chars) of the freeze commit, the HEAD this
@@ -197,12 +199,16 @@ step_1() {
     note_block "Selection ($selection)" <"$selection"
 }
 
-# extract_real DATASET SUBSET: extract run --strict-profile on the whole subset, after the
-# PHYSVERIFY_FREEZE_EXTRACT_SHARDS shards that warm the cache when it is set.
+# extract_real DATASET SUBSET [VERSION]: extract run --strict-profile on the whole subset, after the
+# PHYSVERIFY_FREEZE_EXTRACT_SHARDS shards that warm the cache when it is set; a VERSION other than
+# - reads that dataset version (an extension store): every call of this function, the shards
+# included, gets --set dataset.version=VERSION through a local PV_EXTRA.
 extract_real() {
+    local PV_EXTRA=("${PV_EXTRA[@]}")
+    [[ "${3:--}" == - ]] || PV_EXTRA+=(--set "dataset.version=$3")
     if [[ -n "${PHYSVERIFY_FREEZE_EXTRACT_SHARDS:-}" ]]; then
         local clips_file="$LOGS/2-clips-$1-$2.txt"
-        query --profile "$PV_PROFILE" clips "$1" "$2" >"$clips_file" \
+        query --profile "$PV_PROFILE" "${PV_EXTRA[@]}" clips "$1" "$2" >"$clips_file" \
             || stop "cannot list the $1 $2 clips"
         note "extract $1 $2: $(grep -c . "$clips_file") clips, list sha256 $(sha_of "$clips_file")"
         extract_shards PHYSVERIFY_FREEZE_EXTRACT_SHARDS PHYSVERIFY_FREEZE_SHARD_THREADS \
@@ -215,7 +221,14 @@ step_2() {
     extract_real physics_iq full
     extract_real pisa_real full
     extract_real kubric_synthetic calib
-    extract_real kubric_synthetic calib_f3_extra
+    local lines line subset version
+    lines="$(query --profile "$PV_PROFILE" calib-extensions)" \
+        || stop "cannot list the calibration's extensions (run_query.py calib-extensions)"
+    mapfile -t lines <<<"$lines"
+    for line in "${lines[@]}"; do
+        read -r subset version <<<"$line"
+        [[ -z "$subset" ]] || extract_real kubric_synthetic "$subset" "$version"
+    done
 }
 
 step_3() {

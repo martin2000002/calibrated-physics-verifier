@@ -4,7 +4,8 @@ checked against a byte budget before decoding starts (never materialise native 4
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Final
 
@@ -21,6 +22,10 @@ FRAME_SUFFIXES = (".png", ".jpg", ".jpeg")
 VIDEO_SUFFIX: Final = ".mp4"
 # MPEG-4 Part 2: the codec every opencv-python wheel can write (H.264 needs an external encoder).
 MP4_FOURCC = "mp4v"
+# FFV1 in AVI: lossless, every frame a keyframe, and the same bytes on every run (Matroska
+# writes a random segment id); the wheels write it too.
+LOSSLESS_FOURCC: Final = "FFV1"
+LOSSLESS_SUFFIX: Final = ".avi"
 
 
 def check_frame_budget(n_frames: int, size: tuple[int, int], max_frame_bytes: int) -> None:
@@ -38,17 +43,33 @@ def write_mp4(frames: Frames, path: Path, fps: float) -> None:
     """Encode T x H x W x 3 RGB frames as MP4; readers never see a partial file."""
     if frames.ndim != 4 or frames.shape[-1] != 3 or len(frames) == 0:
         raise ValueError(f"expected T x H x W x 3 frames, got shape {frames.shape}")
-    height, width = int(frames.shape[1]), int(frames.shape[2])
+    with video_writer(path, fps, (int(frames.shape[2]), int(frames.shape[1]))) as write:
+        for frame in frames:
+            write(frame)
+
+
+@contextmanager
+def video_writer(
+    path: Path,
+    fps: float,
+    size: tuple[int, int],
+    codec: str = MP4_FOURCC,
+    container: str = VIDEO_SUFFIX,
+) -> Iterator[Callable[[Frames], None]]:
+    """A writer of H x W x 3 RGB frames of ``size`` (width, height), encoded with the FourCC
+    ``codec`` in the ``container`` (a file suffix); ``path`` appears only once it is whole."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    # The suffix stays .mp4 so OpenCV picks the container from the temporary name.
-    partial = path.with_name(f".{path.stem}.{os.getpid()}.partial.mp4")
-    fourcc = cv2.VideoWriter.fourcc(*MP4_FOURCC)
-    writer = cv2.VideoWriter(str(partial), fourcc, float(fps), (width, height))
+    # OpenCV picks the container from the temporary name's suffix.
+    partial = path.with_name(f".{path.stem}.{os.getpid()}.partial{container}")
+    writer = cv2.VideoWriter(str(partial), cv2.VideoWriter.fourcc(*codec), float(fps), size)
     try:
         if not writer.isOpened():
-            raise PhysverifyError(f"OpenCV cannot write {MP4_FOURCC} video to {partial}")
-        for frame in frames:
+            raise PhysverifyError(f"OpenCV cannot write {codec} video to {partial}")
+
+        def write(frame: Frames) -> None:
             writer.write(cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
+
+        yield write
     except BaseException:
         writer.release()
         partial.unlink(missing_ok=True)

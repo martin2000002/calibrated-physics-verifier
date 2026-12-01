@@ -9,11 +9,7 @@ from typing import ClassVar
 
 import numpy as np
 
-from physverify.diagnosis.measurement_cases import (
-    MetricCase,
-    MetricOutcome,
-    bare_compute,
-)
+from physverify.diagnosis.measurement_cases import MetricCase, MetricOutcome, bare_compute
 from physverify.diagnosis.metrics._depth import aligned_depth, valid_pixels
 from physverify.diagnosis.settings import MetricSettings
 from physverify.schema.clip import ClipManifest

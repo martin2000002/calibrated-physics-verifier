@@ -68,13 +68,29 @@ NOT_RECALIBRATED = "not recalibrated (--no-sigma): the propagated sigma is used 
 class LevelData:
     """Raw-policy rows and results of one input level; ``sigma_pairs`` None = not measured.
     ``extension_scenes`` count only for their checks (``calibration.extension``): their clips
-    are left out of the aggregate score."""
+    are left out of the aggregate score. An ``exclusive_checks`` check is fitted on extension
+    scenes alone; its base rows and results still enter the aggregate."""
 
     level: InputLevel
     rows: tuple[CalibrationRow, ...]
     results: tuple[CheckResult, ...]
     sigma_pairs: tuple[SigmaPair, ...] | None = ()
     extension_scenes: frozenset[str] = frozenset()
+    exclusive_checks: frozenset[str] = frozenset()
+
+    def check_rows(self, check_id: str) -> list[CalibrationRow]:
+        """The rows one check is fitted and scored on."""
+        return [
+            r for r in self.rows if r.check_id == check_id and self._counts(r.scene_id, check_id)
+        ]
+
+    def check_pairs(self, check_id: str) -> list[SigmaPair]:
+        """The sigma pairs of one check (none when they were not measured)."""
+        pairs = self.sigma_pairs or ()
+        return [p for p in pairs if p.check_id == check_id and self._counts(p.scene_id, check_id)]
+
+    def _counts(self, scene_id: str, check_id: str) -> bool:
+        return check_id not in self.exclusive_checks or scene_id in self.extension_scenes
 
 
 @dataclass(frozen=True)
@@ -159,7 +175,7 @@ def fit_checks(
     policy = ThresholdRule(config.policy)
     return {
         check.check_id: fit_check(
-            [r for r in data.rows if r.check_id == check.check_id],
+            data.check_rows(check.check_id),
             check,
             _sigma(data, check, config.calibration),
             policy,
@@ -205,8 +221,7 @@ def _sigma(data: LevelData, check: CheckUnit, settings: CalibrationSettings) -> 
         return oracle_correction().model_copy(
             update={"reason": NOT_RECALIBRATED, "estimated": True}
         )
-    pairs = [p for p in data.sigma_pairs if p.check_id == check.check_id]
-    return fit_sigma(pairs, settings, check.magnitude_unit)
+    return fit_sigma(data.check_pairs(check.check_id), settings, check.magnitude_unit)
 
 
 def check_status(tau: Tau, positives: Sequence[CalibrationRow]) -> CheckStatus:

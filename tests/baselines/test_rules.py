@@ -72,3 +72,12 @@ def test_part2_is_a_conjunction(
 )
 def test_part3_has_three_states(low: float | None, high: float | None, expected: Verdict) -> None:
     assert part3(low, high) == expected
+
+
+def test_part2_judges_only_its_required_sets_and_needs_each_one() -> None:
+    loud = quiet(0.5, 0.7)
+    found = {"own": quiet(), "fresh": quiet(), "other": loud}
+    assert part2(found, DETECTS, 0.10, 0.20, required=("own", "fresh")) == CONFIRMED
+    assert part2(found, DETECTS, 0.10, 0.20) == REFUTED
+    assert part2({"own": quiet()}, DETECTS, 0.10, 0.20, required=("own", "fresh")) == NOT_EVALUABLE
+    assert part2({"own": loud}, DETECTS, 0.10, 0.20, required=("own",)) == REFUTED

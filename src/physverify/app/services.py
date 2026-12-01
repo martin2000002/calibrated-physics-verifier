@@ -24,6 +24,7 @@ from physverify.extraction.plan import ResolvedPlan, resolve_plan
 from physverify.extraction.routes import PlanResolver
 from physverify.finetune.candidate_scoring import build_scorer
 from physverify.finetune.scorers._base import SCORERS, AggregateScorer
+from physverify.finetune.scorers.graded import VoteAt, graded_score_settings
 from physverify.generator_comparison.judges._base import JUDGES, ExternalJudge, Judge
 from physverify.generator_comparison.settings import ComparisonSettings
 from physverify.schema.checks import InputLevel
@@ -147,12 +148,11 @@ def checks_hash_for(context: PluginContext) -> str:
     return active_checks_hash(context.settings, registry_of(context, CHECKS))
 
 
-def excluded_checks(context: PluginContext) -> frozenset[str]:
-    """The checks ``[check_scope]`` leaves out, its decision record merged; the time-dependent
-    ones kept."""
-    return check_scope(context.settings, registry_of(context, CHECKS)).excluded(
-        time_dependent=False
-    )
+def excluded_checks(context: PluginContext, *, preregistered: bool = False) -> frozenset[str]:
+    """The checks ``[check_scope]`` leaves out, its decision record merged (read at the rules'
+    preregistered bounds with ``preregistered``); the time-dependent ones kept."""
+    scope = check_scope(context.settings, registry_of(context, CHECKS))
+    return (scope.preregistered() if preregistered else scope).excluded(time_dependent=False)
 
 
 def check_suite(context: PluginContext) -> VerificationCheckSuite:
@@ -173,8 +173,16 @@ def scorer_for(context: PluginContext, name: str) -> AggregateScorer:
 
 
 def verifier_b1(context: PluginContext) -> B1:
-    """B1 without the checks ``[check_scope]`` leaves out (``excluded_checks``)."""
-    return B1(calibration_api(), excluded_checks(context))
+    """B1 without the checks ``[check_scope]`` leaves out (``excluded_checks``), with the
+    ``[graded_score]`` vote."""
+    vote = graded_score_settings(context.settings).vote
+    return B1(calibration_api(), excluded_checks(context), vote)
+
+
+def control_b1(context: PluginContext, vote: VoteAt) -> B1:
+    """B1 of the first run's configuration: ``vote``, and the checks ``[check_scope]`` leaves out
+    with its decision record read at the rules' preregistered bounds."""
+    return B1(calibration_api(), excluded_checks(context, preregistered=True), vote)
 
 
 def external_judge(context: PluginContext, cfg: ComparisonSettings, workdir: Path) -> Judge:

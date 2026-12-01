@@ -48,15 +48,31 @@ reference = "others"
 # R4_jump=default) restores v2, --set check_variants.R4_size=v3 (or v3_window_depth) keeps that
 # variant, --set check_variants.R4_jump=rigid2 keeps rigid2 without the depth floor and
 # R4_jump=rigid2_dfloor keeps the depth floor without the null-tail and shape abstentions.
-# R5a "whitened" (the precise profile runs it): each candidate scored by the Wald contrast of
-# its two accelerations fitted with weights 1 / position_sigma^2, chi-square with 3 degrees of
-# freedom per candidate under white noise independent per axis. Its unit is not v1's: thresholds
-# come from fold calibration, and an uncalibrated run reads the a priori chi-square(3) 0.99
-# quantile (about the 0.90 quantile of the maximum over a flight's ~13 cuts) and its unit from
-# [verification.profiles.precise] (its tau_tolerance from [calibration.profiles.precise]);
-# --set check_variants.R5a=default under precise also needs --set verification.thresholds.R5a=0.15
+# R5a "image_gravity" (the precise profile runs it): the direction of gravity read from the image
+# track alone (physics/measures/image_ballistics.py). A free flight's normalized track fixes its
+# gravity direction up to the tilt within the image column, which every piece of the clip shares,
+# so the perceived depth never enters. Each flight is cut where two directions fit it better than
+# one, each piece gets its own tilt toward the image x axis, and a candidate (the two halves of a
+# lone piece, consecutive pieces of an object, the first pieces of two objects) reports the
+# standardized contrast |dphi| / sigma between its directions (tilt_z, sigma 1 by construction;
+# sigma_dphi comes from the joint fit and its pixel floor, so a noisy contrast reads small, which
+# is what the conformal tau over the clean clips' maxima needs), and the chord between them,
+# 2 sin(|dphi| / 2), v1's accel_rel_diff for accelerations of one norm, as
+# accel_rel_diff_estimated in its details. It needs the camera (UNKNOWN_UNCERTAINTY without
+# one) and the gravity direction (MISSING_INPUT), and abstains ILL_CONDITIONED when the shared
+# tilt reaches psi_max or no piece of the object survives the phi_max bound. The precise profile
+# routes it to contour_centre (the check moves the contour circle's silhouette centre to the
+# projection of the sphere's centre). Its provisional tau, 2.576, is the two-sided 1 % quantile
+# of a standard normal, fixed a priori (a tau taken from the simulator's level-1 tilt would leak
+# it), in [verification.profiles.precise.thresholds] with its unit, until a fold calibration
+# replaces it; its tau_tolerance is in [calibration.profiles.precise]. With k_sigma 2 and sigma 1
+# the provisional rule fails above 4.576, passes at or below 0.576 and abstains between; the
+# statistic is a maximum over window pairs, so 2.576 is no 1 % false-alarm rate of the check.
+# --set check_variants.R5a=default under precise needs --set verification.thresholds.R5a=0.15
 # --set verification.threshold_units.R5a=accel_rel_diff
-# --set calibration.tau_tolerance_units.R5a=accel_rel_diff.
+# --set calibration.tau_tolerance_units.R5a=accel_rel_diff; --set check_variants.R5a=whitened needs
+# --set verification.thresholds.R5a=11.34 --set verification.threshold_units.R5a=accel_wald_chi2_3
+# --set calibration.tau_tolerance_units.R5a=accel_wald_chi2_3.
 # R5b "unsupported" (no profile runs it): a flight counts only if on some row the body's lowest
 # point rises above its scene plane by more than the scene contacts' gap gate K sigma_gap (the
 # same z and sigma_gap), so a roll the contacts left unmarked is not a fall; same unit as v1.
@@ -95,7 +111,7 @@ reference = "others"
 [check_variants.profiles.precise]
 R4_size = "v3_window_depth_unoccluded"
 R4_jump = "rigid2_dfloor_shape"
-R5a = "whitened"
+R5a = "image_gravity"
 R3a = "image_apex"
 R3b = "image_relspeed"
 
@@ -123,12 +139,14 @@ R5a = 0.15
 R5b = 0.15
 
 [verification.profiles.precise.thresholds]
-R5a = 11.34
 R3b = 0.0
+# R5a image_gravity reports a standardized contrast: the two-sided 1 % quantile of a standard
+# normal, fixed a priori, until a fold calibration replaces it.
+R5a = 2.576
 
 [verification.profiles.precise.threshold_units]
-R5a = "accel_wald_chi2_3"
 R3b = "log_normal_speed_ratio"
+R5a = "tilt_z"
 
 # Still-camera precondition (verification/still_camera.py): a check that assumes a still camera
 # (every check but R4_missing) abstains with CAMERA_NOT_STILL when the 90th percentile over the
@@ -188,6 +206,7 @@ depth = "da3mono_large"
 R3a = "area_depth"
 R3b = "contour_centre"
 R4_size = "da3mono_depth"
+R5a = "contour_centre"
 
 [verification.specificity]
 abs_tol = 1e-3

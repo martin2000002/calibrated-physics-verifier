@@ -22,6 +22,10 @@ RECORD_SCHEMA: Final = "physverify.exclusions"
 RECORD_VERSION: Final = "1.0.0"
 SHA_FIELD: Final = "sha256"
 
+EXCLUDED_AT_LOWER: Final = "excluded_at_lower"
+"""The input of a rule decided at a bound other than its preregistered one: whether the
+preregistered bound excludes the check (``preregistered_exclusions``)."""
+
 EvidenceValue = float | int | str | bool | None
 
 
@@ -77,6 +81,21 @@ class ExclusionRecord(ArtifactModel):
 
     def sealed(self) -> ExclusionRecord:
         return self.model_copy(update={SHA_FIELD: stable_hash(self.payload())})
+
+
+def preregistered_exclusions(record: ExclusionRecord) -> tuple[str, ...]:
+    """The ids the record excludes with every rule read at its preregistered bound: an item
+    decided at another bound counts by its ``EXCLUDED_AT_LOWER`` input; the record's own ids when
+    no item has one."""
+    return tuple(
+        sorted(
+            {
+                item.check_id
+                for item in record.evidence
+                if item.inputs.get(EXCLUDED_AT_LOWER, item.excluded) is True
+            }
+        )
+    )
 
 
 def parse_record(text: str, label: str) -> ExclusionRecord:

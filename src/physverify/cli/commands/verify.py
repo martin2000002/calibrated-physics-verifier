@@ -12,7 +12,7 @@ import typer
 
 from physverify.app.verification import LEVELS, policy_names, run_verify
 from physverify.cli.context import app_context, echo_err
-from physverify.cli.options import choices_metavar, require_one_of
+from physverify.cli.options import ClipsOption, choices_metavar, require_one_of
 from physverify.core.errors import EXIT_ERROR
 
 NAME = "verify"
@@ -45,7 +45,7 @@ def verify(
         list[str] | None, typer.Option(help="Stages replaced by ground truth (perceived).")
     ] = None,
     subset: Annotated[str | None, typer.Option(help="Dataset subset.")] = None,
-    clips: Annotated[list[str] | None, typer.Option(help="Clip ids (repeatable).")] = None,
+    clips: ClipsOption = None,
     policy: Annotated[
         str | None,
         typer.Option(callback=_known_policy, help="Verdict policy (default: verification.policy)."),

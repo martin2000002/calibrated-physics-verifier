@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import json
+import math
+
 import pytest
 from scipy.stats import binomtest
 
-from physverify.stats.intervals import clopper_pearson, clopper_pearson_lower
+from physverify.stats.intervals import Interval, clopper_pearson, clopper_pearson_lower
 
 
 @pytest.mark.parametrize(("k", "n"), [(0, 20), (3, 20), (20, 20), (1, 100), (7, 13)])
@@ -27,3 +30,13 @@ def test_zero_out_of_twenty_has_upper_bound_0_168() -> None:
 def test_the_one_sided_lower_bound_of_perfect_rates(k: int, n: int, low: float) -> None:
     assert clopper_pearson_lower(k, n, 0.95) == pytest.approx(low)
     assert clopper_pearson_lower(0, 0, 0.95) == 0.0
+
+
+def test_an_interval_without_finite_bounds_reads_back_as_nan() -> None:
+    written = Interval(low=math.nan, high=math.nan).to_json()
+    assert json.loads(written) == {"high": None, "low": None}
+    back = Interval.model_validate_json(written)
+    assert math.isnan(back.low) and math.isnan(back.high)
+    assert Interval.model_validate_json(Interval(low=0.1, high=0.4).to_json()) == Interval(
+        low=0.1, high=0.4
+    )

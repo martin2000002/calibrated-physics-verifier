@@ -1,0 +1,13 @@
+# Own real footage: clean clips (nothing perturbed) recorded with a still camera. One recording
+# batch per version, listed in <paths.raw_dir>/<root>/<version>/<manifest>, a CSV whose columns
+# src/physverify/datasets/own_real.py documents. A look at a batch names own_real@<version>. To
+# seal the set, list "own_real" in [sealed] sets: the committed version is then the sealed batch,
+# never one of calibration.development_sets, and a development batch is read under another
+# version declared there. manifest_sha256, when set, pins the manifest: another one is refused.
+# The manifest's sha256 column pins each video (sha256sum of the file): a video that no longer
+# matches is refused, so a pinned manifest pins the whole batch.
+[own_real]
+root = "own_real"            # under paths.raw_dir, or absolute
+version = "v1"
+manifest = "manifest.csv"
+license = "own recording"

@@ -30,20 +30,19 @@
 # without it. A dry run runs no step and hides every GPU whatever the range.
 #
 # Startup (exit 2 before any step): the iteration directory completed steps 1-5 of
-# run_perception_iteration.sh and its calibration.json and error profile are the ones its
-# state.env records; freeze_query.py candidate accepts it, as the freeze would (a rehearsal on
-# chosen calib clips is refused: its calibration.json was not fitted on the whole population);
-# the device (as above) and profile are the iteration's; HEAD is
-# PHYSVERIFY_DEV_B_EXPECT_COMMIT with nothing uncommitted or untracked under src, configs,
-# scripts, annotations, pyproject.toml or uv.lock; no configs/local.toml and no
-# PHYSVERIFY_CONFIG_DIR; no PHYSVERIFY__* variable but the ones exported here; no PHYSVERIFY_UNSEAL
-# or PHYSVERIFY_UNSEAL_REPEAT; the clips file lists clip ids; calibration.development_sets declares
-# PHYSVERIFY_DEV_B_FRESH_VERSION of kubric_fresh (or only one version when it is unset) and one
-# version of kubric_synthetic; the output directory is not inside the
-# calibration chain's directory or the baseline's calibration or runs; no other instance on
+# run_perception_iteration.sh and its calibration.json and error profile are the ones its state.env
+# records; freeze_query.py candidate accepts it, as the freeze would (a rehearsal on chosen calib
+# clips is refused: its calibration.json was not fitted on the whole population); the device (as
+# above) and profile are the iteration's; HEAD is PHYSVERIFY_DEV_B_EXPECT_COMMIT with nothing
+# uncommitted or untracked under src, configs, scripts, annotations, pyproject.toml or uv.lock; no
+# configs/local.toml and no PHYSVERIFY_CONFIG_DIR; no PHYSVERIFY__* variable but the ones exported
+# here; no PHYSVERIFY_UNSEAL or PHYSVERIFY_UNSEAL_REPEAT; the clips file lists clip ids;
+# calibration.development_sets declares PHYSVERIFY_DEV_B_FRESH_VERSION of kubric_fresh (or only one
+# version when it is unset) and one version of kubric_synthetic; the output directory is not inside
+# the calibration chain's directory or the baseline's calibration or runs; no other instance on
 # $OUT/run.lock; state.env of another iteration or clip list; steps 1..FROM-1 completed. Then
-# doctor, for each set, reports config_dir $REPO_ROOT/configs, the device, the profile, the
-# workers, the cache, and the set's calibration directory, runs directory and error profile.
+# doctor, for each set, reports config_dir $REPO_ROOT/configs, the device, the profile, the workers,
+# the cache, and the set's calibration directory, runs directory and error profile.
 #
 # Required:
 #   PHYSVERIFY_DEV_B_ITERATION_DIR   the run_perception_iteration.sh directory read (A)

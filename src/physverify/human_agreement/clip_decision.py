@@ -157,8 +157,8 @@ def _provisional_outcome(rows: Sequence[TableRow], failed: bool) -> ClipDecision
 
 
 class UnusableCalibrationError(PhysverifyError):
-    """The calibrated stratum matches the run but cannot score yet (item 1.3): the workflow
-    falls back to the provisional rule or stops, per ``[agreement].on_unusable_stratum``."""
+    """The calibrated stratum matches the run but cannot score yet: the workflow falls back to the
+    provisional rule or stops, per ``[agreement].on_unusable_stratum``."""
 
 
 class CalibratedRule[S: CalibrationStratum]:

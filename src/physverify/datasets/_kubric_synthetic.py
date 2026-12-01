@@ -42,10 +42,9 @@ if TYPE_CHECKING:
 
     from physverify.config.models import Settings
     from physverify.synth.plan import DatasetPlan
+    from physverify.synth.settings import DatasetSettings
 
 SPLITS = frozenset(s.value for s in Split if s is not Split.ALL)
-
-
 BLIND_MARK = "blind"
 
 
@@ -54,6 +53,11 @@ def content_identity(version: str, content_hash: str, *, blind_queries: bool = F
     whether its clips are read with blind queries."""
     rendered = f"{version}:{content_hash}"
     return f"{rendered}:{BLIND_MARK}" if blind_queries else rendered
+
+
+def checks_only_subsets(ds: DatasetSettings) -> dict[str, tuple[str, ...]]:
+    """subset -> its ``checks_only``, for the subsets that are calibration extensions."""
+    return {k: v.checks_only for k, v in sorted(ds.subsets.items()) if v.checks_only}
 
 
 def load_native(store: DatasetStore, clip_id: str, far_z_m: float) -> NativeGroundTruth:
@@ -92,11 +96,12 @@ class KubricSynthetic:
     def __init__(self, settings: Settings, root: Path | None = None) -> None:
         """``root`` defaults to the configured dataset version (``dataset_root``)."""
         ds = load_dataset_settings(settings)
+        self._settings = settings
         self._store = DatasetStore(root or dataset_root(settings, ds))
         self._far_z_m = ds.render.far_z_m
         self._data_dir = settings.paths.data_dir
         self._max_frame_bytes = settings.runtime.max_frame_bytes
-        self._scoped = {k: v.checks_only for k, v in sorted(ds.subsets.items()) if v.checks_only}
+        self._scoped = checks_only_subsets(ds)
         self._blind = self.always_blind or ds.blind_queries
 
     def clips(self, subset: str | None = None) -> Sequence[ClipManifest]:
@@ -128,6 +133,11 @@ class KubricSynthetic:
         (calib's, for a ``kubric_fresh*`` root) this instance was built with."""
         plan = self._plan()
         return content_identity(plan.version, plan.config_hash, blind_queries=self._blind)
+
+    def at_version(self, version: str) -> KubricSynthetic:
+        ds = load_dataset_settings(self._settings)
+        root = dataset_root(self._settings, ds.model_copy(update={"version": version}))
+        return KubricSynthetic(self._settings, root=root)
 
     def content_version(self) -> str:
         return self._plan().version

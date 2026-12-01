@@ -52,7 +52,5 @@ def test_an_invisible_row_does_not_enter_the_median() -> None:
 
 
 def test_a_table_without_objects_has_no_factor() -> None:
-    assert window_depth_factor(np.empty((ROWS, 0)), np.empty((ROWS, 0), bool), WINDOW).shape == (
-        ROWS,
-        0,
-    )
+    factor = window_depth_factor(np.empty((ROWS, 0)), np.empty((ROWS, 0), bool), WINDOW)
+    assert factor.shape == (ROWS, 0)

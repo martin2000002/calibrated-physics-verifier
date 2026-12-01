@@ -1,4 +1,4 @@
-"""One clip verdict for fit and apply (0b.1): multi-subject clips, a missing input, parity."""
+"""One clip verdict for fit and apply: multi-subject clips, a missing input, parity."""
 
 from __future__ import annotations
 
@@ -21,12 +21,7 @@ from calibration_cases import (
     view,
 )
 
-from physverify.calibration.apply import (
-    check_outcome,
-    policy_for,
-    rule_for,
-    score_clip,
-)
+from physverify.calibration.apply import check_outcome, policy_for, rule_for, score_clip
 from physverify.calibration.artifact_io import Stratum as StratumView
 from physverify.calibration.collect import level_data
 from physverify.calibration.fit import FitInputs, fit_calibration, platt_data
@@ -44,7 +39,7 @@ TAU = 0.08
 
 
 def abstaining_larger_and_failing_smaller() -> list[CheckResult]:
-    """A: m 0.10, sigma 0.5 crosses tau; B: m 0.09, sigma 0 fails (the review's case a)."""
+    """A: m 0.10, sigma 0.5 crosses tau; B: m 0.09, sigma 0 fails."""
     return [
         result("R1", "c", 0.10, 0.5, InputLevel.ORACLE, subject="a"),
         result("R1", "c", 0.09, 0.0, InputLevel.ORACLE, subject="b"),
@@ -68,7 +63,7 @@ def test_fit_and_apply_both_fail_the_multi_subject_clip() -> None:
 
 
 def test_a_missing_input_makes_a_passing_check_abstain_in_fit_and_apply() -> None:
-    """The review's case b: one subject passes, the other has no input."""
+    """One subject passes, the other has no input."""
     subjects = [result("R1", "c", 0.01, 0.0, InputLevel.ORACLE), missing("R1", "c")]
     clean = row(0.01, subjects=subjects)
     assert verdict_of(clean, RULE, TAU) is Verdict.ABSTAIN
@@ -276,8 +271,8 @@ def test_a_fail_and_a_nan_clip_fails() -> None:
 
 
 def test_without_tau_an_unscored_and_a_larger_abstained_subject_give_unscored() -> None:
-    """Behaviour change: the clip follows the run table (UNSCORED if any is), not the verdict of
-    the largest undecided subject, and reports the unscored subject's magnitude."""
+    """The clip follows the run table (UNSCORED if any is), not the verdict of the largest
+    undecided subject, and reports the unscored subject's magnitude."""
     subjects = [
         result("R1", "c", 0.02, 0.0, InputLevel.ORACLE, subject="a"),
         replace(missing("R1", "c", InputLevel.ORACLE), magnitude=0.5),

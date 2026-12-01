@@ -142,7 +142,7 @@ def test_a_mask_covering_the_interpolated_box_explains_the_gap(
     assert first.magnitude == 0
 
 
-def test_t2b_a_half_covered_box_is_unknown_and_the_object_abstains(
+def test_a_half_covered_box_is_unknown_and_the_object_abstains(
     fixture_clip: SyntheticClip,
 ) -> None:
     half = np.zeros((ROWS, SIZE, SIZE), dtype=bool)

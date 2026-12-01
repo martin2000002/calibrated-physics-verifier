@@ -1,5 +1,5 @@
-"""``objectron_static``: the preregistered selection over fabricated
-Objectron indices and a fake bucket; no real video is downloaded."""
+"""``objectron_static``: the preregistered selection over fabricated Objectron indices and a
+fake bucket; no real video is downloaded."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from physverify.datasets._objectron_selection import (
     ordered,
     read_selection,
 )
-from physverify.datasets.objectron_static import (
+from physverify.datasets._objectron_static import (
     FRAMES_DIR,
     SELECTION_FILE,
     Decoded,

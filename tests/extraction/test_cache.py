@@ -1,4 +1,4 @@
-"""AC12: what enters a stage key, and the on-disk stage cache."""
+"""What enters a stage key, and the on-disk stage cache."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from synthetic_clip import SyntheticClip
 from wiring import resolve_plan
 
 from physverify.extraction._base import GROUND_TRUTH, StageProvider
-from physverify.extraction.cache import StageCache, stage_key
+from physverify.extraction.cache import OUTPUT_FORMAT, StageCache, stage_key
 from physverify.extraction.plan import StagePlan
 from physverify.extraction.providers.gt_lift import GroundTruthLift
 from physverify.extraction.providers.lift_backproject import BackprojectLift
@@ -36,8 +36,12 @@ PLAN = {
     Stage.DEPTH: "vda_small",
     Stage.LIFT: "backproject",
 }
-UPSTREAM = {Stage.DETECT: "k-detect", Stage.TRACK: "k-track", Stage.DEPTH: "k-depth"}
-UPSTREAM = {**UPSTREAM, Stage.CAMERA: "k-camera"}
+UPSTREAM = {
+    Stage.DETECT: "k-detect",
+    Stage.TRACK: "k-track",
+    Stage.DEPTH: "k-depth",
+    Stage.CAMERA: "k-camera",
+}
 P0 = profile_of(
     entry(Stage.TRACK, "edgetam", "centroid_px_rel", 0.1),
     entry(Stage.DEPTH, "vda_small", "depth_rel", 0.1),
@@ -217,8 +221,6 @@ def test_half_written_entries_and_foreign_keys_miss(
 
 @pytest.mark.parametrize("stage", [Stage.SCALE, Stage.CONTACTS])
 def test_scale_and_contacts_are_json(stage: Stage) -> None:
-    from physverify.extraction.cache import OUTPUT_FORMAT
-
     assert OUTPUT_FORMAT[stage] == "json"
     assert {OUTPUT_FORMAT[s] for s in STAGE_ORDER if s not in (Stage.SCALE, Stage.CONTACTS)} == {
         "npz"

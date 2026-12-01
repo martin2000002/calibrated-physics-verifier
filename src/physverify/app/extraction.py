@@ -70,7 +70,6 @@ def recorded[T](
 
 
 def route_events_file(route: str) -> str:
-    """The events file of the extraction of input route ``route``."""
     return f"extraction.route-{route}.jsonl"
 
 

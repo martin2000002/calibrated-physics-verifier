@@ -1,4 +1,4 @@
-"""AC5 and AC6: back-projection geometry, depth conversion, gravity and LIFT sigma."""
+"""Back-projection geometry, depth conversion, gravity and LIFT sigma."""
 
 from __future__ import annotations
 

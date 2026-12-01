@@ -18,10 +18,10 @@ the raw oracle run `repo/data/runs/raw-oracle` of
 `tests/calibration/calibration_cases.synthetic_report(40)`, so a change that alters how the raw run
 is produced shows up in `calibrate fit/show`.
 Each side gets its own `configs/` (without `local*.toml`) plus a `local.toml` with the heavy lock
-under `run/`. Every scenario runs in a fresh process under `env -i` with
-`PYTHONPATH=<wt>/src` plus the test helper directories of `HELPER_DIRS`; `driver.py`
-asserts that `physverify` was imported from `<wt>/src`, adds the `synthetic_fixture`,
-calibration fixture and `scenario` (scenes) datasets to `PLUGIN_KINDS["datasets"]` (in `physverify.app.plugins` and/or
+under `run/`. Every scenario runs in a fresh process under `env -i` with `PYTHONPATH=<wt>/src`
+plus the test helper directories of `HELPER_DIRS`; `driver.py` asserts that `physverify` was
+imported from `<wt>/src`, adds the `synthetic_fixture`, calibration fixture and `scenario`
+(scenes) datasets to `PLUGIN_KINDS["datasets"]` (in `physverify.app.plugins` and/or
 `physverify.cli.context`, whichever exist) and calls `physverify.cli.main.run(argv, environ)`.
 Old command and option names are translated when the checkout only has the new ones
 (`COMMAND_RENAMES`, `OPTION_RENAMES` in `driver.py`). The `help` scenario sorts and labels its
@@ -113,7 +113,9 @@ name, size and payload sha256 (zip entry times change on every write).
 
 ## Baseline
 
-Outputs go to `$EQ_WORKDIR` (default `$TMPDIR/physverify-equivalence`); rerun `EQ_EXPECTED= ... 9eb5888 9eb5888` to rebuild the base baseline (161 files, scenes scenarios included).
+Outputs go to `$EQ_WORKDIR` (default `$TMPDIR/physverify-equivalence`); rerun
+`EQ_EXPECTED= ... 9eb5888 9eb5888` to rebuild the base baseline (161 files, scenes scenarios
+included).
 Results recorded with the current scenario list and per-side inputs:
 
 - 9eb5888 vs 9eb5888: identical (161 files); 59 golden blobs identical.
@@ -132,17 +134,17 @@ For pure-move and comment/docstring commits: pairs modules by git rename detecti
 (`<new path or *>\t<name|literal|alias|variable>\t<old>\t<new>`; an `alias` line turns the old
 `import <old>` into `import <name> as <asname>`, written `<name> as <asname>`; a `variable` line
 renames variables and imported names but not attributes, for a module alias that shares its name
-with an attribute) and compares `ast.dump`. With `--sort-imports`
-(for module renames) each run of consecutive import statements and each import's names
-are sorted on both sides first, so the import reordering `ruff` makes after a rename is not a
-difference. A string constant follows the module-rename map only when it names a
-paired module or a dotted descendant, and never when the old revision assigns that value at module
-level to a `*_SCHEMA`, `*_FILE`, `*_VERSION`, `LEDGER_LABEL*` or `GUARDED` name, so a persisted
-schema id cannot move with a package rename unseen. `--strip-bare-strings` removes every
-string-constant statement on both sides (attribute docstrings too), for comment and docstring
-commits. Reports added, deleted and differing modules and every `--allow` line that was never
-applied; exit 0 only when there are none. Comments are not in the AST, so comment-only changes
-are equal by construction. `tests/equivalence/test_ast_equal.py` pins these cases.
+with an attribute) and compares `ast.dump`. With `--sort-imports` (for module renames) each run
+of consecutive import statements and each import's names are sorted on both sides first, so the
+import reordering `ruff` makes after a rename is not a difference. A string constant follows the
+module-rename map only when it names a paired module or a dotted descendant, and never when the
+old revision assigns that value at module level to a `*_SCHEMA`, `*_FILE`, `*_VERSION`,
+`LEDGER_LABEL*` or `GUARDED` name, so a persisted schema id cannot move with a package rename
+unseen. `--strip-bare-strings` removes every string-constant statement on both sides (attribute
+docstrings too), for comment and docstring commits. Reports added, deleted and differing modules
+and every `--allow` line that was never applied; exit 0 only when there are none. Comments are
+not in the AST, so comment-only changes are equal by construction.
+`tests/equivalence/test_ast_equal.py` pins these cases.
 
 The harness may need adapting when a later step changes `physverify.cli.main.build_app`, the
 commands registry location or the fixture modules' locations; adapt `driver.py`, never the

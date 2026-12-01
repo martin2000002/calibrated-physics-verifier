@@ -1,4 +1,4 @@
-"""AC7: metric scale from size priors and from free fall."""
+"""Metric scale from size priors and from free fall."""
 
 from __future__ import annotations
 

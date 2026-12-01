@@ -12,6 +12,7 @@ or normalizes a finished run directory for diffing.
 from __future__ import annotations
 
 import importlib
+import io
 import json
 import os
 import re
@@ -19,7 +20,7 @@ import shutil
 import sys
 import zipfile
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from types import MappingProxyType, ModuleType
@@ -298,8 +299,6 @@ a non-zero magnitude on at least one clip (and some a non-zero sigma)."""
 
 
 def _renamed(case: Any, clip_id: str) -> Any:
-    from dataclasses import replace
-
     from physverify.schema.states import ground_truth_source_key
 
     key = ground_truth_source_key(clip_id)
@@ -537,8 +536,6 @@ def stamp_raw_run(folder: Path, config_dir: Path, environ: Mapping[str, str]) ->
 
 def _canonical_npz(data: bytes) -> str:
     """An npz is a zip whose entry times change on every write; compare the entries only."""
-    import io
-
     lines = []
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         for info in sorted(archive.infolist(), key=lambda i: i.filename):

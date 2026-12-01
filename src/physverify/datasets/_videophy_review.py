@@ -1,8 +1,8 @@
-"""Hand review of the VideoPhy test subset (captions only, exclusions only).
+"""Hand review of the VideoPhy test subset.
 
-The review sees captions only. The review can exclude a caption the lexical rule kept, with a
-reason from a fixed list, never add one. ``record`` stores n and the sha256 of the clip ids, and
-the dataset refuses a reviewed subset whose recomputed hash differs.
+The review sees captions only and can exclude a caption the lexical rule kept, with a reason from
+a fixed list, never add one. ``record`` stores n and the sha256 of the clip ids, and the dataset
+refuses a reviewed subset whose recomputed hash differs.
 """
 
 from __future__ import annotations

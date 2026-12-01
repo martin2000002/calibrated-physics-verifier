@@ -1,0 +1,7 @@
+# The graded score S (finetune scorer "graded") and B1 = 1 - S, one setting for both.
+[graded_score]
+# Where a check's violation probability is read: "centre" at the magnitude m, "guaranteed" at
+# m - k * factor * sigma (the stratum's k and sigma factor), so a check whose interval crosses
+# tau votes below tau. The second run votes "guaranteed" (it met the adoption rule on the
+# development mirrors before the freeze); the first run's "centre" is [vlm_comparison.v3]'s.
+vote = "guaranteed"

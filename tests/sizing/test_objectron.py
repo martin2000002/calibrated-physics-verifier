@@ -187,7 +187,7 @@ INDEX_CACHE = Path(__file__).resolve().parents[2] / "data" / "raw" / "objectron"
     "label", ["bike", "book", "bottle", "camera", "cereal_box", "chair", "cup", "laptop", "shoe"]
 )
 def test_the_official_train_and_test_indices_share_no_video(label: str) -> None:
-    """I5 on the real (cached, git-ignored) index: no fitted video is a test video."""
+    """On the real (cached, git-ignored) index: no fitted video is a test video."""
     splits = [INDEX_CACHE / f"{label}_annotations_{split}" for split in objectron.SPLITS]
     if not all(path.is_file() for path in splits):
         pytest.skip("Objectron index not fetched (run `physverify size fetch`)")

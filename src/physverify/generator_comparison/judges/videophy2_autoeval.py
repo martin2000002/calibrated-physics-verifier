@@ -31,6 +31,7 @@ PARSE_FAILURE: Final = "parse_failure"
 OUT_OF_RANGE: Final = "out_of_range"
 UNPARSEABLE: Final = "unparseable"
 MISSING_ROW: Final = "missing_row"
+NO_ROOT: Final = f"[h3.autoeval] root is not set (PHYSVERIFY__H3__AUTOEVAL__ROOT); {SETUP_HINT}"
 
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 
@@ -102,9 +103,6 @@ def parse_output(path: Path) -> dict[str, tuple[float | None, str | None]]:
         for row in rows
         if row.get(VIDEO_COLUMN)
     }
-
-
-NO_ROOT: Final = f"[h3.autoeval] root is not set (PHYSVERIFY__H3__AUTOEVAL__ROOT); {SETUP_HINT}"
 
 
 def _resolved(cfg: AutoevalSettings) -> tuple[Path, Path, Path] | None:

@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
+from physverify.calibration.apply import score_clip
 from physverify.calibration.artifact import Stratum
 from physverify.calibration.artifact_io import Stratum as StratumView
 from physverify.calibration.table import CalibrationRow, Role
@@ -50,8 +51,6 @@ def clip_values(
 
 
 def _one_minus_score(model: Stratum) -> ClipValueOf:
-    from physverify.calibration.apply import score_clip
-
     view = StratumView(model=model, source="fit", artifact=None)
 
     def value(results: Sequence[CheckResult]) -> float | None:

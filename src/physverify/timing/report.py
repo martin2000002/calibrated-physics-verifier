@@ -65,8 +65,7 @@ _number = SIG4_NAN_TEXT
 
 
 def _stat_text(row: MeasureStats) -> str:
-    unit = f" {row.unit}"
-    return f"{_number(row.median)}{unit} [{_number(row.p25)}-{_number(row.p75)}] ({row.n})"
+    return f"{_number(row.median)} {row.unit} [{_number(row.p25)}-{_number(row.p75)}] ({row.n})"
 
 
 def _table(header: Sequence[str], rows: Iterable[Sequence[object]]) -> list[str]:

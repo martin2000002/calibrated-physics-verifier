@@ -9,23 +9,21 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from physverify.calibration.artifact import Auroc, EvaluationReport, EvaluationStratum
+from physverify.calibration.artifact import EvaluationReport
 from physverify.core.jsonio import read_json
 from physverify.core.markdown import table
 from physverify.reporting import final_agreement as agreement
+from physverify.reporting import final_r3b as r3b
+from physverify.reporting.final_clause import Loaded, clause_rows
 from physverify.reporting.final_coverage import coverage_rows
 from physverify.reporting.final_rows import (
-    DESCRIPTIVE,
     FAIL,
     NOT_EVALUABLE,
     OUTSIDE_RUN,
     PASS,
     Criteria,
     Row,
-    Status,
-    ci_text,
     counted,
-    fmt,
     input_gaps_over,
     load_evaluation,
     missing,
@@ -50,106 +48,11 @@ class Inputs:
     replications: Mapping[str, Path] = field(default_factory=dict)
     dry_run: bool = False
     """A rehearsal: it freezes nothing, so a missing freeze.json is skipped, not missing."""
-
-
-def _met_row(id_: str, criterion: str, stratum: EvaluationStratum, need: int, src: str) -> Row:
-    met = counted(stratum)
-    status = PASS if len(met) >= need else FAIL
-    note = "meets: " + (", ".join(met) or "none")
-    total = len(stratum.checks)
-    return Row(id_, criterion, f"{len(met)}/{total}", "", f">= {need}/{total}", status, src, note)
-
-
-def clause_rows(
-    report: EvaluationReport | None, attribution: Any, c: Criteria, src: str
-) -> list[Row]:
-    names = (
-        ("R1.oracle", "oracle: checks meeting the stratified clause", f">= {c.oracle_met}/9"),
-        (
-            "R1.perceived_goal",
-            "perceived: checks meeting the clause (goal)",
-            f">= {c.perceived_goal}/9",
-        ),
-        (
-            "R1.perceived_min",
-            "perceived: checks meeting the clause (minimum)",
-            f">= {c.perceived_minimum}/9",
-        ),
-    )
-    rows: list[Row] = []
-    for (id_, text, threshold), level, need in zip(
-        names,
-        ("oracle", "perceived", "perceived"),
-        (c.oracle_met, c.perceived_goal, c.perceived_minimum),
-        strict=True,
-    ):
-        stratum = None if report is None else stratum_at(report, level)
-        rows.append(
-            missing(id_, text, threshold, f"{level} evaluation")
-            if stratum is None
-            else _met_row(id_, text, stratum, need, src)
-        )
-    perceived = None if report is None else stratum_at(report, "perceived")
-    rows.append(auroc_row(perceived, c, src))
-    rows.append(auroc_s_row(perceived, src))
-    rows.append(_attribution_row(perceived, attribution))
-    return rows
-
-
-def auroc_row(perceived: EvaluationStratum | None, c: Criteria, src: str) -> Row:
-    """The aggregate AUROC of the verifier's graded score B1, the one the hypothesis judges."""
-    text, threshold = "perceived: aggregate AUROC of B1", f">= {c.perceived_auroc}"
-    found = None if perceived is None else perceived.auroc_graded
-    if found is None or found.value is None:
-        return missing("R1.perceived_auroc", text, threshold, "held-out aggregate AUROC of B1")
-    status = PASS if found.value >= c.perceived_auroc else FAIL
-    return _auroc_line("R1.perceived_auroc", text, found, threshold, status, src)
-
-
-def auroc_s_row(perceived: EvaluationStratum | None, src: str) -> Row:
-    """The same AUROC of the calibrated score 1 - S, printed beside it and judged by none."""
-    text = "perceived: aggregate AUROC of 1 - S (descriptive)"
-    found = None if perceived is None else perceived.auroc
-    if found is None or found.value is None:
-        return missing("R1.perceived_auroc_s", text, "", "held-out aggregate AUROC of 1 - S")
-    return _auroc_line("R1.perceived_auroc_s", text, found, "", DESCRIPTIVE, src)
-
-
-def _auroc_line(id_: str, text: str, found: Auroc, threshold: str, status: Status, src: str) -> Row:
-    return Row(
-        id_,
-        text,
-        fmt(found.value),
-        ci_text(found.ci.low, found.ci.high),
-        threshold,
-        status,
-        src,
-        f"{found.n_positive} perturbed, {found.n_negative} clean clips",
-    )
-
-
-def _attribution_row(perceived: EvaluationStratum | None, attribution: Any) -> Row:
-    text = "every check failing the clause has a substitution attribution"
-    if perceived is None or attribution is None:
-        return missing("R1.attribution", text, "all failing checks", "attribution or stratum")
-    met = set(counted(perceived))
-    failing = sorted({c.check_id for c in perceived.checks} - met)
-    attributed = {
-        c["check_id"] for c in attribution[0].get("checks", ()) if c.get("n_clips", 0) > 0
-    }
-    covered = [check for check in failing if check in attributed]
-    status = PASS if len(covered) == len(failing) else FAIL
-    absent = sorted(set(failing) - set(covered))
-    return Row(
-        "R1.attribution",
-        text,
-        f"{len(covered)}/{len(failing)}",
-        "",
-        "all failing checks",
-        status,
-        attribution[1],
-        "missing: " + (", ".join(absent) or "none"),
-    )
+    attribution_r3b: Path | None = None
+    """The attribution of the R3b extension (stage 6 on its version): R3b's attribution when the
+    table reads R3b from the extension, as its clause is."""
+    agreement: bool = True
+    """Stage 7 is part of the run, so its items are an output R0.one_command requires."""
 
 
 def real_rows(
@@ -244,6 +147,7 @@ def inputs_row(reports: Mapping[str, EvaluationReport], preflight: Any, c: Crite
 
 
 def r0_rows(inputs: Inputs) -> list[Row]:
+    """A run without the agreement stage (``agreement`` False) has no items to miss."""
     required = {
         "freeze": inputs.freeze,
         "kubric": inputs.kubric,
@@ -251,12 +155,15 @@ def r0_rows(inputs: Inputs) -> list[Row]:
         "agreement_items": inputs.agreement_items,
         "preflight": inputs.preflight,
     }
+    if not inputs.agreement:
+        del required["agreement_items"]
     skipped = ("freeze",) if inputs.dry_run and _present(inputs.freeze) is None else ()
     absent = [k for k, p in required.items() if k not in skipped and _present(p) is None]
     note = "; ".join(
         part
         for part in (
             ", ".join(f"{k} skipped (dry run)" for k in skipped),
+            "" if inputs.agreement else "agreement_items: no agreement stage in this run",
             "missing: " + ", ".join(absent) if absent else "",
         )
         if part
@@ -305,7 +212,7 @@ def r0_rows(inputs: Inputs) -> list[Row]:
     ]
 
 
-def _json_at(path: Path | None) -> tuple[Any, str] | None:
+def _json_at(path: Path | None) -> Loaded | None:
     return None if path is None or not path.is_file() else (read_json(path), str(path))
 
 
@@ -319,9 +226,10 @@ def build_rows(
     criteria: Criteria,
     *,
     excluded: frozenset[str],
+    r3b_row: r3b.R3bRow = r3b.MAIN,
 ) -> list[Row]:
     """Every row of the table; a missing input makes its rows not evaluable. ``excluded``: the
-    checks the exclusion record turns off (see ``real_rows``)."""
+    checks the exclusion record turns off (see ``real_rows``); ``r3b_row``: see ``final_r3b``."""
     kubric_path, curve_path, items_path = (
         _present(p) for p in (inputs.kubric, inputs.curve, inputs.agreement_items)
     )
@@ -336,9 +244,17 @@ def build_rows(
         for path, report in ((kubric_path, kubric), (real_path, real))
         if path is not None and report is not None
     }
+    extension = r3b.r3b_extension(r3b_row, inputs.r3b)
     return [
         *r0_rows(inputs),
-        *clause_rows(kubric, _json_at(inputs.attribution), criteria, srcs["kubric"]),
+        *clause_rows(
+            kubric,
+            _json_at(inputs.attribution),
+            criteria,
+            srcs["kubric"],
+            extension,
+            _json_at(inputs.attribution_r3b),
+        ),
         *real_rows(real, criteria, str(real_path or ""), excluded=excluded),
         *agreement.agreement_rows(items, boot, criteria, str(inputs.agreement_items or "")),
         *coverage_rows(curve, kubric, _json_at(inputs.preflight), criteria, srcs, boot.ci),
@@ -346,9 +262,11 @@ def build_rows(
     ]
 
 
-def supplementary(inputs: Inputs) -> list[dict[str, Any]]:
-    """The R3b extension and the development replications, read the same way, not counted."""
-    found = {"r3b_extension": inputs.r3b, **inputs.replications}
+def supplementary(inputs: Inputs, r3b_row: r3b.R3bRow = r3b.MAIN) -> list[dict[str, Any]]:
+    """The R3b extension and the development replications, read the same way, not counted (but
+    for the extension's R3b at ``r3b_row = "extension"``)."""
+    name = "r3b_extension" if r3b_row == r3b.MAIN else "r3b_extension (its R3b counts in R1)"
+    found = {name: inputs.r3b, **inputs.replications}
     present = sorted((k, v) for k, v in found.items() if v is not None and v.is_file())
     return [
         {"set": name, "level": s.level.value, "met": list(counted(s)), "source": str(path)}

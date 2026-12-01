@@ -11,7 +11,7 @@ import pytest
 from physverify.calibration.artifact import Auroc
 from physverify.calibration.gap_record import InputGap
 from physverify.reporting import final_agreement as agreement
-from physverify.reporting import final_table
+from physverify.reporting import final_clause, final_table
 from physverify.reporting.final_coverage import best_point_risk, coverage_rows
 from physverify.reporting.final_rows import (
     DESCRIPTIVE,
@@ -146,7 +146,7 @@ def test_the_secondary_point_risk_row_takes_the_largest_coverage_within_target()
     assert best_point_risk([_point(0.9, 0.2)], 0.10) is None
 
 
-def test_missing_outputs_make_their_rows_not_evaluable_never_pass(tmp_path: Path) -> None:
+def test_missing_outputs_make_their_rows_not_evaluable_never_pass() -> None:
     inputs = Inputs(freeze=None, kubric=None, curve=None, agreement_items=None, preflight=None)
     rows = build_rows(inputs, BOOT, Criteria(), excluded=frozenset())
     statuses = {r.id: r.status for r in rows}
@@ -248,6 +248,23 @@ def test_a_rehearsal_skips_the_freeze_and_a_real_run_requires_it(tmp_path: Path)
     assert (real.status, real.note) == (FAIL, "missing: freeze")
 
 
+def test_a_run_without_the_agreement_stage_does_not_miss_its_items(tmp_path: Path) -> None:
+    paths = {}
+    for name in ("freeze", "kubric", "curve", "preflight"):
+        paths[name] = tmp_path / name
+        paths[name].write_text("{}")
+
+    def r0(agreement: bool, items: Path | None = None) -> Row:
+        inputs = Inputs(agreement_items=items, agreement=agreement, **paths)
+        return next(r for r in final_table.r0_rows(inputs) if r.id == "R0.one_command")
+
+    with_stage, without = r0(True), r0(False)
+    assert (with_stage.status, with_stage.note) == (FAIL, "missing: agreement_items")
+    assert without.status == PASS
+    assert without.note == "agreement_items: no agreement stage in this run"
+    assert r0(False, tmp_path / "items.csv") == without
+
+
 @pytest.mark.parametrize(("value", "status"), [(0.75, PASS), (0.65, FAIL), (None, NOT_EVALUABLE)])
 def test_the_perceived_auroc_row_reads_the_heldout_aggregate(
     value: float | None, status: str
@@ -255,10 +272,10 @@ def test_the_perceived_auroc_row_reads_the_heldout_aggregate(
     found = Auroc(value=value, ci=Ci(low=0.6, high=0.8), n_positive=30, n_negative=10)
     s_only = SimpleNamespace(auroc=found, auroc_graded=None)
     graded = SimpleNamespace(auroc=None, auroc_graded=found)
-    row = final_table.auroc_row(graded, Criteria(), "e.json")  # type: ignore[arg-type]
+    row = final_clause.auroc_row(graded, Criteria(), "e.json")  # type: ignore[arg-type]
     assert row.status == status
-    assert final_table.auroc_row(s_only, Criteria(), "").status == NOT_EVALUABLE  # type: ignore[arg-type]
-    assert final_table.auroc_row(None, Criteria(), "").status == NOT_EVALUABLE
+    assert final_clause.auroc_row(s_only, Criteria(), "").status == NOT_EVALUABLE  # type: ignore[arg-type]
+    assert final_clause.auroc_row(None, Criteria(), "").status == NOT_EVALUABLE
 
 
 @pytest.mark.parametrize("value", [0.95, 0.40])
@@ -266,10 +283,10 @@ def test_the_s_auroc_row_is_printed_beside_and_judged_by_none(value: float) -> N
     """The hypothesis judges B1; the AUROC of 1 - S has no threshold and no pass or fail."""
     found = Auroc(value=value, ci=Ci(low=0.3, high=0.99), n_positive=30, n_negative=10)
     perceived = SimpleNamespace(auroc=found, auroc_graded=None)
-    row = final_table.auroc_s_row(perceived, "e.json")  # type: ignore[arg-type]
+    row = final_clause.auroc_s_row(perceived, "e.json")  # type: ignore[arg-type]
     assert (row.id, row.status, row.threshold) == ("R1.perceived_auroc_s", DESCRIPTIVE, "")
     assert row.value == f"{value:.3f}"
-    rows = final_table.clause_rows(None, None, Criteria(), "")
+    rows = final_clause.clause_rows(None, None, Criteria(), "")
     ids = [r.id for r in rows]
     assert ids.index("R1.perceived_auroc_s") == ids.index("R1.perceived_auroc") + 1
 
@@ -318,5 +335,24 @@ def test_a_check_counts_as_attributed_only_with_its_own_clips() -> None:
         },
         "a.json",
     )
-    row = final_table._attribution_row(perceived, attribution)  # type: ignore[arg-type]
+    row = final_clause._attribution_row(perceived, attribution)  # type: ignore[arg-type]
     assert (row.value, row.note) == ("1/3", "missing: R3a, R5a")
+
+
+def test_r3b_is_attributed_from_the_extension_when_its_clause_is() -> None:
+    perceived = SimpleNamespace(
+        checks=[SimpleNamespace(check_id=c) for c in ("R2", "R3b")], heldout_h1=()
+    )
+    extension = SimpleNamespace(heldout_h1=())
+    checks = [{"check_id": "R2", "n_clips": 1}, {"check_id": "R3b", "n_clips": 2}]
+    main = ({"checks": checks}, "a.json")
+    alone = final_clause._attribution_row(perceived, main)  # type: ignore[arg-type]
+    assert (alone.value, alone.note, alone.source) == ("2/2", "missing: none", "a.json")
+    without = final_clause._attribution_row(perceived, main, extension)  # type: ignore[arg-type]
+    assert (without.value, without.source) == ("1/2", "a.json")
+    assert without.note == "missing: R3b (no attribution of the R3b extension)"
+    r3b = ({"checks": [{"check_id": "R3b", "n_clips": 3}]}, "x.json")
+    both = final_clause._attribution_row(perceived, main, extension, r3b)  # type: ignore[arg-type]
+    assert (both.value, both.note, both.source) == ("2/2", "missing: none", "a.json; x.json")
+    ignored = final_clause._attribution_row(perceived, main, None, r3b)  # type: ignore[arg-type]
+    assert ignored == alone

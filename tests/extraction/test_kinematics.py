@@ -1,4 +1,4 @@
-"""AC8: Savitzky-Golay derivatives, their propagated sigma and run splitting."""
+"""Savitzky-Golay derivatives, their propagated sigma and run splitting."""
 
 from __future__ import annotations
 

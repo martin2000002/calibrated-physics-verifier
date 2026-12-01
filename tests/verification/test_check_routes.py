@@ -99,13 +99,14 @@ def lift_by_check(settings: Settings, providers: Providers | None = None) -> dic
 
 
 @pytest.mark.parametrize("overrides", [(), ROUTED_R3A])
-def test_under_precise_r3a_and_r3b_alone_read_their_routed_lifts(
+def test_under_precise_r3a_r3b_and_r5a_alone_read_their_routed_lifts(
     make_settings: SettingsFactory, overrides: tuple[str, ...]
 ) -> None:
     lifts = lift_by_check(make_settings(*overrides, profile="precise"))
     assert len(lifts) == 9
     assert lifts.pop("R3a") == AREA_LIFT
     assert lifts.pop("R3b") == CONTOUR_LIFT
+    assert lifts.pop("R5a") == CONTOUR_LIFT
     assert set(lifts.values()) == {"backproject"}
 
 

@@ -73,6 +73,31 @@ def development_version(settings: Settings, dataset: str, version: str | None = 
     return found
 
 
+def calib_extensions(settings: Settings) -> list[str]:
+    """``SUBSET VERSION`` for each extension a whole calibration reads, VERSION ``-`` for the base
+    store: the calibration dataset's ``checks_only`` subsets that no exclusive store supersedes,
+    then the extension stores (``calibration.extension_stores``)."""
+    from physverify.calibration.extension_store import BASE_STORE, superseded_names
+    from physverify.calibration.settings import calibration_settings
+    from physverify.core.errors import ConfigError
+    from physverify.datasets._kubric_synthetic import checks_only_subsets
+    from physverify.synth.gt.export import DATASET_NAME
+    from physverify.synth.settings import load_dataset_settings
+
+    cal = calibration_settings(settings)
+    if cal.dataset != DATASET_NAME:
+        raise QueryError(
+            f"calibration.dataset is {cal.dataset}: the launchers extend {DATASET_NAME} only"
+        )
+    scoped = checks_only_subsets(load_dataset_settings(settings))
+    try:
+        superseded = superseded_names(scoped, cal.extension_stores)
+    except ConfigError as exc:
+        raise QueryError(str(exc)) from exc
+    lines = [f"{name} {BASE_STORE}" for name in scoped if name not in superseded]
+    return lines + [f"{store.subset} {store.version}" for store in cal.extension_stores]
+
+
 def allowed_real_sets(settings: Settings) -> list[Mapping[str, int]]:
     """The real-set sizes the pre-registered exclusion rules allow an evaluation to report."""
     from physverify.app import plugins

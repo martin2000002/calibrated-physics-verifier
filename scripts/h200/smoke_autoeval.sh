@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The AutoEval regression gate: the pinned judge on the first published VideoPhy-2
-# test videos against the published scores. Run setup_autoeval.sh first; exit 1 when it fails.
+# The AutoEval regression gate: the pinned judge on the first published VideoPhy-2 test videos
+# against the published scores. Run setup_autoeval.sh first; exit 1 when it fails.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 cd "$REPO_ROOT"

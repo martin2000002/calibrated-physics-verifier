@@ -1,5 +1,5 @@
-"""The simulate, contacts and render tasks in the Kubric image on a small real
-scene. Run with ``pytest -m docker`` under the heavy lock."""
+"""The simulate, contacts and render tasks in the Kubric image on a small real scene. Run with
+``pytest -m docker`` under the heavy lock."""
 
 from __future__ import annotations
 
@@ -46,12 +46,8 @@ def container(
     docker = shutil.which("docker")
     if docker is None:
         pytest.skip("docker is not installed")
-    if (
-        subprocess.run(
-            [docker, "image", "inspect", image], capture_output=True, check=False
-        ).returncode
-        != 0
-    ):
+    inspect = subprocess.run([docker, "image", "inspect", image], capture_output=True, check=False)
+    if inspect.returncode != 0:
         pytest.skip(f"image {image} is not pulled")
     data_dir = tmp_path / "data"
     runner = DockerRunner(
@@ -203,8 +199,7 @@ def inside(mask: Any) -> bool:
 
 
 def assert_mask_centred_on_the_projection(masks: Any, centres: Any) -> None:
-    """(2) The ball's mask centroid (pixel centres at +0.5) is within 1 px of its projected
-    centre."""
+    """The ball's mask centroid (pixel centres at +0.5) is within 1 px of its projected centre."""
     errors = []
     for mask, centre in zip(masks, centres, strict=True):
         if inside(mask):
@@ -216,8 +211,8 @@ def assert_mask_centred_on_the_projection(masks: Any, centres: Any) -> None:
 
 
 def assert_edits_render(edited: Any, plain: Any) -> None:
-    """(4) The hidden pose leaves no pixel; (5) the grown ball covers (1 + m)^2 of the plain area
-    within 15 %; (6) the plain clip, rendered after it in the same process, shows neither edit."""
+    """The hidden pose leaves no pixel; the grown ball covers (1 + m)^2 of the plain area within
+    15 %; the plain clip, rendered after it in the same process, shows neither edit."""
     for t in HIDDEN:
         assert edited[t].sum() == 0
         assert plain[t].sum() > 0
@@ -232,9 +227,9 @@ def assert_edits_render(edited: Any, plain: Any) -> None:
 def assert_cube_rests_on_the_floor(
     scene: SceneSpec, states: ObjectStateTable, table: ContactTable
 ) -> None:
-    """(7) The dynamic cube stays at z = h/2 within 2 mm; (8) its floor contact is one resting
-    record with a normal within 5 degrees of +z, measured with >= 3 points or a primitive
-    fallback that says why."""
+    """The dynamic cube stays at z = h/2 within 2 mm; its floor contact is one resting record with
+    a normal within 5 degrees of +z, measured with >= 3 points or a primitive fallback that says
+    why."""
     cube = [o.object_id for o in scene.objects].index("cube_0")
     half = scene.objects[cube].extents[2] / 2.0
     assert np.max(np.abs(states.position[:, cube, 2] - half)) < 2e-3

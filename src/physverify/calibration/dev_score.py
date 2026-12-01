@@ -236,11 +236,7 @@ def check_flags(check_id: str, parts: Sequence[FoldPart], policy: ThresholdRule)
     return [
         flag
         for part in parts
-        for flag in oof_flags(
-            [r for r in part.held.rows if r.check_id == check_id],
-            part.stratum.checks[check_id],
-            policy,
-        )
+        for flag in oof_flags(part.held.check_rows(check_id), part.stratum.checks[check_id], policy)
     ]
 
 

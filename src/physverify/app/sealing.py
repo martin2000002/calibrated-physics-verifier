@@ -15,11 +15,7 @@ from typing import Final
 
 from physverify.app.context import AppContext
 from physverify.app.services import dataset_for
-from physverify.calibration.development import (
-    is_development,
-    may_be_development,
-    require_sealed,
-)
+from physverify.calibration.development import is_development, may_be_development, require_sealed
 from physverify.calibration.ledger_versions import legacy_settings, looks_of, resolved
 from physverify.calibration.sealed_ledger import (
     REPEAT_ENV,
@@ -84,7 +80,6 @@ LEDGER_LABELS_BY_LEAF: Final[Mapping[str, str]] = MappingProxyType(
 
 
 def ledger_label(leaf: str) -> str:
-    """The label the ledger records for CLI leaf ``leaf``."""
     return LEDGER_LABELS_BY_LEAF.get(leaf, leaf)
 
 
@@ -120,6 +115,7 @@ EXEMPT: Final[Mapping[str, str]] = MappingProxyType(
         "compare-generators rescore": _GENERATED,
         "compare-generators score": _GENERATED,
         "compare-generators status": _GENERATED,
+        "demo redraw": "redraws stored demo reports; computes no check or score",
         "demo report": _GENERATED,
         "demo run": _GENERATED + "; a --video path is a file, not a dataset selection",
         "demo scenes": _GENERATED,
@@ -145,6 +141,7 @@ EXEMPT: Final[Mapping[str, str]] = MappingProxyType(
         "finetune select": _GENERATED,
         "finetune status": _GENERATED,
         "finetune train": _GENERATED,
+        "report figures": _READS,
         "results": _READS,
         "scene-stats delta": _READS,
         "scene-stats table": _READS,
@@ -243,10 +240,21 @@ def refuse_sealed_clips(
     declared development set."""
     if not clips:
         return
-    named = {SealedSpec.parse(spec).dataset for spec in sealed_settings(context.settings).sets}
-    sealed = [d for d in datasets if d in named and not _development(context, d, err)]
+    sealed = _sealed_names(context, datasets, err)
     if sealed:
         raise UsageError(f"--clips narrows development sets only; sealed: {', '.join(sealed)}")
+
+
+def refuse_sealed_null(context: AppContext, datasets: Sequence[str], *, err: Echo) -> None:
+    """``[vlm_comparison] null_datasets`` sets u_B1 on development sets only: refused, before any
+    read or ledger line, on a dataset some sealed spec names, unless that version is a declared
+    development set."""
+    sealed = _sealed_names(context, datasets, err)
+    if sealed:
+        raise UsageError(
+            "[vlm_comparison] null_datasets calibrates the null on development sets only; "
+            f"sealed: {', '.join(sealed)}"
+        )
 
 
 def own_looks(context: AppContext, command: str, run_dir: Path) -> tuple[str | None, int]:
@@ -259,6 +267,13 @@ def own_looks(context: AppContext, command: str, run_dir: Path) -> tuple[str | N
         return None, 0
     freeze, label = mine[-1].freeze, ledger_label(command)
     return freeze, sum(e.freeze == freeze and e.command == label for e in entries)
+
+
+def _sealed_names(context: AppContext, datasets: Sequence[str], err: Echo) -> list[str]:
+    """The ``datasets`` some sealed spec names, whatever its split, less the declared development
+    versions."""
+    named = {SealedSpec.parse(spec).dataset for spec in sealed_settings(context.settings).sets}
+    return [d for d in datasets if d in named and not _development(context, d, err)]
 
 
 def _ledger(context: AppContext) -> Path:

@@ -1,4 +1,4 @@
-"""AC14: ``physverify verify`` over the fixture clip, without the heavy lock."""
+"""``physverify verify`` over the fixture clip, without the heavy lock."""
 
 from __future__ import annotations
 

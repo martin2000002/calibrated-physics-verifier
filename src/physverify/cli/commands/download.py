@@ -20,7 +20,7 @@ app = typer.Typer(help="Download the real datasets (Physics-IQ, PISA).", no_args
 @app.command(
     "fetch",
     help="Fetch the real datasets (default: diagnosis.real.datasets; the sealed controls "
-    "diagnosis.real.sealed_controls only by name).",
+    "diagnosis.real.sealed_controls and the sets of diagnosis.real.by_name only by name).",
 )
 @heavy_command
 def fetch(

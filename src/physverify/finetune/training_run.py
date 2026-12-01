@@ -32,8 +32,6 @@ from physverify.generation.wan21 import snapshot_dir, snapshot_problem
 from physverify.runtime.runs import RUN_FILE
 
 RESUME_IGNORED: Final = frozenset({"commit", "beta_source"})
-
-
 BASE_MODEL_FIELDS: Final = ("model_ref", "revision", "sha256", "dtype")
 
 

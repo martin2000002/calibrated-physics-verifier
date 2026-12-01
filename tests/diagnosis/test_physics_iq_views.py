@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from settings_factory import SettingsFactory
 
+from physverify.app.datasets import fetch_targets
 from physverify.app.plugins import PLUGIN_KINDS
 from physverify.config.models import Settings
 from physverify.core.download import MANIFEST_FILE, read_manifest
@@ -25,6 +26,7 @@ from physverify.datasets._physics_iq import (
     select_files,
 )
 from physverify.datasets.physics_iq_views import PhysicsIQViewsDataset, PhysicsIQViewsSettings
+from physverify.diagnosis.settings import diagnosis_settings
 
 from .test_physics_iq import BUCKET, LISTING, SIZE, FakeBucket, object_name
 
@@ -139,12 +141,15 @@ def test_a_missing_view_names_its_own_fetch_command(settings: Settings) -> None:
         PhysicsIQViewsDataset(settings).clips(LOCAL)
 
 
-def test_both_real_controls_are_downloadable_by_name_only(settings: Settings) -> None:
-    from physverify.app.datasets import fetch_targets
-    from physverify.diagnosis.settings import diagnosis_settings
-
+def test_the_real_controls_are_downloadable_by_name_only(settings: Settings) -> None:
     real = diagnosis_settings(settings).real
-    assert real.sealed_controls == ("physics_iq_views", "objectron_static")
+    assert real.sealed_controls == (
+        "physics_iq_views",
+        "objectron_static",
+        "objectron_fresh",
+        "idph_collision",
+    )
+    assert real.by_name == ("objectron_train", "idph_dev")
     assert not set(real.sealed_controls) & set(real.datasets)
     registry = dict.fromkeys((*real.datasets, *real.sealed_controls), object)
     assert len(fetch_targets(registry, real.datasets, None, real.sealed_controls)) == 2

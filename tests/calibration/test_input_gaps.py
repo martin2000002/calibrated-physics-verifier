@@ -8,12 +8,7 @@ from calibration_cases import CHECKS, config, synthetic_report
 
 from physverify.calibration.collect import level_data
 from physverify.calibration.input_gaps import all_input_gaps, input_gaps
-from physverify.schema.checks import (
-    AbstainReason,
-    CheckResult,
-    InputLevel,
-    Verdict,
-)
+from physverify.schema.checks import AbstainReason, CheckResult, InputLevel, Verdict
 from physverify.verification.runner import INPUT_GAP_KEY
 
 

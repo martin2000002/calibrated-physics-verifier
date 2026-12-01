@@ -1,4 +1,4 @@
-"""AC11: the active profile resolved into one provider and validated parameters per stage."""
+"""The active profile resolved into one provider and validated parameters per stage."""
 
 from __future__ import annotations
 

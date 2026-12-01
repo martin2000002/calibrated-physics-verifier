@@ -10,12 +10,7 @@ import pytest
 from physverify.datasets._base import LabelledVideo
 from physverify.human_agreement.clip_decision import ClipDecision, Decision
 from physverify.human_agreement.comparison_items import ComparisonItem
-from physverify.human_agreement.complementarity import (
-    SHARES,
-    complementarity,
-    flags,
-    statistic,
-)
+from physverify.human_agreement.complementarity import SHARES, complementarity, flags, statistic
 from physverify.schema.clip import Split
 
 IMPL, PLAUS = ClipDecision.IMPLAUSIBLE, ClipDecision.PLAUSIBLE

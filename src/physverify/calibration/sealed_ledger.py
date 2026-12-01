@@ -1,6 +1,5 @@
-"""The sealed ledger: the one-look sets of ``[sealed]`` and the
-line a look leaves before any number is computed. Pure except ``read_entries``/``append_entry``
-and ``locked``.
+"""The sealed ledger: the one-look sets of ``[sealed]`` and the line a look leaves before any
+number is computed. Pure except ``read_entries``/``append_entry`` and ``locked``.
 
 A look is a frozen state, not a command: every line carries ``freeze`` (commit of a clean tree,
 the hash of the effective sections, profile and device, and the sha256 of every artifact a

@@ -89,12 +89,12 @@ def test_a_saved_adapter_loads_back_into_a_fresh_transformer(tmp_path: Path) -> 
 
 def test_an_adapter_with_a_key_the_model_lacks_is_an_error(tmp_path: Path) -> None:
     torch = pytest.importorskip("torch")
-    save_file = pytest.importorskip("safetensors.torch").save_file
+    safetensors = pytest.importorskip("safetensors.torch")
     _trained_adapter(tmp_path)
     path = tmp_path / ADAPTER_FILE
-    state = pytest.importorskip("safetensors.torch").load_file(str(path))
+    state = safetensors.load_file(str(path))
     state["blocks.9.attn1.to_q.lora_A.weight"] = torch.zeros(4, 16)
-    save_file(state, str(path))
+    safetensors.save_file(state, str(path))
     with pytest.raises(ValueError, match="does not match"):
         load_adapter(_tiny_transformer(), tmp_path)
 

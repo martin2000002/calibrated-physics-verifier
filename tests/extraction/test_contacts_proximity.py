@@ -1,4 +1,4 @@
-"""AC10: contacts from the proximity of primitives fitted to the kinematic states."""
+"""Contacts from the proximity of primitives fitted to the kinematic states."""
 
 from __future__ import annotations
 

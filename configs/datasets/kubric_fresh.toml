@@ -4,9 +4,10 @@
 # OOD version draws its backgrounds from ood_hdri_pool. The blind set reuses version's clips on
 # blind_scenes with the expected object counts withheld. A sealed version is never one of
 # calibration.development_sets: its looks would be exempt from the ledger (v2-fresh, the first
-# render, is now a development set; v2-fresh2 was looked at once and v3-test is the final test).
+# render, is now a development set; v2-fresh2 was looked at once). v4-test is the second run's
+# test; v3-test, v3-test-r3b and v2-dev-b5, spent by the first run, are development sets now.
 [kubric_fresh]
-version = "v3-test"
+version = "v4-test"
 ood_version = "v2-fresh-ood"
 blind_scenes = ["s001-s010"]
 scenes_per_family = 21

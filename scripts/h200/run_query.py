@@ -1,5 +1,6 @@
 """Read-only queries the H200 scripts ask of the checkout: clip selections, the checks on an
-evaluation, the input errors of a verify run and the declared version of a development set.
+evaluation, the input errors of a verify run, the declared version of a development set and the
+calibration extensions to extract (``SUBSET VERSION`` lines, ``-`` for the base store).
 
 Exit codes: 0 ok, 2 a check failed or an input is unusable (message on stderr).
 
@@ -7,6 +8,7 @@ Exit codes: 0 ok, 2 a check failed or an input is unusable (message on stderr).
     python run_query.py [--set K=V]... evaluation EVALUATION_JSON
     python run_query.py run-errors RUN_DIR
     python run_query.py development-version DATASET [VERSION]
+    python run_query.py [--profile P] [--set K=V]... calib-extensions
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from physverify.app.queries import (
     PROFILE,
     QueryError,
     allowed_real_sets,
+    calib_extensions,
     dataset_clip_ids,
     development_version,
     read_json,
@@ -79,6 +82,7 @@ def _parser() -> argparse.ArgumentParser:
     development = sub.add_parser("development-version")
     development.add_argument("dataset")
     development.add_argument("version", nargs="?")
+    sub.add_parser("calib-extensions")
     return parser
 
 
@@ -94,6 +98,7 @@ def _lines(args: argparse.Namespace) -> list[str]:
         "development-version": lambda: development_version(
             query_settings(args.overrides, args.profile), args.dataset, args.version
         ),
+        "calib-extensions": lambda: calib_extensions(query_settings(args.overrides, args.profile)),
     }
     return commands[args.command]()
 

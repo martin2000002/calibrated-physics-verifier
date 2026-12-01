@@ -33,7 +33,6 @@ class BudgetError(TimingError):
 
 
 def require(condition: bool, message: str) -> None:
-    """A ``BudgetError`` with ``message`` unless ``condition`` holds."""
     if not condition:
         raise BudgetError(message)
 

@@ -1,11 +1,11 @@
 # Step bookkeeping of the H200 runners (steps.tsv, state.env, notes, summary, logged calls);
 # sourced after _common.sh, never executed.
 #
-# The caller sets LOGS, STATE, STEPS, NOTES and SUMMARY, the summary's SUMMARY_TITLE
-# and SUMMARY_INFO line, and PY, PV_DEVICE and THREADS for pv (DOCTOR before doctor_value).
-# _common.sh sets PV_PROFILE to precise and ignores an exported one (run_human_agreement.sh always
-# runs precise); a caller changes it after sourcing. require_completed reads STEP_SAVES (step ->
-# keys). The runners call the checkout through the interpreter $PY, never through uv.
+# The caller sets LOGS, STATE, STEPS, NOTES and SUMMARY, the summary's SUMMARY_TITLE and
+# SUMMARY_INFO line, and PY, PV_DEVICE and THREADS for pv (DOCTOR before doctor_value). _common.sh
+# sets PV_PROFILE to precise and ignores an exported one (run_human_agreement.sh always runs
+# precise); a caller changes it after sourcing. require_completed reads STEP_SAVES (step -> keys).
+# The runners call the checkout through the interpreter $PY, never through uv.
 
 PV_RUNNER=py
 

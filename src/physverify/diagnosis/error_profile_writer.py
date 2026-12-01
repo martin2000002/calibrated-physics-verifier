@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
 
 from physverify.core.atomic import write_atomic
 from physverify.core.errors import ConfigError
-from physverify.diagnosis.measurement_cases import sample_stats
+from physverify.diagnosis.measurement_cases import FloatArray, MetricOutcome, sample_stats
 from physverify.schema.error_profile import (
     ACC_REL,
     CENTROID_PX_REL,
@@ -31,12 +32,7 @@ from physverify.schema.error_profile import (
     ErrorEntry,
     ErrorProfile,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
-
-    from physverify.diagnosis.measurement_cases import FloatArray, MetricOutcome
-    from physverify.schema.stages import Stage
+from physverify.schema.stages import Stage
 
 PROFILE_UNIT = "1"
 UPSTREAM_CONDITION = "ground_truth"

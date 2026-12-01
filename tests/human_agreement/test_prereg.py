@@ -118,9 +118,16 @@ def test_the_gate_and_the_dev_design_effect_are_frozen(field: str, value: object
         _plan(RECORD, RECORD.model_copy(update={field: value}))
 
 
-def _plan(old: Preregistration | None, current: Preregistration, **kwargs: object):
-    options: dict[str, object] = {"force": False, "deviation": None, "tested": False, **kwargs}
-    return plan_refreeze(old, None if old is None else "a" * 64, current, **options)  # type: ignore[arg-type]
+def _plan(
+    old: Preregistration | None,
+    current: Preregistration,
+    *,
+    force: bool = False,
+    deviation: str | None = None,
+    tested: bool = False,
+) -> Preregistration | None:
+    sha256 = None if old is None else "a" * 64
+    return plan_refreeze(old, sha256, current, force=force, deviation=deviation, tested=tested)
 
 
 def test_a_first_freeze_is_written_and_an_unchanged_one_is_kept() -> None:

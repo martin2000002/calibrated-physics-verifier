@@ -259,7 +259,7 @@ class SphereHit:
 
 def sphere_collision(a: ObjectSpec, b: ObjectSpec, g: Vec, t0: float) -> SphereHit | None:
     """First touch of two spheres in the same gravity field (their separation d0 + dv t is
-    linear) and the post-impact states from the impulse law with e = e_a e_b [sin verificar]."""
+    linear) and the post-impact states from the impulse law with e = e_a e_b (not verified)."""
     ra, rb = a.extents[0] / 2.0, b.extents[0] / 2.0
     pa, pb = np.asarray(a.position, dtype=np.float64), np.asarray(b.position, dtype=np.float64)
     va, vb = np.asarray(a.velocity, dtype=np.float64), np.asarray(b.velocity, dtype=np.float64)

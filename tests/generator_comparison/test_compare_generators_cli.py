@@ -339,7 +339,7 @@ def test_a_fired_stop_rule_blocks_the_eval_arm(
     cli: CliRunner, campaign: Any, comparison_environ: dict[str, str], argv: tuple[str, ...]
 ) -> None:
     campaign.build()
-    options, command = (argv[:-1], argv[-1:])
+    options, command = argv[:-1], argv[-1:]
     result = cli(*ENFORCE, *options, "compare-generators", *command, env=comparison_environ)
     assert result.code == 2
     assert "pilot stop rule fired" in result.err and "not evaluable" in result.err

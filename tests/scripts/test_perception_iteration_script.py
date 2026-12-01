@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import importlib.util
 import os
 import re
@@ -34,15 +35,22 @@ CALIB = ("k-calib-1", "k-calib-2")
 CLIPS = " ".join(f"--clips {c}" for c in CALIB)
 KS = "--dataset kubric_synthetic --subset full"
 EXTENSION = "--dataset kubric_synthetic --subset calib_f3_extra"
-# The calib and calib_f3_extra listings give two and three clips; pv calls are logged with the
-# paths they see; doctor answers from the environment unless a
-# DOCTOR_* variable overrides a line; stages, stage-sigma and devscore write what they would.
+STORE = "calib-f3-extra-v2"
+STORE_SET = f"--set dataset.version={STORE}"
+STORE_EXTENSION = "--dataset kubric_synthetic --subset calib_f3_extra_v2"
+# The calib and calib_f3_extra listings give two and three clips, and so does the store's
+# calib_f3_extra_v2; calib-extensions lists $EXTENSIONS [calib_f3_extra -]; pv calls are logged
+# with the paths they see; doctor answers from the environment unless a DOCTOR_* variable overrides
+# a line; stages, stage-sigma and devscore write what they would.
 FAKE_PYTHON = r"""#!/bin/bash
 CAL="$PHYSVERIFY__PATHS__CALIBRATION_DIR"
 if [[ "$1" != -c ]]; then
     printf 'query %s\n' "${*:2}" >> "$CALLS"
     [[ "$*" == *"clips kubric_synthetic full --split calib" ]] && printf 'k-calib-1\nk-calib-2\n'
     [[ "$*" == *"clips kubric_synthetic calib_f3_extra" ]] && printf 'k-ext-1\nk-ext-2\nk-ext-3\n'
+    [[ "$*" == *"dataset.version=calib-f3-extra-v2 clips kubric_synthetic calib_f3_extra_v2" ]] \
+        && printf 's-ext-1\ns-ext-2\ns-ext-3\n'
+    [[ "$*" == *" calib-extensions" ]] && printf '%s\n' "${EXTENSIONS:-calib_f3_extra -}"
     exit 0
 fi
 shift 2
@@ -153,7 +161,7 @@ def _devscore(out: Path) -> str:
 
 
 def test_the_iteration_runs_its_five_steps_on_calib_only(sandbox: IterationSandbox) -> None:
-    """AC19: the exact sequence, one prefix, calib ids only, every path inside $OUT."""
+    """The exact sequence, one prefix, calib ids only, every path inside $OUT."""
     result = sandbox.run()
     assert result.returncode == 0, result.stderr
     assert sandbox.commands() == [*EXPECTED, _devscore(sandbox.out)]
@@ -201,7 +209,6 @@ def test_the_iteration_runs_its_five_steps_on_calib_only(sandbox: IterationSandb
 def test_a_startup_guard_stops_before_any_call(
     sandbox: IterationSandbox, env: dict[str, str], message: str
 ) -> None:
-    """AC17."""
     result = sandbox.run(**env)
     assert result.returncode == 2 and message in result.stderr, result.stderr
     assert sandbox.pv() == []
@@ -221,7 +228,6 @@ def test_an_output_near_the_chain_or_its_artifacts_is_refused(
 
 
 def test_local_toml_and_a_held_lock_stop_before_any_call(sandbox: IterationSandbox) -> None:
-    """AC17."""
     local = sandbox.root / "repo" / "configs" / "local.toml"
     local.write_text("", encoding="utf-8")
     assert sandbox.run().returncode == 2
@@ -251,14 +257,13 @@ def test_local_toml_and_a_held_lock_stop_before_any_call(sandbox: IterationSandb
 def test_doctor_must_confirm_the_iteration_paths(
     sandbox: IterationSandbox, env: dict[str, str], message: str
 ) -> None:
-    """AC18: exit 2 after doctor only."""
+    """Exit 2 after doctor only."""
     result = sandbox.run(**env)
     assert result.returncode == 2 and message in result.stderr, result.stderr
     assert sandbox.commands() == ["doctor"]
 
 
 def test_resume_runs_only_the_range_and_needs_the_earlier_steps(sandbox: IterationSandbox) -> None:
-    """AC20."""
     fresh = sandbox.run("3")
     assert fresh.returncode == 2 and "step 1 has not completed" in fresh.stderr
     assert sandbox.pv() == []
@@ -276,7 +281,6 @@ def test_resume_runs_only_the_range_and_needs_the_earlier_steps(sandbox: Iterati
 def test_resume_with_another_device_profile_or_id_is_refused(
     sandbox: IterationSandbox, key: str, value: str
 ) -> None:
-    """AC20."""
     sandbox.out.mkdir(parents=True)
     (sandbox.out / "state.env").write_text(f"{key}={value}\n", encoding="utf-8")
     result = sandbox.run()
@@ -330,7 +334,10 @@ def test_another_profile_reaches_every_call_and_the_clip_list(sandbox: Iteration
     assert result.returncode == 0, result.stderr
     assert all(line.startswith("--profile gpu_strong ") for line in sandbox.pv())
     queries = [line for line in sandbox.lines() if line.startswith("query ")]
-    assert queries == ["query --profile gpu_strong clips kubric_synthetic full --split calib"]
+    assert queries == [
+        "query --profile gpu_strong clips kubric_synthetic full --split calib",
+        "query --profile gpu_strong calib-extensions",
+    ]
     assert sandbox.state()["CHAIN_PROFILE"] == "gpu_strong"
     resumed = sandbox.run("5")
     assert resumed.returncode == 2 and "belongs to CHAIN_PROFILE=gpu_strong" in resumed.stderr
@@ -552,6 +559,63 @@ def test_a_clip_list_rehearses_every_step_on_those_clips(
     ]
     notes = (sandbox.out / "notes.md").read_text(encoding="utf-8")
     assert "rehearsal on 1 calib clips" in notes and "drop the calib_f3_extra" in notes
+
+
+def test_an_extension_store_is_extracted_at_its_version(sandbox: IterationSandbox) -> None:
+    """A store line of calib-extensions: steps 1 and 3 extract it with --set dataset.version
+    before extract run, never calib_f3_extra, and step 5 notes its plan.json sha256."""
+    plan = sandbox.data / "synthetic" / STORE / "plan.json"
+    plan.parent.mkdir(parents=True)
+    plan.write_text("{}", encoding="utf-8")
+    result = sandbox.run(EXTENSIONS=f"calib_f3_extra_v2 {STORE}")
+    assert result.returncode == 0, result.stderr
+    assert sandbox.commands() == [
+        "doctor",
+        f"extract run {KS} {CLIPS}",
+        f"{STORE_SET} extract run {STORE_EXTENSION}",
+        f"diagnose stages {KS} {CLIPS} --write-profile",
+        f"extract run --strict-profile {KS} {CLIPS}",
+        f"{STORE_SET} extract run --strict-profile {STORE_EXTENSION}",
+        f"calibrate stage-sigma {KS}",
+        _devscore(sandbox.out),
+    ]
+    assert not any(f"{EXTENSION} " in f"{c} " for c in sandbox.commands())
+    notes = (sandbox.out / "notes.md").read_text(encoding="utf-8")
+    sha = hashlib.sha256(b"{}").hexdigest()
+    assert f"extension store {STORE}: plan.json sha256 {sha}" in notes
+
+
+def test_every_extension_line_is_extracted_with_its_own_limit(sandbox: IterationSandbox) -> None:
+    """Two lines (the base subset and a store) in a rehearsal: each lists and extracts its first N
+    clips, the store's listing at its version."""
+    env = _rehearsal(sandbox, "k-calib-2")
+    lines = f"calib_f3_extra -\ncalib_f3_extra_v2 {STORE}"
+    result = sandbox.run(**env, EXTENSIONS=lines, PHYSVERIFY_ITERATION_EXTENSION_LIMIT="2")
+    assert result.returncode == 0, result.stderr
+    base = f"{EXTENSION} --clips k-ext-1 --clips k-ext-2"
+    store = f"{STORE_EXTENSION} --clips s-ext-1 --clips s-ext-2"
+    extracts = [c for c in sandbox.commands() if " extract run " in f" {c} "]
+    assert extracts == [
+        "extract run --dataset kubric_synthetic --subset full --clips k-calib-2",
+        f"extract run {base}",
+        f"{STORE_SET} extract run {store}",
+        "extract run --strict-profile --dataset kubric_synthetic --subset full --clips k-calib-2",
+        f"extract run --strict-profile {base}",
+        f"{STORE_SET} extract run --strict-profile {store}",
+    ]
+    queries = [line for line in sandbox.lines() if line.startswith("query ")]
+    assert (
+        f"query --profile precise {STORE_SET} clips kubric_synthetic calib_f3_extra_v2" in queries
+    )
+    notes = (sandbox.out / "notes.md").read_text(encoding="utf-8")
+    assert "drop the calib_f3_extra calib_f3_extra_v2 extension(s)" in notes
+
+
+def test_a_resume_with_other_extensions_is_refused(sandbox: IterationSandbox) -> None:
+    assert sandbox.run("1", "1").returncode == 0
+    result = sandbox.run("2", EXTENSIONS=f"calib_f3_extra_v2 {STORE}")
+    assert result.returncode == 2 and "extensions changed" in result.stderr, result.stderr
+    assert sandbox.commands()[-1] == "doctor"
 
 
 @pytest.mark.parametrize(

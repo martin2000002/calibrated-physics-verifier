@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 from shell_sandbox import Sandbox, executable
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts" / "h200"
 SCRIPT_NAMES = ("_common.sh", "run_kubric.sh")
 TOOLS = (
     "bash", "basename", "cat", "date", "dirname", "env", "grep", "ln", "mkdir", "nproc", "sed",

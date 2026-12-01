@@ -231,8 +231,10 @@ def _collected(n_scenes: int, seed: int, prefix: str) -> Collected:
     report = synthetic_report(
         n_scenes, seed, split=Split.EVAL, prefix=prefix, level=InputLevel.PERCEIVED, sigma=SIGMA
     )
-    target = {c.clip_id: c.perturbation is not None and "R1" in c.perturbation.target_checks
-              for c in report.clips}  # fmt: skip
+    target = {
+        c.clip_id: c.perturbation is not None and "R1" in c.perturbation.target_checks
+        for c in report.clips
+    }
     cases = [
         Case(r.clip_id, r.check_id, Verdict.FAIL if target[r.clip_id] else Verdict.PASS, r)
         for r in report.results
@@ -319,7 +321,7 @@ def _videophy_rows(report: VerificationReport) -> list[VideophyRow]:
                 generator="g",
                 human_raw=1.0 if perturbed else 5.0,
                 human_cut=3.0,
-                reference_raw=(1.0 if perturbed == vlm_right else 5.0),
+                reference_raw=1.0 if perturbed == vlm_right else 5.0,
                 reference_cut=3.0,
                 reference_name="autoeval",
                 violated_rules="",

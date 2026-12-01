@@ -1,7 +1,7 @@
-"""Migrating a stored dataset to the position velocity convention equals a fresh build,
-discards only the renders whose inputs changed and logs both config hashes. The
-floor-crossing migration re-solves a penetrated bounce row, raises the plan's ``gt_revision`` and
-re-renders only the clip whose flight moved."""
+"""Migrating a stored dataset to the position velocity convention equals a fresh build, discards
+only the renders whose inputs changed and logs both config hashes. The floor-crossing migration
+re-solves a penetrated bounce row, raises the plan's ``gt_revision`` and re-renders only the clip
+whose flight moved."""
 
 from __future__ import annotations
 

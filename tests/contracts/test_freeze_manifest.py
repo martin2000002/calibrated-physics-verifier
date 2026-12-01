@@ -196,7 +196,7 @@ def test_the_freeze_manifest_keeps_its_bytes(
 ) -> None:
     """The bytes run_freeze.sh writes, with the run's paths masked; the diff paths listed in
     them grew deliberately to cover the code the refactor split out, and the device and profile
-    are the chosen iteration's (a cuda one here), which the selection rule now names."""
+    are the chosen iteration's (a cuda one here), which the selection rule names."""
     settings = _frozen_settings(tmp_path, config_dir, environ)
     selection = {
         "rule": J4_RULE,

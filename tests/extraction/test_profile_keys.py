@@ -1,4 +1,4 @@
-"""AC20: LIFT's own error entry enters its key, and nothing outside ``profile_keys`` matters."""
+"""LIFT's own error entry enters its key, and nothing outside ``profile_keys`` matters."""
 
 from __future__ import annotations
 

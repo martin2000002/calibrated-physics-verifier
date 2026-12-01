@@ -18,8 +18,6 @@ from physverify.finetune.selection import (
 from physverify.finetune.settings import SelectSettings, load_finetune
 
 Score = Callable[..., CandidateScore]
-
-
 ON_R1 = {"base": 0.4, "lora-x": 0.9}
 
 

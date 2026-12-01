@@ -173,7 +173,7 @@ def test_paths_derive_from_data_dir_and_expand_env(tmp_path: Path) -> None:
     assert settings.paths.cache_dir == Path("/mnt/big/data/cache")
     assert settings.paths.error_profile == Path("/mnt/big/data/calibration/stage_errors.fast.json")
     assert settings.paths.hf_home == Path("/h/.cache/huggingface")
-    assert settings.repo_root == (tmp_path).resolve()
+    assert settings.repo_root == tmp_path.resolve()
 
 
 def test_relative_lock_is_anchored_at_repo_root(tmp_path: Path) -> None:
@@ -215,16 +215,16 @@ def test_repository_configs(config_dir: Path) -> None:
     precise = load_settings(config_dir, environ={}, profile="precise")
     assert fast.profile == "fast" and fast.sections["extraction"]["plan"]["track"] == "edgetam"
     assert precise.sections["extraction"]["plan"]["track"] == "sam2_1_hiera_tiny"
-    assert (
-        precise.sections["extraction"]["plan"]["depth"] == "vda_small"
-    )  # the chosen base chain is the CPU one
+    # The chosen base chain is the CPU one.
+    assert precise.sections["extraction"]["plan"]["depth"] == "vda_small"
     assert precise.sections["extraction"]["plan"]["contacts"] == "kinematic_scene"
     assert fast.sections["extraction"]["plan"]["contacts"] == "proximity"
     assert precise.sections["extraction"]["sampling"]["max_side"] == 960
     assert precise.sections["extraction"]["sampling"]["target_fps"] == {
         "kubric_synthetic": 24, "physics_iq": 30, "pisa_real": 120,
         "kubric_fresh": 24, "kubric_fresh_ood": 24, "kubric_fresh_blind": 24,
-        "physics_iq_views": 30, "objectron_static": 30,
+        "physics_iq_views": 30, "objectron_static": 30, "objectron_fresh": 30,
+        "objectron_train": 30, "own_real": 30, "idph_collision": 30, "idph_dev": 30,
     }  # fmt: skip
     assert fast.runtime.docker_image.startswith("kubricdockerhub/kubruntu@sha256:")
     priors = fast.section("size_priors", SizePriorTable)

@@ -136,7 +136,7 @@ def test_no_informative_check_has_no_score() -> None:
 
 def test_a_check_without_calibration_stays_unscored() -> None:
     stratum = view({"A": CHECKS["A"], "B": check_calibration(tau=None, status="insufficient")})
-    assert calibrated(result("B", magnitude=5.0), stratum, K_SIGMA).verdict is (Verdict.UNSCORED)
+    assert calibrated(result("B", magnitude=5.0), stratum, K_SIGMA).verdict is Verdict.UNSCORED
     found = score_clip(results(), stratum, K_SIGMA)
     assert found.decided_checks == ("A",)
 

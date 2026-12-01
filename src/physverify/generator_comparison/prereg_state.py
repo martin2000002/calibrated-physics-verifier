@@ -109,8 +109,8 @@ def calibration_dataset(path: Path) -> dict[str, Any] | None:
 
 
 def contaminated(dataset: Mapping[str, Any] | None) -> bool | None:
-    """Calibrated on our own videos or outside the calibration split; None when
-    the calibration dataset is unknown (missing or unreadable artefact), never assumed clean."""
+    """Calibrated on our own videos or outside the calibration split; None when the calibration
+    dataset is unknown (missing or unreadable artefact), never assumed clean."""
     if dataset is None:
         return None
     return dataset.get("name") == CONTAMINATED_DATASET or dataset.get("split") != CALIB_SPLIT

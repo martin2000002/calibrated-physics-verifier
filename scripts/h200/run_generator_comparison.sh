@@ -4,7 +4,7 @@
 #   run_generator_comparison.sh dev            AutoEval on the dev videos (after the gate and `finetune select`)
 #   run_generator_comparison.sh freeze         the pre-registration (before any eval score or judge row)
 #   run_generator_comparison.sh eval           fine-tuned eval videos, scores, eval judge rows, compare (without a
-#                            passed AutoEval gate the judge is skipped: verifier-only verdict)
+#                                              passed AutoEval gate the judge is skipped: verifier-only verdict)
 #   run_generator_comparison.sh compare | status
 # Extra arguments go to the physverify subcommand (for example --shard 1/2 or --limit 4).
 set -euo pipefail

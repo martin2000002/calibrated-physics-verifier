@@ -1,4 +1,4 @@
-"""AC15: hand-copied videos and frame directories listed in a local manifest."""
+"""Hand-copied videos and frame directories listed in a local manifest."""
 
 from __future__ import annotations
 

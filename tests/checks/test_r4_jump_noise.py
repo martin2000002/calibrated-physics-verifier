@@ -98,7 +98,6 @@ def with_gravity(inputs: CheckInputs, g: np.ndarray) -> CheckInputs:
 @pytest.mark.parametrize("factor", [0.01, 100.0])
 def test_the_value_does_not_depend_on_the_scale(factor: float) -> None:
     noisy = with_positions(sc.teleport().inputs(), noisy_rest(0.01, 3, 32).states.position, 0.01)
-    noisy = replace(noisy, states=replace(noisy.states, position=noisy.states.position))
     base = one(noisy)
     moved = one(scaled(noisy, factor))
     assert moved.magnitude == pytest.approx(base.magnitude, rel=1e-9)
@@ -208,7 +207,7 @@ def test_too_few_stencils_abstain_without_the_declared_branch() -> None:
     assert result.details["usable_stencils"] == 7
 
 
-def test_t4b_too_few_stencils_take_the_declared_sigma() -> None:
+def test_too_few_stencils_take_the_declared_sigma() -> None:
     inputs = short_track(0.01)
     result = one(inputs)
     assert result.verdict is Verdict.UNSCORED
@@ -222,7 +221,7 @@ def test_t4b_too_few_stencils_take_the_declared_sigma() -> None:
     assert result.sigma == 1.0
 
 
-def test_t4b_the_declared_sigma_is_floored() -> None:
+def test_the_declared_sigma_is_floored() -> None:
     inputs = short_track(FLOOR / 10)
     result = one(inputs)
     depth = float(np.median(inputs.states.position[:, 0, 2]))
@@ -231,7 +230,7 @@ def test_t4b_the_declared_sigma_is_floored() -> None:
     assert result.details["floored_axes"] == 3
 
 
-def test_t4b_without_any_sigma_too_few_stencils_abstain() -> None:
+def test_without_any_sigma_too_few_stencils_abstain() -> None:
     inputs = short_track(0.01)
     unknown = np.full(inputs.states.position_sigma.shape, math.nan)
     inputs = replace(inputs, states=replace(inputs.states, position_sigma=unknown))

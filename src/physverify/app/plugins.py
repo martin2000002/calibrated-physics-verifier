@@ -44,9 +44,11 @@ from physverify.extraction.centres._base import (
     CENTRES_PACKAGE,
     centre_strategies,
 )
+from physverify.finetune.domains._base import PROMPT_DOMAINS, PromptDomain
 from physverify.finetune.scorers._base import SCORERS, AggregateScorer
 from physverify.generator_comparison.judges._base import JUDGES, Judge
 from physverify.kubric_worker import TASKS_PACKAGE
+from physverify.reporting.figures._base import FIGURES, FIGURES_PACKAGE, figures
 from physverify.synth.families._base import FAMILIES, SceneFamily
 from physverify.synth.perturbations._base import (
     PERTURBATIONS,
@@ -92,11 +94,13 @@ PLUGIN_PACKAGES: Mapping[str, str] = MappingProxyType(
         TIMING_TARGETS.name: "physverify.timing.targets",
         JUDGES.name: "physverify.generator_comparison.judges",
         SCORERS.name: "physverify.finetune.scorers",
+        PROMPT_DOMAINS.name: "physverify.finetune.domains",
         TRUTH_MEASURES.name: "physverify.synth.truth_measures",
         CENTRE_STRATEGIES.name: CENTRES_PACKAGE,
         EVENT_GATES.name: EVENT_GATES_PACKAGE,
         EVENT_SCOPES.name: EVENT_SCOPES_PACKAGE,
         CAMERA_MOTION_ESTIMATORS.name: CAMERA_MOTION_PACKAGE,
+        FIGURES.name: FIGURES_PACKAGE,
     }
 )
 """The package each plugin kind is discovered from."""
@@ -130,6 +134,9 @@ PLUGIN_KINDS: Mapping[str, Callable[[], Registry[Any]]] = MappingProxyType(
         ),
         JUDGES.name: lambda: discover(PLUGIN_PACKAGES[JUDGES.name], (Judge,), "name"),
         SCORERS.name: lambda: discover(PLUGIN_PACKAGES[SCORERS.name], (AggregateScorer,), "name"),
+        PROMPT_DOMAINS.name: lambda: discover(
+            PLUGIN_PACKAGES[PROMPT_DOMAINS.name], (PromptDomain,), "name"
+        ),
         TRUTH_MEASURES.name: lambda: discover(
             PLUGIN_PACKAGES[TRUTH_MEASURES.name], (TruthMeasure,), "check_id"
         ),
@@ -137,6 +144,7 @@ PLUGIN_KINDS: Mapping[str, Callable[[], Registry[Any]]] = MappingProxyType(
         EVENT_GATES.name: event_gates,
         EVENT_SCOPES.name: event_scopes,
         CAMERA_MOTION_ESTIMATORS.name: camera_motion_estimators,
+        FIGURES.name: figures,
     }
 )
 """Perceived and ground-truth providers share ``providers`` (keys ``<stage>/<name>`` and

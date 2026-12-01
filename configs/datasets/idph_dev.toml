@@ -1,0 +1,25 @@
+# Development real set of the second run, never sealed, so the real null can hold the collision
+# domain: the idph_collision archive (its repo, revision, archive pin, extraction directory,
+# technical filter and seen stems, taken from [idph_collision]) under its own selection order,
+# the sha256 of "dev:<family>/<file name>". Besides the seen stems and the copies it leaves out
+# every video of idph_collision's selection, which must be made first and match that section's
+# manifest_sha256 pin when set; listing these clips refuses one the sealed selection shares.
+# manifest_sha256 pins this set's own manifest: the real null's cut rests on these clips.
+[idph_dev]
+held_out = "idph_collision"
+order_salt = "dev:"
+selection = "selection"
+manifest = "manifest.csv"
+manifest_sha256 = "bdccb7773236c9115059a481a49c8a9c74de14c1cb17d6ebe0a3621d2f0a55b3"
+
+[idph_dev.families.single_ball_single_ball_collision]
+clips = 27
+queries = "ball:2"
+
+[idph_dev.families.single_ball_double_ball_collision]
+clips = 27
+queries = "ball:3"
+
+[idph_dev.families.two_ball_head_on_collision]
+clips = 26
+queries = "ball:2"

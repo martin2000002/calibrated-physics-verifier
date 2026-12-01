@@ -1,4 +1,4 @@
-"""AC4: the eight conditional ground-truth providers on the analytic fixture."""
+"""The eight conditional ground-truth providers on the analytic fixture."""
 
 from __future__ import annotations
 

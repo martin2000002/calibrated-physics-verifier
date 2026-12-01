@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# One iteration of the perception campaign on the H200:
-# the error profile, the per-stage sigma and the development metric, all on the kubric_synthetic
-# calib clips and written only under its own directory. No call evaluates, abstains, reads real
-# video or names an eval clip, so no sealed set is looked at (and PHYSVERIFY_UNSEAL is refused).
+# One iteration of the perception campaign on the H200: the error profile, the per-stage sigma and
+# the development metric, all on the kubric_synthetic calib clips and written only under its own
+# directory. No call evaluates, abstains, reads real video or names an eval clip, so no sealed set
+# is looked at (and PHYSVERIFY_UNSEAL is refused).
 #
 #   bash scripts/h200/run_perception_iteration.sh [FROM [TO]]   steps FROM..TO (default 1..5); FROM resumes
 #
-#    1 extract      extract run on the calib clips (failed clips tolerated, noted) and on the
-#                   calib_f3_extra extension, which dev-score adds for R3b and refuses uncached
+#    1 extract      extract run on the calib clips (failed clips tolerated, noted) and on each
+#                   extension the calibration reads (run_query.py calib-extensions: "SUBSET
+#                   VERSION" lines; by default the committed store, for R3b, and without one
+#                   calib_f3_extra of the configured version; a VERSION other than - is an
+#                   extension store, extracted with --set
+#                   dataset.version=VERSION), which dev-score refuses uncached
 #    2 stages       diagnose stages --clips <calib> --write-profile: the iteration's own error
 #                   profile; only calib clips are passed, so the report pass is empty
 #    3 relift       extract run --strict-profile again on both (LIFT reads the new profile; a
@@ -24,15 +28,16 @@
 # to 4 is refused.
 #
 # Startup (exit 2 before any physverify call): PHYSVERIFY_ITERATION_ID; HEAD is
-# PHYSVERIFY_ITERATION_EXPECT_COMMIT with nothing uncommitted or untracked under src, configs, scripts,
-# annotations, pyproject.toml or uv.lock; no configs/local.toml and no PHYSVERIFY_CONFIG_DIR; no PHYSVERIFY__* variable
-# but the ones exported here (PHYSVERIFY__SEALED__* included); no PHYSVERIFY_UNSEAL or
-# PHYSVERIFY_UNSEAL_REPEAT; the output directory (and its calibration/ and runs/) is not inside
-# the calibration chain's directory, $DATA/calibration*, $DATA/runs* or the baseline
-# $H200_ROOT/kubric-data/{calibration,runs}* (whatever DATA is); no other instance on $OUT/run.lock;
-# state.env of another device, profile or iteration id; steps 1..FROM-1 completed. Then doctor
-# must report config_dir $REPO_ROOT/configs, the device, the profile, the cache, and the
-# calibration directory, runs directory, error profile and thresholds inside $OUT.
+# PHYSVERIFY_ITERATION_EXPECT_COMMIT with nothing uncommitted or untracked under src, configs,
+# scripts, annotations, pyproject.toml or uv.lock; no configs/local.toml and no
+# PHYSVERIFY_CONFIG_DIR; no PHYSVERIFY__* variable but the ones exported here (PHYSVERIFY__SEALED__*
+# included); no PHYSVERIFY_UNSEAL or PHYSVERIFY_UNSEAL_REPEAT; the output directory (and its
+# calibration/ and runs/) is not inside the calibration chain's directory, $DATA/calibration*,
+# $DATA/runs* or the baseline $H200_ROOT/kubric-data/{calibration,runs}* (whatever DATA is); no
+# other instance on $OUT/run.lock; state.env of another device, profile or iteration id; steps
+# 1..FROM-1 completed. Then doctor must report config_dir $REPO_ROOT/configs, the device, the
+# profile, the cache, and the calibration directory, runs directory, error profile and thresholds
+# inside $OUT.
 #
 # Required:
 #   PHYSVERIFY_ITERATION_ID              ^it[0-9]+[a-z0-9-]*$, e.g. it0-baseline
@@ -45,8 +50,8 @@
 #   PHYSVERIFY_ITERATION_ARM             a declared arm of scripts/h200/perception_arms.tsv [none]:
 #                                        its swaps (see the table's header) go as --set to every
 #                                        physverify call; doctor must list each one;
-#                                        PHYSVERIFY_ITERATION_ID must contain the arm name. The heavy lock is
-#                                        per output directory: run arms one at a time
+#                                        PHYSVERIFY_ITERATION_ID must contain the arm name. The
+#                                        heavy lock is per output directory: run arms one at a time
 #   PHYSVERIFY_ITERATION_DEVICE          cpu or cuda [cpu]; cuda needs CUDA_VISIBLE_DEVICES in 0-3
 #                                        (launch through gpu_queue.sh, the server's GPU queue
 #                                        launcher, not in this repository)
@@ -62,11 +67,12 @@
 #   PHYSVERIFY_ITERATION_DIR             output [$H200_ROOT/iterations/$PHYSVERIFY_ITERATION_ID-<device>]
 #   PHYSVERIFY_ITERATION_CLIPS_FILE      a rehearsal on some calib clips [all of calib]: one id per
 #                                        line, each a calib clip; steps 1-5 pass them as --clips,
-#                                        so dev-score and stage-sigma drop the calib_f3_extra
-#                                        extension (R3b loses it); the result is not an iteration:
-#                                        the freeze and run_dev_b.sh refuse its calibration.json
+#                                        so dev-score and stage-sigma drop the extensions (R3b
+#                                        loses calib_f3_extra or its store); the result is not an
+#                                        iteration: the freeze and run_dev_b.sh refuse its
+#                                        calibration.json
 #   PHYSVERIFY_ITERATION_EXTENSION_LIMIT with CLIPS_FILE only: steps 1 and 3 extract the first N
-#                                        calib_f3_extra clips, none with 0 [all of them]
+#                                        clips of each extension, none with 0 [all of them]
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/_steps.sh"
@@ -85,7 +91,6 @@ PV_PROFILE="${PHYSVERIFY_ITERATION_PROFILE:-precise}"
 [[ "$PV_PROFILE" =~ ^[a-z][a-z0-9_]*$ ]] \
     || die "PHYSVERIFY_ITERATION_PROFILE must be a profile name, got '$PV_PROFILE'"
 KS=(--dataset kubric_synthetic --subset full)
-EXTENSION=(--dataset kubric_synthetic --subset calib_f3_extra)
 STEP_SAVES=([1]="CALIB_SHA" [2]="STAGES_RUN PROFILE_SHA" [4]="STAGE_SIGMA_SHA"
     [5]="DEVSCORE_SHA CALIBRATION_SHA")
 ITERATION_ID_PATTERN='^it[0-9]+[a-z0-9-]*$'
@@ -231,28 +236,66 @@ calib_clips() {
     [[ -z "$CLIPS_FILE" ]] || FIT_ARGS=("${CLIP_ARGS[@]}")
 }
 
-# EXTENSION_ARGS: the calib_f3_extra extraction of steps 1 and 3 (empty with a limit of 0).
+# The extensions the calibration reads (run_query.py calib-extensions: "SUBSET VERSION", VERSION -
+# for the configured dataset version), listed once; a resumed run must see the same list. Per
+# extension, EXTENSION_SETS holds the global options (--set dataset.version=VERSION for a store) and
+# EXTENSION_ARGS the extract run arguments, empty when the limit skips it; STORES the store versions.
 extension_clips() {
-    EXTENSION_ARGS=("${EXTENSION[@]}")
-    [[ -n "$EXTENSION_LIMIT" ]] || return 0
+    local file="$OUT/extensions.txt" subset version sets
+    query --profile "$PV_PROFILE" calib-extensions >"$file.now" \
+        || die "cannot list the calibration's extensions (run_query.py calib-extensions)"
+    [[ ! -f "$file" || "$(cat "$file.now")" == "$(cat "$file")" ]] \
+        || die "the calibration's extensions changed since $file was listed"
+    mv "$file.now" "$file"
+    EXTENSION_NAMES=()
+    EXTENSION_SETS=()
     EXTENSION_ARGS=()
-    [[ "$EXTENSION_LIMIT" -gt 0 ]] || return 0
-    local file="$OUT/extension_clips.txt" id
-    if [[ ! -f "$file" ]]; then
-        query --profile "$PV_PROFILE" clips kubric_synthetic calib_f3_extra \
-            | sed -n "1,${EXTENSION_LIMIT}p" >"$file.tmp" \
-            || die "cannot list the kubric_synthetic calib_f3_extra clips"
-        mv "$file.tmp" "$file"
-    fi
-    EXTENSION_ARGS=("${EXTENSION[@]}")
-    while IFS= read -r id; do
-        [[ -z "$id" ]] || EXTENSION_ARGS+=(--clips "$id")
+    STORES=()
+    while read -r subset version; do
+        [[ -n "$subset" ]] || continue
+        sets=""
+        if [[ "$version" != - ]]; then
+            sets="--set dataset.version=$version"
+            STORES+=("$version")
+        fi
+        extension_args "$subset" "$sets"
+        EXTENSION_NAMES+=("$subset")
+        EXTENSION_SETS+=("$sets")
+        EXTENSION_ARGS+=("$ONE_EXTENSION")
     done <"$file"
 }
 
-# extract_extension [ARG...]: extract run on the extension unless the limit skips it.
+# extension_args SUBSET SETS: ONE_EXTENSION, the extract run arguments of one extension; with a
+# limit its first EXTENSION_LIMIT clips (listed once in extension_clips.SUBSET.txt), none with 0.
+extension_args() {
+    local subset="$1" file="$OUT/extension_clips.$1.txt" id sets=()
+    ONE_EXTENSION="--dataset kubric_synthetic --subset $subset"
+    [[ -n "$EXTENSION_LIMIT" ]] || return 0
+    if [[ "$EXTENSION_LIMIT" -eq 0 ]]; then
+        ONE_EXTENSION=""
+        return 0
+    fi
+    if [[ ! -f "$file" ]]; then
+        read -r -a sets <<<"$2"
+        query --profile "$PV_PROFILE" "${sets[@]}" clips kubric_synthetic "$subset" </dev/null \
+            | sed -n "1,${EXTENSION_LIMIT}p" >"$file.tmp" \
+            || die "cannot list the kubric_synthetic $subset clips ($2)"
+        mv "$file.tmp" "$file"
+    fi
+    while IFS= read -r id; do
+        [[ -z "$id" ]] || ONE_EXTENSION+=" --clips $id"
+    done <"$file"
+}
+
+# extract_extension [ARG...]: extract run on each extension the limit does not skip.
 extract_extension() {
-    [[ ${#EXTENSION_ARGS[@]} -eq 0 ]] || call 1 -- extract run "$@" "${EXTENSION_ARGS[@]}"
+    local i sets words
+    for i in "${!EXTENSION_ARGS[@]}"; do
+        [[ -n "${EXTENSION_ARGS[i]}" ]] || continue
+        read -r -a sets <<<"${EXTENSION_SETS[i]}"
+        read -r -a words <<<"${EXTENSION_ARGS[i]}"
+        call 1 -- "${sets[@]}" extract run "$@" "${words[@]}"
+    done
 }
 
 step_1() {
@@ -294,13 +337,20 @@ step_5() {
         | note_block "Development metric ($run)"
     note "devscore.json sha256 $DEVSCORE_SHA; calibration.json (full calib fit) sha256" \
         "$CALIBRATION_SHA; error profile sha256 ${PROFILE_SHA:-?}"
+    local version
+    for version in "${STORES[@]}"; do
+        local plan="$DATA/synthetic/$version/plan.json"
+        note "extension store $version: plan.json sha256" \
+            "$( [[ -f "$plan" ]] && sha_of "$plan" || echo "missing ($plan)")"
+    done
 }
 
 check_doctor
 calib_clips
 extension_clips
 [[ -z "$CLIPS_FILE" ]] || note "rehearsal on $(grep -c . "$OUT/calib_clips.txt") calib clips of" \
-    "$CLIPS_FILE: steps 4-5 pass --clips, so they drop the calib_f3_extra extension (R3b)"
+    "$CLIPS_FILE: steps 4-5 pass --clips, so they drop the ${EXTENSION_NAMES[*]:-no}" \
+    "extension(s) (R3b)"
 for ((n = FROM; n <= TO; n++)); do
     case "$n" in
         1) begin 1 extract ;;

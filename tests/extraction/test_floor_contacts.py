@@ -1,6 +1,6 @@
-"""Moving ``pixel_floor``, ``noise_scale``, ``NoiseScale`` and
-``QUANTIZATION`` into ``physics/tracks.py`` does not move any contacts/kinematic table; the
-goldens were written by 10e37ff with ``kinematic_golden_case.py``."""
+"""Moving ``pixel_floor``, ``noise_scale``, ``NoiseScale`` and ``QUANTIZATION`` into
+``physics/tracks.py`` does not move any contacts/kinematic table; the goldens were written by
+10e37ff with ``kinematic_golden_case.py``."""
 
 from __future__ import annotations
 

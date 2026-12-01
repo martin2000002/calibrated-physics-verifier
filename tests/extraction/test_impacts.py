@@ -316,7 +316,7 @@ def test_the_provider_declares_camera_and_kinematics_and_no_profile() -> None:
     assert KinematicContacts.version == "1"
 
 
-def test_l4_an_event_whose_partner_is_consumed_chooses_again() -> None:
+def test_an_event_whose_partner_is_consumed_chooses_again() -> None:
     """ball_i and ball_j collide (the strongest pair); ball_k, kicked at the same instant, would
     pair with ball_j (opposite impulse, touching image box, 0.6 m behind it), but ball_j is
     consumed, so ball_k falls back to the environment instead of being dropped."""

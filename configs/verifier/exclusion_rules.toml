@@ -33,6 +33,9 @@ tpr_ci = 0.95                         # exclude when the high of the CI of TPR(b
 bootstrap_n = 2000                    # paired scene bootstrap of the TPR difference
 bootstrap_seed = 20261019
 
+# The second run's fallback reads 1.5 at the upper bound instead: bound = "upper"
+# with max_fpr_upper = 0.20 excludes when the worst CP high exceeds it (the evidence keeps what the
+# CP low would decide). Without the two keys the rule, its evidence and rules_sha256 are as before.
 [exclusion_rules.real]                # 1.5: exclude when the worst CP low of the real FPR > 0.10
 datasets = ["physics_iq", "pisa_real"]
 max_fpr_lower = 0.10

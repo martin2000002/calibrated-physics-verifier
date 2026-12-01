@@ -1,4 +1,4 @@
-"""AC13: the analytic fixture clip through the oracle and the nine real checks."""
+"""The analytic fixture clip through the oracle and the nine real checks."""
 
 from __future__ import annotations
 

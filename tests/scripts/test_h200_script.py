@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 from shell_sandbox import Sandbox, executable
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts" / "h200"
 SCRIPT_NAMES = ("_common.sh", "setup_cuda.sh", "run_timing.sh")
 TOOLS = (
     "bash", "basename", "cat", "dirname", "grep", "head", "ln", "mkdir", "mktemp", "mv", "nproc",
@@ -111,7 +110,7 @@ def test_refuses_without_a_usable_gpu_before_uv(
     sandbox.install(nvidia_smi=nvidia_smi)
     result = sandbox.run(script, **env)
     assert result.returncode == 2
-    assert ("H200" in result.stderr) or ("PHYSVERIFY_TIMING_THREADS" in result.stderr)
+    assert "H200" in result.stderr or "PHYSVERIFY_TIMING_THREADS" in result.stderr
     assert sandbox.uv_calls() == []
 
 

@@ -280,8 +280,8 @@ def test_bootstrap_zero_is_refused() -> None:
 
 
 def test_folds_without_a_sigma_factor_are_counted() -> None:
-    """A fold whose training lacks min_sigma_pairs informative pairs has no factor
-    (its subjects abstain); the count is reported per check."""
+    """A fold whose training lacks min_sigma_pairs informative pairs has no factor (its
+    subjects abstain); the count is reported per check."""
     oracle, base = levels()
     data = LevelData(base.level, base.rows, base.results, _pairs(base))
     found = compute((oracle, data), CHECKS, fit_meta(), CONFIG, family_of).report

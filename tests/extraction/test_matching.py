@@ -1,4 +1,4 @@
-"""AC3: identity matching, truth re-expressed in perceived ids, and the conditional scale fit."""
+"""Identity matching, truth re-expressed in perceived ids, and the conditional scale fit."""
 
 from __future__ import annotations
 

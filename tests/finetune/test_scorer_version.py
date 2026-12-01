@@ -1,5 +1,5 @@
-"""Rule 1.1-v2 changed what a calibrated score means: weight-0 checks no longer vote, so a clip
-decided only by them abstains, and scores sealed by the previous scorer version are rescored."""
+"""Weight-0 checks do not vote in a calibrated score, so a clip decided only by them abstains, and
+scores sealed by an earlier scorer version are rescored."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ Result = Callable[..., CheckResult]
 Score = Callable[..., CandidateScore]
 PROMPT = "fall-0001"
 PREVIOUS_VERSION = "2"
-"""The version that sealed scores under rule 1.1 (weight-0 checks voted)."""
+"""An earlier scorer version, under which weight-0 checks voted."""
 
 
 def _weightless_r1_artifact(settings: Settings) -> None:
