@@ -5,7 +5,7 @@ Each configured prompt is one clip. A call generates it once per batch size B an
 ``first_step_s``, ``step_s``, ``decode_s``, ``cpu_s`` and ``cuda_peak_mb``. The B = 1 video is
 written as an mp4 into the ``local_video`` subset, whose manifest is rewritten after every video,
 so the extraction and verification targets time exactly these clips. Running out of memory at
-B > 1 drops that batch size for the rest of the run (noted in ``describe``); at B = 1 it fails.
+B > 1 drops that batch size for the rest of the run (noted in ``describe``), but at B = 1 it fails.
 """
 
 from __future__ import annotations
@@ -172,7 +172,7 @@ class Wan21Generate(TargetHooks):
     def _attempt(
         self, prompt: PromptSpec, seed: int, batch_size: int, ctx: TimingContext
     ) -> tuple[dict[str, float], NDArray[Any]] | None:
-        """One generation; None when a batch size above 1 runs out of memory (then dropped)."""
+        """One generation, or None when a batch size above 1 runs out of memory (then dropped)."""
         try:
             return self._generate(prompt, seed, batch_size, ctx)
         except Exception as exc:

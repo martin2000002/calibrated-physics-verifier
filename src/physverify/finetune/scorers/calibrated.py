@@ -1,8 +1,8 @@
 """Calibrated score: a thin wrapper over the calibration chain's ``score_clip``.
 
-No score formula lives here; the calibration's clip score maps one to one onto
-``AggregateScore``. ``k_sigma`` is not passed: ``score_clip`` uses the one the stratum was fitted
-with. The stratum is opened through ``_calibrated_gate``."""
+No score formula lives here, since the calibration's clip score maps one to one onto
+``AggregateScore``. ``k_sigma`` is not passed because ``score_clip`` uses the one the stratum was
+fitted with. The stratum is opened through ``_calibrated_gate``."""
 
 from __future__ import annotations
 

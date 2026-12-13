@@ -1,7 +1,7 @@
 """What the reference VLM and the verifier catch together and apart, on the paired items.
 
 A system flags an item when it predicts implausible. The verifier's flags come from the
-``as_plausible`` view (an undecided clip never flags: no evidence, no vote) and its decided
+``as_plausible`` view (an undecided clip has no evidence, so it never flags) and its decided
 items from the ``decided_only`` view, so both reuse the undecided policy and its cut. The
 OR-combination flags an item when either system does. Coverage is the fraction of human
 implausible items flagged, precision the fraction of flagged items that are human implausible.

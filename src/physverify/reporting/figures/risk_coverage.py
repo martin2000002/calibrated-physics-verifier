@@ -57,7 +57,7 @@ class Gap:
 
 @dataclass(frozen=True)
 class Marker:
-    """A reported point of the calibrated curve; ``label`` is the text key of its legend entry."""
+    """A reported point of the calibrated curve. ``label`` is the text key of its legend entry."""
 
     label: str
     found: Operating | Gap
@@ -109,7 +109,7 @@ def _risk(point: PointRow) -> Value:
 
 def calibration_marker(record: CurveRecord, ci: float) -> Marker:
     """The calibrated curve's row at k* of calibration (``k_star_from_calib``). Calibration and
-    the curve sweep the same k grid (``selective_risk.tables._grid``), so the match is exact; a
+    the curve sweep the same k grid (``selective_risk.tables._grid``), so the match is exact. A
     k* off the curve is summed from the per-check rows at k* instead."""
     k = record.k_star_from_calib
     if k is None:
@@ -122,8 +122,8 @@ def calibration_marker(record: CurveRecord, ci: float) -> Marker:
 
 
 def configured_marker(record: CurveRecord, ci: float) -> Marker:
-    """The calibrated table at the configured k, which is not on the k grid: summed from the
-    per-check rows, never interpolated between grid rows."""
+    """The calibrated table at the configured k, which is not on the k grid. It is summed from
+    the per-check rows instead of interpolated between grid rows."""
     counted = summed(record, CONFIGURED_K)
     return Marker(CONFIGURED, Gap(NOT_EXACT) if counted is None else _counted_point(counted, ci))
 
@@ -146,7 +146,7 @@ def summed(record: CurveRecord, name: str) -> Counted | None:
 
     Those rows split the curve's cases by check and use the same table (``curve_parts``,
     ``compare_tables``), and a case's decision depends on nothing else, so their counts add up
-    to the aggregate's; the errors come back exactly from ``risk`` = errors / decided. None when
+    to the aggregate's. The errors come back exactly from ``risk`` = errors / decided. None when
     a check has no such row, the rows hold different k or other cases than the curve, or a risk
     is no count's ratio."""
     rows = _covering_rows(record, name)
@@ -169,7 +169,7 @@ def _covering_rows(record: CurveRecord, name: str) -> list[PointRow] | None:
 
 
 def _errors(row: PointRow) -> int | None:
-    """The error count behind ``risk`` = errors / decided; None when no count gives it back."""
+    """The error count behind ``risk`` = errors / decided (None when no count gives it back)."""
     if not row.decided:
         return 0
     if not math.isfinite(row.risk):
@@ -240,7 +240,7 @@ def _band(ax: Axes, curve: Swept, label: str) -> None:
 
 
 def _markers(ax: Axes, markers: Sequence[Marker], text: Text) -> None:
-    """Each point drawn with its legend entry; a point not drawn gets an entry naming why."""
+    """Each point drawn with its legend entry. A point not drawn gets an entry that says why."""
     for index, marker in enumerate(markers):
         found = marker.found
         if isinstance(found, Gap):

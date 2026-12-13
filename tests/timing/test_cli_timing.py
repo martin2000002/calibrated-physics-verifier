@@ -1,6 +1,6 @@
 """``physverify timing`` end to end over fake targets, a fake dataset and a fake CUDA probe.
 
-The numbers the fakes return are scripted; nothing here times real work.
+The numbers the fakes return are scripted, so nothing here times real work.
 """
 
 from __future__ import annotations

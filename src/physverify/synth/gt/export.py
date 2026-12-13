@@ -81,7 +81,7 @@ def clean_restitution(
     store: DatasetStore, variant: VariantPlan, ds: DatasetSettings
 ) -> dict[str, float]:
     """Restitution of each sphere's first floor bounce in the unperturbed simulation of the scene
-    (NaN without a bounce); it checks that the simulator adds no energy (e <= 1)."""
+    (NaN without a bounce). It checks that the simulator adds no energy (e <= 1)."""
     if not store.is_done(Step.SIMULATE, variant.scene_id):
         return {}
     scene, states, contacts = load_simulation(store, variant.scene_id, variant.clip_id, ds)
@@ -102,8 +102,8 @@ def clean_restitution(
 
 
 def restitution_meta(e_clean: dict[str, float]) -> dict[str, Any]:
-    """Unclamped ``e_clean`` plus the spheres whose clean bounce gained energy (e > 1): a
-    simulator artifact measured on the clean clip, cause not verified."""
+    """Unclamped ``e_clean`` plus the spheres whose clean bounce gained energy (e > 1). This is
+    a simulator artifact measured on the clean clip, and its cause is not verified."""
     gains = sorted(k for k, e in e_clean.items() if math.isfinite(e) and e > 1.0)
     return {"e_clean": e_clean, "e_clean_above_one": gains}
 
@@ -180,8 +180,8 @@ def content_sha256(path: Path) -> str:
 
 
 def gt_version(version: str, scene: SceneSpec, record: PerturbationRecord, clip_dir: Path) -> str:
-    """Hash of the spec, the final record and the content of every exported ground-truth file:
-    any change in the truth a consumer reads changes it."""
+    """Hash of the spec, the final record and the content of every exported ground-truth file,
+    so any change in the truth a consumer reads changes it."""
     return params_hash(
         {
             "version": version,

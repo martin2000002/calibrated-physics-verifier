@@ -1,8 +1,8 @@
 """Contract of a clip scorer: verifier results of one candidate -> one score in [0, 1].
 
-A higher score is more physically consistent; an abstention is ``score = None``. ``only`` restricts
-the score to a set of checks, so two candidates of one prompt are compared on the checks decided
-in both and abstaining never pays.
+A higher score is more physically consistent, and an abstention is ``score = None``. ``only``
+restricts the score to a set of checks, so two candidates of one prompt are compared on the checks
+decided in both and a candidate gains nothing by abstaining.
 """
 
 from __future__ import annotations

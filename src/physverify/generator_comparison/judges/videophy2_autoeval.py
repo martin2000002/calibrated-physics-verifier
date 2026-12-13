@@ -2,7 +2,7 @@
 
 The pinned ``VIDEOPHY2/inference.py`` reads a CSV (``videopath``, ``caption``) and writes it back
 with an added ``score`` column and pandas' unnamed index column. Its parser falls back to 0 when
-the answer is not 1..5, so 0 is a parse failure, never a point on the scale.
+the answer is not 1..5, so 0 means a parse failure and not a point on the scale.
 """
 
 from __future__ import annotations

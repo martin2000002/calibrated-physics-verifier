@@ -152,7 +152,7 @@ def _take(items: list[Expanded], n: int, family: str, what: str) -> list[Expande
 def split_family(
     family: FamilySpec, cfg: PromptSetSettings, quotas: Mapping[PromptSplit, int]
 ) -> list[PromptRecord]:
-    """Holdout templates feed only ``eval``; the seen ones fill ``eval``, ``dev``, ``train`` in
+    """Holdout templates feed only ``eval``. The seen ones fill ``eval``, ``dev``, ``train`` in
     that order from one seeded permutation. The first ``val_fraction`` of train is ``val``."""
     items = expand(family, cfg.slots)
     rng = family_rng(cfg.seed, family.name)
@@ -226,7 +226,7 @@ def seen_items(family: FamilySpec, slots: Mapping[str, Sequence[str]]) -> list[E
 
 def extra_records(cfg: PromptSetSettings) -> list[PromptRecord]:
     """The ``extra_train`` prompts: per family, the first ``n`` of its seen-template expansion
-    permuted by ``family_rng(seed, family)``, in that order, tagged and never ``val``."""
+    permuted by ``family_rng(seed, family)``, in that order. They are tagged and never ``val``."""
     extra = cfg.extra_train
     if extra is None:
         return []
@@ -240,7 +240,7 @@ def extra_records(cfg: PromptSetSettings) -> list[PromptRecord]:
 
 def check_extra(cfg: PromptSetSettings, extras: Sequence[PromptRecord]) -> None:
     """No extra prompt comes from a holdout template or lies in the base universe (every
-    expansion of the set's templates and its fixed prompts); counts only, never a text."""
+    expansion of the set's templates and its fixed prompts). Errors give counts, not texts."""
     families = [] if cfg.extra_train is None else cfg.extra_train.families
     holdout = {t.id for family in families for t in family.templates if t.holdout}
     if any(record.template_id in holdout for record in extras):

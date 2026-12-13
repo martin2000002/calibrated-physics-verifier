@@ -20,11 +20,11 @@ class TargetHooks:
         return None
 
     def own_clips(self, ctx: TimingContext) -> Sequence[ClipManifest] | None:
-        """Clips the target brings itself; None means the command-line selection."""
+        """Clips the target brings itself (None means the command-line selection)."""
         return None
 
     def prepare(self, clips: Sequence[ClipManifest], ctx: TimingContext) -> Mapping[str, float]:
-        """Untimed-by-call setup, once per run; returns setup measures (e.g. a model load)."""
+        """Setup outside the calls, once per run; returns setup measures (e.g. a model load)."""
         return {}
 
     def describe(self, ctx: TimingContext) -> Mapping[str, str]:

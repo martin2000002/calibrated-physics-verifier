@@ -25,7 +25,7 @@ CHANCE = 0.5
 
 
 class Output(StrEnum):
-    """A run output; the value is its key in ``run/state.env`` (``CURVE`` is found under runs/)."""
+    """A run output. Its value is its key in ``run/state.env`` (``CURVE`` is found under runs/)."""
 
     KUBRIC_EVAL = "KUBRIC_EVAL"
     REAL_EVAL = "REAL_EVAL"
@@ -36,7 +36,7 @@ class Output(StrEnum):
 
 @dataclass(frozen=True)
 class Value:
-    """A plotted value and its interval; None where the record has none."""
+    """A plotted value and its interval (None where the record has none)."""
 
     value: float | None
     low: float | None = None
@@ -53,18 +53,18 @@ class Value:
 
 
 class NoDataError(PhysverifyError):
-    """The records hold nothing the figure can draw; the message says why."""
+    """The records hold nothing the figure can draw. The message says why."""
 
 
 class MalformedInputError(PhysverifyError):
-    """A run output exists but cannot be read or validated; the message names it and says why."""
+    """A run output exists but cannot be read or validated. The message names it and says why."""
 
 
 class Figure[T](Protocol):
     """Registered by ``name`` (also the file name). ``texts`` holds the English default of every
     string it draws. ``data`` reduces the parsed outputs that ``records`` holds (each is read once
-    per render) and raises NoDataError when they hold nothing to draw; ``draw`` only lays the data
-    out."""
+    per render) and raises NoDataError when they hold nothing to draw. ``draw`` only lays the
+    data out."""
 
     name: ClassVar[str]
     inputs: ClassVar[tuple[Output, ...]]

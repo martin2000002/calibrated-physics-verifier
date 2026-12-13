@@ -3,7 +3,7 @@
 The check rows are the verifier's own table rows (``CandidateScore.per_check``) plus, per check,
 the abstain reasons, threshold and frame span of its results and whether the active rule decided
 it. The clip block is the active rule's score S with its sigma and coverage. A rule that is not
-calibrated is labelled as such everywhere: its S is not a calibrated verdict.
+calibrated is labelled as such everywhere, because its S is not a calibrated verdict.
 """
 
 from __future__ import annotations

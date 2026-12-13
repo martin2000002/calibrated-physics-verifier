@@ -63,8 +63,8 @@ def test_one_environment_impact_at_the_right_time(e: float, beta: float, pitch: 
 
 
 def test_the_record_is_one_point_on_the_surfaces_with_unknown_confidence() -> None:
-    """point_distances is an explicit zero, never None; the point is the ball's lowest
-    point at the impact, i.e. the true contact point."""
+    """point_distances is an explicit zero instead of None, and the point is the ball's lowest point
+    at the impact (the true contact point)."""
     case = sc.bounce(impact_frame=15.3, pitch_deg=25.0)
     (record,) = kinematic(cs.kinematic_table(case))
     assert record.manifold is ManifoldKind.POINT and record.points.shape == (1, 3)

@@ -1,7 +1,7 @@
 """The checks receive the camera the states were lifted with.
 
-Perceived: the CAMERA output of the same plan that produced KINEMATICS, loaded from the cache
-(never computed: the lock refuses heavy stages); with LIFT ground truth and CAMERA perceived there
+Perceived: the CAMERA output of the same plan that produced KINEMATICS, loaded from the cache (never
+computed, because the lock refuses heavy stages). With LIFT ground truth and CAMERA perceived there
 is no such camera. Oracle: the dataset's camera at the native resolution.
 """
 

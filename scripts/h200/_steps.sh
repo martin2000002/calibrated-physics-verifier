@@ -1,11 +1,11 @@
-# Step bookkeeping of the H200 runners (steps.tsv, state.env, notes, summary, logged calls);
-# sourced after _common.sh, never executed.
+# Step bookkeeping of the H200 runners (steps.tsv, state.env, notes, summary, logged calls).
+# This file is sourced after _common.sh and never executed.
 #
 # The caller sets LOGS, STATE, STEPS, NOTES and SUMMARY, the summary's SUMMARY_TITLE and
 # SUMMARY_INFO line, and PY, PV_DEVICE and THREADS for pv (DOCTOR before doctor_value). _common.sh
 # sets PV_PROFILE to precise and ignores an exported one (run_human_agreement.sh always runs
 # precise); a caller changes it after sourcing. require_completed reads STEP_SAVES (step -> keys).
-# The runners call the checkout through the interpreter $PY, never through uv.
+# The runners call the checkout through the interpreter $PY and not through uv.
 
 PV_RUNNER=py
 
@@ -24,8 +24,8 @@ fq() {
     h200_py freeze_query.py "$@"
 }
 
-# copy_once FILE TARGET: FILE copied to TARGET unless TARGET already holds it; a different TARGET
-# stops the step (a frozen directory adopts its artifacts once and never mixes them).
+# copy_once FILE TARGET: FILE copied to TARGET unless TARGET already holds it. A different TARGET
+# stops the step, because a frozen directory adopts its artifacts once and never mixes them.
 copy_once() {
     if [[ -f "$2" ]]; then
         cmp -s "$1" "$2" || stop "$2 differs from $1: a frozen artifact is never replaced"
@@ -161,8 +161,8 @@ printed() {
     printf '%s\n' "$path"
 }
 
-# evaluation_of LOG: the evaluation.json calibrate evaluate printed in LOG; a skipped real dataset
-# stops the step (a look judges every set it names).
+# evaluation_of LOG: the evaluation.json calibrate evaluate printed in LOG. A skipped real dataset
+# stops the step, because a look judges every set it names.
 evaluation_of() {
     if grep -q '^real dataset .* skipped' "$1"; then
         stop "a real dataset was skipped (see $1)"
@@ -180,7 +180,7 @@ run_of() {
 
 # extract_shards SHARDS_VAR THREADS_VAR STEM CLIPS_FILE DATASET SUBSET: as many round-robin
 # --no-lock shards of CLIPS_FILE as the variable SHARDS_VAR says, under nice, that warm the cache
-# before the full pass (the cache writes are atomic); like it, they tolerate exit 1 only. Each
+# before the full pass (the cache writes are atomic) and, like it, tolerate exit 1 only. Each
 # shard has THREADS_VAR runtime.threads [THREADS / shards] and its log in $LOGS/STEM-<i>.log.
 extract_shards() {
     local shards="${!1:-}" i id log pids=() logs=() clips=()

@@ -2,7 +2,7 @@
 #   cp scripts/h200/env.example.sh "$PHYSVERIFY_H200_ROOT/env.sh"
 # run_kubric.sh, run_demo.sh, run_generator_comparison.sh, setup_autoeval.sh, smoke_autoeval.sh,
 # run_perception_iteration.sh, run_freeze.sh, run_final.sh and run_human_agreement.sh source it
-# (source_h200_env in _common.sh); source it by hand before the other scripts. Every path derives
+# (source_h200_env in _common.sh). Source it by hand before the other scripts. Every path derives
 # from the directory the file sits in, so the copy needs no editing.
 H200_ENV_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export PHYSVERIFY_H200_ROOT="$H200_ENV_ROOT"

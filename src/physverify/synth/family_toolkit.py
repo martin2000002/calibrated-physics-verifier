@@ -189,8 +189,8 @@ def box_envelope(obj: ObjectSpec) -> Vec:
 
 
 def sphere_path(p0: ArrayLike, v0: ArrayLike, g: ArrayLike, radius: float, times: ArrayLike) -> Vec:
-    """Ballistic centres with z clamped at the resting height: the horizontal motion is kept after
-    landing, an upper bound on where a bouncing or rolling ball can be during the clip."""
+    """Ballistic centres with z clamped at the resting height. The horizontal motion is kept after
+    landing, so the path bounds where a bouncing or rolling ball can be during the clip."""
     t = np.asarray(times, dtype=np.float64)[:, None]
     path: Vec = np.asarray(p0, dtype=np.float64) + np.asarray(v0) * t + 0.5 * np.asarray(g) * t**2
     path[:, 2] = np.maximum(path[:, 2], radius)

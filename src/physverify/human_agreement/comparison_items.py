@@ -63,8 +63,8 @@ def implausible(raw: float, cut: float) -> bool | None:
 
 
 def unverified(clip_id: str) -> Decision:
-    """A clip the pipeline failed on: an abstention for ``check_error``, never left out, so the
-    as_plausible policy counts it as plausible like any other undecided clip."""
+    """A clip the pipeline failed on. It is an abstention for ``check_error`` and is never left
+    out, so the as_plausible policy counts it as plausible like any other undecided clip."""
     return Decision(clip_id, ClipDecision.ABSTAIN, math.nan, None, (ERROR_REASON,))
 
 

@@ -1,4 +1,4 @@
-"""The one pinhole FOV <-> focal conversion."""
+"""The shared pinhole FOV <-> focal conversion."""
 
 from __future__ import annotations
 

@@ -39,9 +39,9 @@ FILE_ONLY_KEYS = (
     ("calibration", "development_sets"),
     ("sealed_legacy", "versions"),
 )
-"""(section, key) pairs only ``configs/**/*.toml`` declare: from ``local.toml``, the environment or
-``--set`` they would lift a seal that the committed files keep. ``[sealed] ledger`` stays
-overridable: a dry run writes its own ledger, and a look still needs PHYSVERIFY_UNSEAL."""
+"""(section, key) pairs that only ``configs/**/*.toml`` declare, because from ``local.toml``, the
+environment or ``--set`` they would lift a seal that the committed files keep. ``[sealed] ledger``
+stays overridable (a dry run writes its own ledger, and a look still needs PHYSVERIFY_UNSEAL)."""
 
 Table = dict[str, Any]
 
@@ -85,7 +85,7 @@ def load_settings(
 
 
 def read_config_files(config_dir: Path) -> tuple[Table, list[str]]:
-    """Merge ``**/*.toml`` (not the root's ``local*.toml``); a table repeated across files is an
+    """Merge ``**/*.toml`` (not the root's ``local*.toml``). A table repeated across files is an
     error."""
     merged: Table = {}
     owner: dict[str, str] = {}

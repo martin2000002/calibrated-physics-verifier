@@ -36,8 +36,8 @@ FACTOR_KEY = "factor"
 ORACLE_REASON = "oracle: exact inputs, sigma 0, not recalibrated"
 FEW_PAIRS = "fewer than min_sigma_pairs (oracle, perceived) pairs: error not measured"
 EntryKey = tuple[str, str, str]
-# A median of |z| over fewer pairs is no scale: a bootstrap replica or a cross-fitting fold with
-# fewer informative pairs is skipped, as a factor <= 0 already was.
+# A median of |z| over fewer pairs is not a usable scale, so a bootstrap replica or a cross-fitting
+# fold with fewer informative pairs is skipped (as a factor <= 0 already was).
 MIN_FACTOR_PAIRS = 2
 
 
@@ -100,7 +100,7 @@ def usable(pairs: Sequence[SigmaPair]) -> tuple[SigmaPair, ...]:
 
 
 def informative(pairs: Sequence[SigmaPair]) -> tuple[SigmaPair, ...]:
-    """Pairs with a nonzero magnitude on some side: a 0-against-0 pair has Delta = 0 for any
+    """Pairs with a nonzero magnitude on some side. A 0-against-0 pair has Delta = 0 for any
     chain error, so it says nothing about the scale of that error."""
     return tuple(p for p in pairs if is_informative(p))
 

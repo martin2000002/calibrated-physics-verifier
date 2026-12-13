@@ -92,7 +92,7 @@ class ComparisonMetrics(FrozenModel):
 
     @property
     def primary(self) -> ViewBlock:
-        """The primary policy's view of the aggregate group: the one the verdict tests."""
+        """The primary policy's view of the aggregate group (the one the verdict tests)."""
         return self.groups[self.h2_group][self.primary_policy]
 
     def to_json(self) -> str:

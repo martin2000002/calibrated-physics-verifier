@@ -1,4 +1,4 @@
-"""``expect_params``: the one narrowing of a plugin's params, shared by providers and families."""
+"""``expect_params``: the shared narrowing of a plugin's params, used by providers and families."""
 
 from __future__ import annotations
 

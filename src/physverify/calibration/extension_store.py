@@ -2,7 +2,7 @@
 and the extension stores (``calibration.extension_stores``), other rendered versions of the
 calibration dataset.
 
-A store's checks run on its own manifests, with its own cache identity; its reports and sigma
+A store's checks run on its own manifests, with its own cache identity. Its reports and sigma
 pairs are then relabelled ``<version>/<id>``, so its clip and scene ids never collide with the
 base's and a relabelled manifest never reaches a dataset source.
 """
@@ -67,8 +67,8 @@ def relabelled(version: str, report: VerificationReport) -> VerificationReport:
 
 
 def applicable(source: DatasetSource, settings: CalibrationSettings) -> tuple[ExtensionStore, ...]:
-    """The stores a calibration on ``source`` reads: those of the calibration dataset, never of a
-    development set."""
+    """The stores a calibration on ``source`` reads. These are the stores of the calibration
+    dataset and never those of a development set."""
     if source.name != settings.dataset or is_development(source, settings):
         return ()
     return settings.extension_stores
@@ -163,8 +163,8 @@ def calib_meta(
 def superseded_names(
     scoped: Mapping[str, Sequence[str]], stores: Sequence[ExtensionStore]
 ) -> frozenset[str]:
-    """The ``checks_only`` subsets (name -> checks) whose checks are all exclusive to ``stores``:
-    the stores fit them. A subset with only some exclusive checks is refused."""
+    """The ``checks_only`` subsets (name -> checks) whose checks are all exclusive to ``stores``,
+    which fit them instead. A subset with only some exclusive checks is refused."""
     exclusive = {c for s in stores if s.exclusive for c in s.checks_only}
     found: set[str] = set()
     for name, checks in scoped.items():
@@ -238,7 +238,7 @@ def _require_own_identity(source: DatasetSource, parts: Sequence[StorePart]) -> 
 
 
 def _require_loaded(reports: Reports, part: StorePart) -> None:
-    """A store clip without inputs would leave its checks without it, silently."""
+    """A store clip without inputs would silently leave its checks without it."""
     store = part.store
     for level, report in sorted(reports.by_level.items()):
         lost = unloaded(report, {c.clip_id for c in part.raw})

@@ -1,6 +1,6 @@
 """The current values of every pre-registered generator-comparison field
 (``prereg.PREREGISTERED_FIELDS``), from the configuration, the campaign store and the files they
-name. Nothing here decides; ``prereg`` does."""
+name. Nothing here decides (``prereg`` does)."""
 
 from __future__ import annotations
 
@@ -109,8 +109,8 @@ def calibration_dataset(path: Path) -> dict[str, Any] | None:
 
 
 def contaminated(dataset: Mapping[str, Any] | None) -> bool | None:
-    """Calibrated on our own videos or outside the calibration split; None when the calibration
-    dataset is unknown (missing or unreadable artefact), never assumed clean."""
+    """Calibrated on our own videos or outside the calibration split. None when the calibration
+    dataset is unknown (missing or unreadable artefact), since it is never assumed clean."""
     if dataset is None:
         return None
     return dataset.get("name") == CONTAMINATED_DATASET or dataset.get("split") != CALIB_SPLIT
@@ -119,7 +119,7 @@ def contaminated(dataset: Mapping[str, Any] | None) -> bool | None:
 def derive_margins(
     rows: Sequence[Mapping[str, str]], columns: Mapping[str, str], cfg: ComparisonSettings
 ) -> dict[str, MarginDerivation]:
-    """Recomputed from the published table; a value other than ``[h3]``'s stops the freeze."""
+    """Recomputed from the published table. A value other than ``[h3]``'s stops the freeze."""
     derived = {
         task: margin(rows, columns[task], cfg.generator_column, cfg.margin_min_generator_n)
         for task in TASKS

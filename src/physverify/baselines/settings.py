@@ -55,9 +55,9 @@ class NullSpec(FrozenModel):
     the real development sets ``null_datasets`` and the calibration set's (``real_clean``)."""
     null_datasets: tuple[str, ...] = ()
     null_combine: NullCombine = POOLED
-    """``strictest``: the largest per-set cut, so no null set has more than ``clean_fpr`` of its
-    clips above it; a real null takes nothing else. ``pooled`` (one cut over every value) is left
-    for the calibration null, whose one set makes the two the same."""
+    """``strictest`` is the largest per-set cut, so no null set has more than ``clean_fpr`` of its
+    clips above it, and a real null takes only this one. ``pooled`` (one cut over every value) is
+    left for the calibration null, which has a single set, so there the two are the same."""
     null_min_scored: int = Field(0, ge=0)
     """The clips with a B1 value each null set needs; fewer stops the cut."""
 
@@ -82,7 +82,7 @@ class NullSpec(FrozenModel):
 class ControlReading(NullSpec):
     """B1 and u_B1 under the first run's configuration, computed in the same call as the
     configured ones: its ``vote``, its null, and the exclusion record read at its
-    preregistered bounds. Described beside the configured reading, never chosen over it."""
+    preregistered bounds. It is described beside the configured reading and never chosen over it."""
 
     vote: VoteAt
 
@@ -100,8 +100,8 @@ class VlmComparisonSettings(NullSpec):
     """The first run's configuration (``[vlm_comparison.v3]``); None: no control column."""
     part2_required: tuple[str, ...] = ()
     """The real sets Part 2 needs, each a ``real`` set of ``sets`` and none a null set (u_B1 is
-    set on those, so they are in-sample and never judged): without one of them Part 2 is not
-    evaluable. Empty: every real set the comparison reads outside the null."""
+    set on the null sets, so they are in-sample and never judged). Without one of them Part 2 is
+    not evaluable. Empty means every real set the comparison reads outside the null."""
 
     @model_validator(mode="after")
     def _part2_requires_real_sets(self) -> VlmComparisonSettings:

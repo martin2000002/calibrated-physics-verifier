@@ -19,8 +19,8 @@ code). allowed.tsv lines:
 
 With --sort-imports, each run of consecutive import statements and each import's names are
 sorted on both sides, so the reordering a linter makes after a rename does not count.
-With --strip-bare-strings, every string-constant statement is removed on both sides, attribute
-docstrings included, not only the docstrings of modules, classes and functions.
+With --strip-bare-strings, every string-constant statement is removed on both sides: the
+docstrings of modules, classes and functions, and also attribute docstrings.
 
 Exit 0 when every paired module is equal, no module was added or deleted and every allowed.tsv
 line was applied at least once.

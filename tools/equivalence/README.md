@@ -32,7 +32,7 @@ pages by the old command names, so a renamed command's page is compared with its
 Intended behavior changes are recorded in `expected/`, one `.diff` file per change, cumulative from
 `9eb5888`: each holds the lines that change adds to `diff.txt` (the output of `diff -r left right`
 run inside `norm/`, so paths are relative). The harness sorts `diff.txt` and the concatenation of
-the selected files and passes only when they are equal line for line; any extra or missing line is
+the selected files and passes only when they are equal line for line. Any extra or missing line is
 written to `unexpected.txt`. By default every `expected/*.diff` is selected; `EQ_EXPECTED="a.diff
 b.diff"` selects only those names, and `EQ_EXPECTED=` (empty) expects identical outputs, as for
 `9eb5888 9eb5888`. To add one, run the harness, check that `unexpected.txt` holds only the new
@@ -47,8 +47,8 @@ lines of `diff.txt`) as a new file.
   `configs/studies/` (same tables, same `config_hash`). The flat files are
   `Only in left/repo/configs`, the subdirectories `Only in right/repo/configs`; `doctor`'s
   `source:` lines name the new paths; the `size fit` help names `configs/verifier/size_model.toml`.
-  An expected diff rather than a normalization: mapping old paths to new ones in the normalizer
-  would hide a file that moved to the wrong place. With no file of the same path on both sides,
+  It is an expected diff and not a normalization, because mapping old paths to new ones in the
+  normalizer would hide a file that moved to the wrong place. With no file of the same path on both sides,
   `diff -r` does not compare the moved files' lines, so from `9eb5888` the harness does not see a
   comment or blank-line change in a config file. A changed table or value still changes
   `config_hash`, which `doctor` prints on both sides, and `tests/contracts/test_config_splits.py`
@@ -91,7 +91,7 @@ Skipped, and why: `extract` with real providers, `diagnose`, `timing`, `demo`, `
 `dataset simulate/render` need torch weights, Docker/udocker or a GPU. `calibrate evaluate` and
 `agreement compare` are covered by their tests only through monkeypatched internals
 (`calibrate._raw_runner`, the agreement `world` fixture) that the refactor moves, so a scenario
-would test the harness, not the CLI.
+would test the harness instead of the CLI.
 
 The `scenario` dataset (`ScenesDataset` in `driver.py`) serves 14 analytic clips of
 `tests/checks/check_scenarios.py` (`SCENES`: contact, sinking and floating boxes, an overhang,
@@ -147,5 +147,5 @@ not in the AST, so comment-only changes are equal by construction.
 `tests/equivalence/test_ast_equal.py` pins these cases.
 
 The harness may need adapting when a later step changes `physverify.cli.main.build_app`, the
-commands registry location or the fixture modules' locations; adapt `driver.py`, never the
-scenario list's meaning.
+commands registry location or the fixture modules' locations. In that case adapt `driver.py`, and
+never change what the scenario list means.

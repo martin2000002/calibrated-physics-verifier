@@ -1,7 +1,7 @@
 """``physverify timing``: the per-clip cost harness.
 
-Only runs on the H200 (``--device cuda --profile precise``) are cost measurements; any other run is
-a harness check, and then no timing is printed to the terminal.
+Only runs on the H200 (``--device cuda --profile precise``) are cost measurements. Any other run
+is a harness check, and then no timing is printed to the terminal.
 """
 
 from __future__ import annotations

@@ -124,7 +124,7 @@ def fpr_summary(
 def off_target_rate(
     off: Sequence[CalibrationRow], rule: Rule, tau: float | None, settings: CalibrationSettings
 ) -> Rate:
-    """Several perturbed clips share a scene: the interval is clustered by scene."""
+    """Several perturbed clips share a scene, so the interval is clustered by scene."""
     flags = [(r.scene_id, fails(r, rule, tau)) for r in off]
     return clustered_rate(flags, settings.bootstrap, settings.seed, settings.ci)
 

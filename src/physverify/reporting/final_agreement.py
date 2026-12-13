@@ -37,7 +37,7 @@ class Item:
     verifier: bool
     """Flagged implausible by the verifier (an undecided item is not flagged)."""
     scoped: bool | None = None
-    """At least one active check decided; None when ``items.csv`` has no ``decided_checks``."""
+    """At least one active check decided (None when ``items.csv`` has no ``decided_checks``)."""
 
 
 @dataclass(frozen=True)
@@ -56,7 +56,7 @@ class Estimate:
 
 
 def read_items(path: Path) -> tuple[Item, ...]:
-    """Items with a VLM label; the comparison pairs only those."""
+    """Items with a VLM label, since the comparison pairs only those."""
     with path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     return tuple(

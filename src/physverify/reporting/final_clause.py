@@ -79,7 +79,7 @@ def clause_rows(
 
 
 def auroc_row(perceived: EvaluationStratum | None, c: Criteria, src: str) -> Row:
-    """The aggregate AUROC of the verifier's graded score B1, the one the hypothesis judges."""
+    """The aggregate AUROC of the verifier's graded score B1 (the score the hypothesis judges)."""
     text, threshold = "perceived: aggregate AUROC of B1", f">= {c.perceived_auroc}"
     found = None if perceived is None else perceived.auroc_graded
     if found is None or found.value is None:
@@ -89,7 +89,7 @@ def auroc_row(perceived: EvaluationStratum | None, c: Criteria, src: str) -> Row
 
 
 def auroc_s_row(perceived: EvaluationStratum | None, src: str) -> Row:
-    """The same AUROC of the calibrated score 1 - S, printed beside it and judged by none."""
+    """The same AUROC of the calibrated score 1 - S, printed beside it but judged by no rule."""
     text = "perceived: aggregate AUROC of 1 - S (descriptive)"
     found = None if perceived is None else perceived.auroc
     if found is None or found.value is None:
@@ -124,7 +124,7 @@ def _attribution_row(
     attribution_r3b: Loaded | None = None,
 ) -> Row:
     """With ``extension``, R3b's clause is the extension's, so its attribution is read from
-    ``attribution_r3b`` (the extension's) and never from the counted set's ``attribution``."""
+    ``attribution_r3b`` (the extension's) instead of the counted set's ``attribution``."""
     text = "every check failing the clause has a substitution attribution"
     if perceived is None or attribution is None:
         return missing("R1.attribution", text, "all failing checks", "attribution or stratum")

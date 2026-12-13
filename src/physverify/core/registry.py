@@ -1,8 +1,8 @@
-"""Plugin discovery: one file per plugin, a ``PLUGINS`` tuple, immutable registries.
+"""Plugin discovery, with one file per plugin, a ``PLUGINS`` tuple and immutable registries.
 
 ``discover`` imports every public module of a package (names starting with ``_`` are
 skipped), validates each class listed in ``PLUGINS`` against the protocols and returns a
-read-only mapping. Heavy libraries must be imported inside ``run()``, never at module level.
+read-only mapping. Heavy libraries must be imported inside ``run()`` and not at module level.
 """
 
 from __future__ import annotations
@@ -50,8 +50,8 @@ def plugin_modules(package: str) -> list[ModuleType]:
 
 
 def protocol_members(protocol: type) -> frozenset[str]:
-    """Attribute and method names a class must provide to satisfy ``protocol``; an attribute the
-    protocol gives a value is optional, its value being the default."""
+    """Attribute and method names a class must provide to satisfy ``protocol``. An attribute that
+    the protocol gives a value is optional, and that value is its default."""
     members: set[str] = set()
     for base in protocol.__mro__:
         if base is object or not getattr(base, "_is_protocol", False):
@@ -88,7 +88,7 @@ def discover(
 ) -> Registry[Any]:
     """Registry of every class listed in the ``PLUGINS`` tuples of ``package``.
 
-    A class must satisfy at least one of ``protocols``; ``validate`` may add checks and
+    A class must satisfy at least one of ``protocols``. ``validate`` may add checks and
     raise InvalidPluginError.
     """
     found: dict[str, Any] = {}

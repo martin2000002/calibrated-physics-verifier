@@ -101,7 +101,7 @@ def stratification(scene_ids: Iterable[str], family_of: FamilyOf) -> Stratificat
 
 
 def family_map(scene_ids: Iterable[str], family_of: FamilyOf) -> Families | None:
-    """None ("does not apply") when a scene has no family or there is a single family: a set
+    """None ("does not apply") when a scene has no family or there is a single family, so a set
     with only some scenes in families is not stratified halfway."""
     n_scenes, named = _named(scene_ids, family_of)
     return Families(named) if _applies(n_scenes, named) else None

@@ -25,7 +25,7 @@ class PromptSpec(FrozenModel):
 
 
 class GenerationSettings(FrozenModel):
-    """Generator call timed on the H200; must match what the fine-tuning cycles generate with."""
+    """Generator call timed on the H200. It must match what the fine-tuning cycles generate with."""
 
     model_ref: str = Field(min_length=1)
     revision: str = Field(pattern=r"^[0-9a-f]{40}$")

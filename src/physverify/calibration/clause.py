@@ -1,8 +1,8 @@
-"""Whether a check counts in n_met: the one rule of the dev score and of the held-out evaluation.
+"""Whether a check counts in n_met (the same rule for the dev score and the held-out evaluation).
 
 A check counts when it is monotone (``h1_pass``), its informedness J has J^lo > 0 and, where the
 scenes carry families, its stratified block meets too: stratified AUROC^lo > 0.5 in both readings
-and stratified J^lo > 0. Without families the stratified part does not apply. Pure, no I/O.
+and stratified J^lo > 0. Without families the stratified part does not apply. Pure (no I/O).
 """
 
 from __future__ import annotations

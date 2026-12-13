@@ -2,9 +2,9 @@
 
 The perceived inputs come from the normal extraction pipeline over the campaign's ``local_video``
 subset, whose manifest is rewritten first so every candidate is read under its record's
-``clip_id``; the checks and their verdicts from ``VerificationRunner``. Each candidate writes its
-check results and then its ``CandidateScore`` (the completion mark), so a rerun skips it unless
-the score is stale: another scorer stamp, or another candidate ``config_hash`` (or none recorded).
+``clip_id``. The checks and their verdicts come from ``VerificationRunner``. Each candidate writes
+its check results and then its ``CandidateScore`` (the completion mark), so a rerun skips it unless
+the score is stale (another scorer stamp, or another candidate ``config_hash``, or none recorded).
 Before any extraction ``CacheGuard`` checks that the stage cache holds no entry of another
 configuration under the same clip ids.
 """
@@ -52,7 +52,7 @@ def build_scorer(
     scorers: Mapping[str, type[AggregateScorer]],
     checks: Mapping[str, type[Check]],
 ) -> AggregateScorer:
-    """The one scorer factory: every scorer is wrapped in ``[check_scope]`` (``ScopedScorer``)."""
+    """The only scorer factory. It wraps every scorer in ``[check_scope]`` (``ScopedScorer``)."""
     if name not in scorers:
         raise UsageError(f"unknown scorer {name!r}; known: {sorted(scorers)}")
     cfg = load_finetune(settings)
@@ -139,7 +139,7 @@ def candidate_score(
 def restamp(
     score: CandidateScore, scorer: AggregateScorer, aggregate: AggregateScore
 ) -> CandidateScore:
-    """The stored score under a new scorer stamp; the check summaries and signals are kept."""
+    """The stored score under a new scorer stamp. The check summaries and signals are kept."""
     return score.model_copy(
         update={
             "scorer": scorer.name,
@@ -211,8 +211,8 @@ def score_candidates(
     deps: ScoringDeps,
     shard: Shard = WHOLE,
 ) -> list[CandidateScore]:
-    """Scores every candidate of ``prompts`` without a current score; returns all scores of the
-    tag."""
+    """Scores every candidate of ``prompts`` without a current score and returns all scores of
+    the tag."""
     reason = scorer.unavailable()
     if reason is not None:
         raise UsageError(f"scorer {scorer.name} is unavailable: {reason}")

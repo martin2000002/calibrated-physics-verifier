@@ -95,8 +95,8 @@ def demo_rule(context: AppContext) -> Rule:
 
 
 def frozen_scorer(context: AppContext, prereg: Path) -> Rule:
-    """``finetune.scorer`` as the generator-comparison freeze stamped it; never the provisional
-    fallback."""
+    """``finetune.scorer`` as the generator-comparison freeze stamped it. It never uses the
+    provisional fallback."""
     name = load_finetune(context.settings).scorer
     scorer = scorer_for(context, name)
     reason = scorer.unavailable()
@@ -228,8 +228,8 @@ def _drawable(results: Path) -> list[VideoReport]:
 
 
 def redraw_reports(context: AppContext, results: Path, out: Path | None, *, echo: Echo) -> None:
-    """The stored reports under ``results`` drawn again with the current overlay; S, the rule and
-    every check row are kept as stored."""
+    """The stored reports under ``results`` drawn again with the current overlay. S, the rule and
+    every check row stay as stored."""
     settings = context.settings
     reports = _drawable(results)
     target = out or default_out(settings)

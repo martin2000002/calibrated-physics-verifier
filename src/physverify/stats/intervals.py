@@ -12,7 +12,7 @@ RateCi = Literal["clopper_pearson", "scene_bootstrap", "clopper_pearson_scenes"]
 
 
 class Interval(ReportModel):
-    """NaN bounds when no replicate was finite; they are written as null and read back as NaN."""
+    """NaN bounds when no replicate was finite. They are written as null and read back as NaN."""
 
     low: JsonFloat
     high: JsonFloat
@@ -24,7 +24,7 @@ class Ci(ArtifactModel):
     low: float | None = None
     high: float | None = None
     non_finite: int | None = None
-    """Bootstrap replicates whose statistic was not finite (counted, not silently dropped)."""
+    """Bootstrap replicates whose statistic was not finite (counted, so none is lost silently)."""
 
 
 class Rate(ArtifactModel):

@@ -1,8 +1,8 @@
 """VideoPhy and VideoPhy-2 generated videos with human physical-commonsense labels.
 
-Label tables are pinned by revision and sha256; videos are read member by member from the
+Label tables are pinned by revision and sha256. Videos are read member by member from the
 published zips through HTTP ranges (CRC-checked), or from their URL when the zip lacks them.
-Test subsets come from the lexical object-object rule plus a recorded hand review; there is no
+Test subsets come from the lexical object-object rule plus a recorded hand review. There is no
 ground truth, and time comes from the container rate.
 """
 
@@ -129,8 +129,8 @@ class VideophyDataset:
     def object_queries(
         self, row: LabelledVideo, queries: Mapping[str, tuple[ObjectQuery, ...]]
     ) -> tuple[ObjectQuery, ...]:
-        """The queries a clip is extracted with: the file's entry, else the caption heuristic;
-        empty means the clip has no object to detect."""
+        """The queries a clip is extracted with: the file's entry, else the caption heuristic.
+        An empty result means the clip has no object to detect."""
         return queries.get(row.caption) or derive_queries(row.caption, self._s.filter.rigid_event)
 
     def video(self, clip: ClipManifest) -> VideoSource:

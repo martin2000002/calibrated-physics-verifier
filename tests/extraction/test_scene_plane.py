@@ -1,5 +1,5 @@
-"""The scene plane of ``contacts/kinematic_scene``: never under the body it judges, no
-simulator constant, and its sigma."""
+"""The scene plane of ``contacts/kinematic_scene`` (never under the body it judges and without
+simulator constants) and its sigma."""
 
 from __future__ import annotations
 

@@ -1,7 +1,7 @@
 """The sealed ledger: the one-look sets of ``[sealed]`` and the line a look leaves before any
 number is computed. Pure except ``read_entries``/``append_entry`` and ``locked``.
 
-A look is a frozen state, not a command: every line carries ``freeze`` (commit of a clean tree,
+A look is a frozen state and not a command. Every line carries ``freeze`` (commit of a clean tree,
 the hash of the effective sections, profile and device, and the sha256 of every artifact a
 verdict reads), so the final evaluation may run several commands on one set, while a look under
 another frozen state needs an explicit repeat. The ledger is created once by hand and never by
@@ -41,7 +41,7 @@ class SealedSetError(UsageError):
 
 
 class LedgerError(PhysverifyError):
-    """The ledger cannot be read or written: the command stops before computing."""
+    """The ledger cannot be read or written, so the command stops before computing."""
 
 
 class SealedSettings(FrozenModel):
@@ -58,7 +58,7 @@ class SealedSettings(FrozenModel):
 
 
 def sealed_settings(settings: Settings) -> SealedSettings:
-    """Fails closed: without ``[sealed]`` nothing would be guarded."""
+    """Fails closed, because without ``[sealed]`` nothing would be guarded."""
     if SECTION not in settings.sections:
         raise ConfigError(
             f"no [{SECTION}] section (configs/verifier/sealed.toml): the sealed sets are unknown"
@@ -240,7 +240,7 @@ def lock_path(path: Path) -> Path:
 @contextmanager
 def locked(path: Path) -> Iterator[None]:
     """Hold an exclusive flock on a sibling of the ledger, so two looks never both read the
-    ledger before either appends; the ledger file itself is untouched."""
+    ledger before either appends. The ledger file itself is not touched."""
     require_ledger(path)
     try:
         fd = os.open(lock_path(path), os.O_CREAT | os.O_RDWR, 0o644)

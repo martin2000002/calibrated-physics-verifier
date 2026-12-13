@@ -237,7 +237,7 @@ def fit_clips(source: DatasetSource, subset: str, wanted: Sequence[str]) -> list
 
 
 def require_loaded(reports: Reports, extension: Extension, dataset: str) -> None:
-    """An extension clip without inputs would leave its checks without it, silently."""
+    """An extension clip without inputs would silently leave its checks without it."""
     for level, report in sorted(reports.by_level.items()):
         for part in extension.subsets:
             lost = unloaded(report, {c.clip_id for c in part.clips})
@@ -252,7 +252,7 @@ def require_loaded(reports: Reports, extension: Extension, dataset: str) -> None
 
 
 def require_calib(clips: Sequence[ClipManifest]) -> None:
-    """Checked before any check runs: devscore is a calib-only metric."""
+    """Checked before any check runs, because devscore is a calib-only metric."""
     wrong = sorted(c.clip_id for c in clips if c.split is not Split.CALIB)
     if wrong:
         raise UsageError(f"devscore runs on split=calib only; not calib: {wrong[:5]}")
@@ -337,7 +337,7 @@ def real_sources(session: Session, named: Sequence[str] | None = None) -> RealSo
 
 
 def _real_data(session: Session, level: InputLevel, sources: RealSources) -> dict[str, LevelData]:
-    """Real video has no ground truth: only the perceived stratum is scored on it."""
+    """Real video has no ground truth, so only the perceived stratum is scored on it."""
     if level is InputLevel.ORACLE:
         return {}
     found: dict[str, LevelData] = {}

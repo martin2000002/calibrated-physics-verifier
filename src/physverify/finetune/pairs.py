@@ -1,6 +1,6 @@
 """Winner-loser pairs per prompt.
 
-Pure: the stored scores and a ``rescore`` function come in, pairs and counts go out. A pair is
+Pure: it takes the stored scores and a ``rescore`` function and returns pairs and counts. A pair is
 decided on the score recomputed over the checks decided in *both* candidates, so a candidate
 cannot win by abstaining on the checks it would fail.
 """

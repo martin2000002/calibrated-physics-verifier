@@ -1,8 +1,8 @@
 """What the demo videos say: the arm, S and the rule in the top bar, and one caption per check.
 
-A check the active rule decided says what fed S: under a calibrated rule its violation
-probability p_c, under another rule its verdict and magnitude; only a check that abstained reads
-ABSTAIN. Badges go to the checks the prompt targets, the checks the rule decided and every FAIL.
+A check the active rule decided shows what fed S (its violation probability p_c under a calibrated
+rule, its verdict and magnitude under another rule). Only a check that abstained reads ABSTAIN.
+Badges go to the checks the prompt targets, the checks the rule decided and every FAIL.
 Model tags become arm names (base, fine-tuned, given video) and the rule label a short rule name;
 the tags and the label stay in the report files.
 """

@@ -3,7 +3,7 @@
 Per check: the monotonicity of the full calib fit (rule 1.1) and the informedness J of decisions
 made out of fold, everything that decides a verdict (tau, the per-check sigma correction) refitted
 without the fold. Per stratum: the AUROC of the clip score out of fold (tau, sigma, p_c and the
-weights refitted). One scene partition serves every check, both levels and the score. Pure, no I/O.
+weights refitted). One scene partition serves every check, both levels and the score. Pure (no I/O).
 """
 
 from __future__ import annotations
@@ -177,7 +177,7 @@ class DevScore:
 
 
 def require_bootstrap(settings: CalibrationSettings) -> None:
-    """The weight is max(0, J^lo): without bootstrap J^lo is undefined and every check fails."""
+    """The weight is max(0, J^lo), and without bootstrap J^lo is undefined, so every check fails."""
     if settings.bootstrap < 1:
         raise UsageError("devscore needs calibration.bootstrap >= 1 (J^lo is a bootstrap bound)")
 

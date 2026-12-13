@@ -9,7 +9,7 @@ from typing import Any
 
 from physverify.freeze.errors import QueryError
 
-# Code moved out of these packages stays covered at its new home; the pre-refactor config path
+# Code moved out of these packages stays covered at its new home. The pre-refactor config path
 # keeps a diff from an older commit reporting the move.
 _MOVED_OUT = ("src/physverify/sizing/priors.py", "src/physverify/core/digests.py")
 DIFF_PATHS: Mapping[str, tuple[str, ...]] = {

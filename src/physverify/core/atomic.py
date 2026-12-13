@@ -8,8 +8,8 @@ from pathlib import Path
 
 
 def write_atomic(path: Path, write: Callable[[Path], object]) -> None:
-    """``write`` fills a sibling temp file that then replaces ``path``: readers never see a
-    half-written file, and the temp file is removed on any failure."""
+    """``write`` fills a sibling temp file that then replaces ``path``, so readers never see a
+    half-written file. The temp file is removed on any failure."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:

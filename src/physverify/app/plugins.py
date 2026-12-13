@@ -1,7 +1,7 @@
 """Every plugin kind and how its registry is discovered.
 
-``PLUGIN_KINDS`` is the single seam: readers look it up through this module at call time.
-The CLI discovers its own commands.
+Readers look up ``PLUGIN_KINDS`` through this module at call time, so it is the only place
+where a registry can be swapped. The CLI discovers its own commands.
 """
 
 from __future__ import annotations

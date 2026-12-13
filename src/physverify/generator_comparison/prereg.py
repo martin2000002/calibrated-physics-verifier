@@ -1,5 +1,5 @@
-"""Pre-registration of the generator comparison: written by ``compare-generators freeze`` before any
-eval score or judge row exists; ``score``, ``judge`` and ``compare`` recompute every identity field
+"""Pre-registration of the generator comparison, written by ``compare-generators freeze`` before any
+eval score or judge row exists. ``score``, ``judge`` and ``compare`` recompute every identity field
 and refuse when one changed. A refreeze archives the replaced file, so the chain back to the first
 freeze is kept. Once eval data exist, any refreeze needs a declared deviation and makes the verdict
 post hoc."""
@@ -96,7 +96,7 @@ AUDIT_FIELDS: Final = frozenset(
         "stop_rule_deviation",
     }
 )
-"""Recorded and reported, never refused on: a code fix after the freeze is shown, not blocked."""
+"""Only recorded and reported (never refused on), so a code fix after the freeze is shown."""
 PREREGISTERED_FIELDS: Final = tuple(
     f for f in ComparisonPreregistration.model_fields if f not in AUDIT_FIELDS
 )

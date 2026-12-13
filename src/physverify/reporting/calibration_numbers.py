@@ -141,7 +141,7 @@ def _tau_values(key: str, doc: Doc, where: str, *, medians: bool) -> list[Value]
 
 def monotonicity(inputs: Inputs) -> Section:
     """The held-out monotonicity's pooled tau_b on every calib scene (the artifact, read by rule
-    1.1) and on the primary-view calib scenes; ``h1_pass`` is the lower bound alone."""
+    1.1) and on the primary-view calib scenes. ``h1_pass`` is the lower bound alone."""
     base = _artifact_stratum(inputs, CONSUMED_LEVEL)
     if base is None:
         return Section(

@@ -1,5 +1,5 @@
 """Streaming video decoding: every frame is reduced before it is kept, and the output size is
-checked against a byte budget before decoding starts (never materialise native 4K clips)."""
+checked against a byte budget before decoding starts (so native 4K clips are never materialised)."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def check_frame_budget(n_frames: int, size: tuple[int, int], max_frame_bytes: in
 
 
 def write_mp4(frames: Frames, path: Path, fps: float) -> None:
-    """Encode T x H x W x 3 RGB frames as MP4; readers never see a partial file."""
+    """Encode T x H x W x 3 RGB frames as MP4. Readers never see a partial file."""
     if frames.ndim != 4 or frames.shape[-1] != 3 or len(frames) == 0:
         raise ValueError(f"expected T x H x W x 3 frames, got shape {frames.shape}")
     with video_writer(path, fps, (int(frames.shape[2]), int(frames.shape[1]))) as write:
@@ -57,7 +57,7 @@ def video_writer(
     container: str = VIDEO_SUFFIX,
 ) -> Iterator[Callable[[Frames], None]]:
     """A writer of H x W x 3 RGB frames of ``size`` (width, height), encoded with the FourCC
-    ``codec`` in the ``container`` (a file suffix); ``path`` appears only once it is whole."""
+    ``codec`` in the ``container`` (a file suffix). ``path`` appears only once it is complete."""
     path.parent.mkdir(parents=True, exist_ok=True)
     # OpenCV picks the container from the temporary name's suffix.
     partial = path.with_name(f".{path.stem}.{os.getpid()}.partial{container}")
@@ -91,7 +91,7 @@ def _stack(frames: Sequence[Frames], size: tuple[int, int]) -> Frames:
 
 
 class Mp4VideoSource:
-    """Container video read with OpenCV; ``real_fps`` overrides the container rate and
+    """Container video read with OpenCV. ``real_fps`` overrides the container rate and
     ``max_frame_bytes`` is ``runtime.max_frame_bytes``."""
 
     def __init__(
@@ -150,7 +150,7 @@ class Mp4VideoSource:
 
 
 class FrameDirVideoSource:
-    """A directory of numbered PNG/JPEG frames (sorted by name) at a declared frame rate;
+    """A directory of numbered PNG/JPEG frames (sorted by name) at a declared frame rate.
     ``max_frame_bytes`` is ``runtime.max_frame_bytes``."""
 
     def __init__(self, directory: Path, real_fps: float, max_frame_bytes: int) -> None:

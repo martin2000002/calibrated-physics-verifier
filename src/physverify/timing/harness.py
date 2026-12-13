@@ -1,9 +1,9 @@
 """The generic timing loop: repeat each target over its clips, mark warm-up calls, hand every
 sample to a sink as it arrives, and isolate failures.
 
-It knows nothing about any target. A failure in a call is recorded and the loop goes on; a
-failure in a hook (construction, ``unavailable``, clip selection, ``prepare``) fails that target
-only. ``close`` always runs, also on KeyboardInterrupt, which then propagates.
+It knows nothing about any target. A failure in a call is recorded and the loop goes on, while
+a failure in a hook (construction, ``unavailable``, clip selection, ``prepare``) fails only that
+target. ``close`` always runs, also on KeyboardInterrupt, which then propagates.
 """
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ def _ignore(_outcome: TargetOutcome) -> None:
 
 @dataclass
 class _Progress:
-    """What one target has done so far; becomes a TargetOutcome at any point."""
+    """What one target has done so far. It can become a TargetOutcome at any point."""
 
     name: str
     requires_gpu: bool
@@ -153,7 +153,7 @@ def _close(target: TimingTarget, progress: _Progress) -> None:
 
 
 class TimingHarness:
-    """Runs targets one after another; calls are sequential, clip by clip."""
+    """Runs targets one after another, with sequential calls clip by clip."""
 
     def __init__(
         self,

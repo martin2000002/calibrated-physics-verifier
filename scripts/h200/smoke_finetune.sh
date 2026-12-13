@@ -2,7 +2,7 @@
 # End-to-end check of the fine-tuning path on the H200 with the fast profile: 8 train prompts, two
 # per family so that val_fraction 0.5 keeps one each (val is split per family), K = 4 (K = 2 often
 # left no pair), provisional scorer, 5 training steps, then one video generated with the trained
-# LoRA. The val kl_proxy must move off 0: at 0 the adapter never changed the prediction.
+# LoRA. The val kl_proxy must move off 0, because at 0 the adapter never changed the prediction.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 cd "$REPO_ROOT"
@@ -20,9 +20,9 @@ pv_fast() {
         --set prompt_sets.wan21_v1.n_train=8 --set finetune.candidates.k_train=4 "$@"
 }
 
-# The smoke campaign is disposable: its provisional scores and pairs are wiped so a new scorer
+# The smoke campaign is disposable, so its provisional scores and pairs are wiped and a new scorer
 # version re-scores instead of tripping the stale-stamp guard. checks/*.jsonl live in the score
-# directory, so the verifier runs again; extraction outputs stay in the extraction cache.
+# directory, so the verifier runs again. Extraction outputs stay in the extraction cache.
 wipe_provisional() {
     local first campaign root
     first="$(pv_fast finetune status)"

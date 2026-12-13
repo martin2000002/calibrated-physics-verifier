@@ -1,6 +1,6 @@
 """``kubric_synthetic``: the clips exported by ``physverify synth``.
 
-Clips are generated locally, never downloaded. ``z`` at or beyond ``render.far_z_m`` is the
+Clips are generated locally and never downloaded. ``z`` at or beyond ``render.far_z_m`` is the
 background (Blender's miss value) and becomes 0, the "no surface" value of ``NativeGroundTruth``.
 """
 
@@ -107,8 +107,8 @@ class KubricSynthetic:
     def clips(self, subset: str | None = None) -> Sequence[ClipManifest]:
         """Exported clips: all (None), one split ("calib"/"eval") or one planned subset.
 
-        A split leaves out the clips planned only by ``checks_only`` subsets: they count for their
-        checks alone, through ``scoped_subsets``, never as plain calib or eval clips.
+        A split leaves out the clips planned only by ``checks_only`` subsets. These count only for
+        their own checks (through ``scoped_subsets``) and never as plain calib or eval clips.
         """
         exported = [self._own(c) for c in read_index(self._store)]
         if subset is None:
@@ -129,8 +129,8 @@ class KubricSynthetic:
         )
 
     def cache_identity(self) -> str:
-        """Read from the stored plan: what these clips were rendered from, whatever settings
-        (calib's, for a ``kubric_fresh*`` root) this instance was built with."""
+        """Read from the stored plan, so it names what these clips were rendered from, whatever
+        settings (calib's, for a ``kubric_fresh*`` root) this instance was built with."""
         plan = self._plan()
         return content_identity(plan.version, plan.config_hash, blind_queries=self._blind)
 

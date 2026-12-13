@@ -1,7 +1,7 @@
 """Replicas of a clip under new ids, so one pipeline call computes the same clip twice.
 
 The extraction pipeline loads a stage's model on the first uncached cell and frees it at the end
-of the stage; running a ``warm`` and a ``timed`` replica of one clip in a single call gives the
+of the stage. Running a ``warm`` and a ``timed`` replica of one clip in a single call gives the
 steady-state cost (model already loaded) and, by difference, the first-cell overhead.
 """
 
@@ -35,9 +35,9 @@ def replicas(clip: ClipManifest, tags: Sequence[str]) -> dict[str, ClipManifest]
 
 
 class ReplicaDataset:
-    """A ``DatasetSource`` view that serves every replica from its original clip; not registered.
+    """A ``DatasetSource`` view that serves every replica from its original clip (not registered).
 
-    ``originals`` maps a replica id to its original clip; any other clip is passed through."""
+    ``originals`` maps a replica id to its original clip, and any other clip is passed through."""
 
     def __init__(self, inner: DatasetSource, originals: Mapping[str, ClipManifest]) -> None:
         self.name = inner.name
@@ -61,6 +61,6 @@ class ReplicaDataset:
 
 
 def replica_source(inner: DatasetSource, originals: Mapping[str, ClipManifest]) -> DatasetSource:
-    """The view typed as a ``DatasetSource``: its ``name`` is the inner dataset's, set per
+    """The view typed as a ``DatasetSource``. Its ``name`` is the inner dataset's, set per
     instance, where the protocol declares a class variable."""
     return cast(DatasetSource, ReplicaDataset(inner, originals))

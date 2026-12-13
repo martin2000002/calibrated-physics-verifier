@@ -1,4 +1,4 @@
-"""Exception hierarchy of the host code; each class carries its process exit code."""
+"""Exception hierarchy of the host code. Each class carries its process exit code."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ EXIT_LOCK_BUSY = 75
 
 
 class PhysverifyError(Exception):
-    """Base error; the CLI prints the message and exits with ``exit_code``."""
+    """Base error. The CLI prints the message and exits with ``exit_code``."""
 
     exit_code = EXIT_ERROR
 

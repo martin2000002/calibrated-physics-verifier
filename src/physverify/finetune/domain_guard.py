@@ -1,6 +1,6 @@
-"""The domain guard of ``prompts build``: every expansion of every template, every fixed prompt,
-and the ``extra_train`` expansion (seen templates only), must lie in the set's domain. It looks at
-the whole universe, not at the split, and names a template or fixed prompt id, never a text."""
+"""The domain guard of ``prompts build``. Every expansion of every template, every fixed prompt
+and the ``extra_train`` expansion (seen templates only) must lie in the set's domain. It looks at
+the whole universe instead of the split, and it names a template or fixed prompt id but no text."""
 
 from __future__ import annotations
 

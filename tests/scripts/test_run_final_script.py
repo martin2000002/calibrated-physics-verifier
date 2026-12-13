@@ -24,7 +24,7 @@ V1 = "a" * 40
 V1_RUN = "20261021-013444-17466d"
 PREFIX = re.compile(r"^--profile precise --device (cpu|cuda) --set runtime\.threads=\d+ ")
 GPU = "2"
-# freeze_query.py field and seed run for real (they only read freeze.json or hash strings); the
+# freeze_query.py field and seed run for real (they only read freeze.json or hash strings). The
 # ledger is a file of commit|sets|run_dir lines that a fake look appends to before it computes,
 # as the sealed guard does (UNRECORDED: an exempted look appends none), and that the fake
 # look-state, look-recorded and v1-state read with the one-look rule.

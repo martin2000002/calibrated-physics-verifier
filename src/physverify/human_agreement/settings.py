@@ -24,8 +24,8 @@ class AgreementSettings(FrozenModel):
     rule: str
     primary_policy: str
     k_sigma: float | None = Field(default=None, gt=0)
-    """The interval width the calibrated rules use: the stratum's fitted one, pinned (another value
-    is a configuration error); None takes whatever the stratum was fitted with."""
+    """The interval width the calibrated rules use, pinned to the stratum's fitted one (another
+    value is a configuration error). None takes whatever the stratum was fitted with."""
     alpha: float = Field(gt=0, lt=1)
     power: float = Field(gt=0, lt=1)
     bootstrap_n: int = Field(ge=0)
@@ -42,8 +42,8 @@ class AgreementSettings(FrozenModel):
     """Leave the [check_scope] time-dependent checks out of the primary rule, which keeps them by
     default (true is a pre-registration change, declared before the freeze)."""
     min_cut_side_fraction: float = Field(ge=0, lt=0.5)
-    """The dev cut must leave at least this fraction of the decided dev clips on either side;
-    when no observed score does, no cut is frozen and the rejection is recorded."""
+    """The dev cut must leave at least this fraction of the decided dev clips on either side.
+    When no observed score does, no cut is frozen and the rejection is recorded."""
     dev_subset: str
     test_subset: str
     preregistration: str

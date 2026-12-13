@@ -33,7 +33,7 @@ if [[ "$ENGINE" == udocker ]]; then
     export PHYSVERIFY__CONTAINER__UDOCKER_CONTAINER="$CONTAINER"
 fi
 export PHYSVERIFY__PATHS__DATA_DIR="$DATA_DIR"
-# A Kubric-only lock: a second build exits 75 at once and GPU jobs are not queued behind it.
+# A Kubric-only lock, so a second build exits 75 at once and GPU jobs are not queued behind it.
 export PHYSVERIFY__RUNTIME__HEAVY_LOCK="${PHYSVERIFY_KUBRIC_LOCK:-$H200_ROOT/kubric.lock}"
 export PHYSVERIFY__RUNTIME__LOCK_TIMEOUT_S=0
 

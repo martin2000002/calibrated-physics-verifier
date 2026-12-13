@@ -2,9 +2,9 @@
 
 Written by ``agreement freeze`` from the dev run, before any test run is compared. ``compare`` on
 the test subset recomputes every frozen hash and refuses to run when one changed. A refreeze
-archives the file it replaces; once a test comparison exists it needs a declared deviation and makes
-the study's verdict post hoc. The chain and audit helpers here are shared with the generator
-comparison."""
+archives the file it replaces. Once a test comparison exists, a refreeze needs a declared deviation
+and makes the study's verdict post hoc. The chain and audit helpers here are shared with the
+generator comparison."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
-"""``idph_dev``: a development set of the idph_collision archive, its own selection order, none of
-the sealed selection's videos, never sealed."""
+"""``idph_dev``: a development set of the idph_collision archive with its own selection order. It
+has none of the sealed selection's videos and is never sealed."""
 
 from __future__ import annotations
 

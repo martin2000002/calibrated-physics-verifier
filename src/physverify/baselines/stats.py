@@ -125,7 +125,7 @@ def clean_cut(values: Sequence[float], clean_fpr: float) -> float | None:
 
 
 def flagged_clean(rows: Sequence[ClipRow], flag: Flag, score: Score) -> tuple[int, int]:
-    """The one false-alarm count: flagged clean clips, over the clean clips with a score."""
+    """False-alarm count (defined only here): flagged clean clips over clean clips with a score."""
     scored = [r for r in rows if not r.perturbed and score(r) is not None]
     return sum(map(flag, scored)), len(scored)
 

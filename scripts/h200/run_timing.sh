@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# The single H200 command: setup, render prerequisites, one timing run, latest-run link.
+# The H200 timing in one command: setup, render prerequisites, one timing run, latest-run link.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 cd "$REPO_ROOT"
 
-# The Kubric scenes kubric_render times. Not fatal: without them that target is skipped with its
-# reason and the other targets are still measured.
+# The Kubric scenes kubric_render times. A failure here is not fatal, because without them that
+# target is skipped with its reason and the other targets are still measured.
 prepare_render() {
     if ! docker info >/dev/null 2>&1; then
         echo "docker does not respond: kubric_render will be skipped" >&2

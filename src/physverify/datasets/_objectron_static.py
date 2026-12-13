@@ -1,15 +1,15 @@
 """``objectron_static``: Objectron test videos of still objects, a sealed real control of the
-freeze. A selection is fixed once made: it is restored, never replaced.
+freeze. A selection is fixed once it is made, so it can be restored but never replaced.
 
 Selection rule: per class, the official ``test`` videos minus every video the size estimator
 looked at (its seeded test draw and the end-to-end candidates), ordered by
 ``sha256(f"{seed}:{id}")``; the first ``per_class`` whose MOV is at most ``max_video_mb`` are
-taken. A failed download or an undecodable video gives its place to the next of the same order,
-never to another criterion. The MOV is downloaded whole (its ``moov`` atom is not reliably first)
-and kept with its sha256; the first ``seconds`` are decoded upright (the container rotation
-applied) into a frame directory. The camera moves around the object: the control is still
+taken. A failed download or an undecodable video gives its place to the next of the same order
+(no other criterion is used). The MOV is downloaded whole (its ``moov`` atom is not reliably first)
+and kept with its sha256, and the first ``seconds`` are decoded upright (the container rotation
+applied) into a frame directory. The camera moves around the object, so the control is about still
 objects, not a still camera. A subclass applies the rule to another split (``settings_of``) under
-its own name and raw directory; a stored selection of another split than the configured one is
+its own name and raw directory. A stored selection of a split other than the configured one is
 refused.
 """
 
@@ -147,7 +147,7 @@ class ObjectronStaticDataset:
         return settings.section(SECTION, ObjectronStaticSettings)
 
     def clips(self, subset: str | None = None) -> Sequence[ClipManifest]:
-        """Every selected clip: the control has one fixed selection, so ``local`` and ``full``
+        """Every selected clip. The control has one fixed selection, so ``local`` and ``full``
         (the subsets ``calibrate evaluate`` passes) are the same clips."""
         _check_subset(self.name, subset)
         chosen = read_selection(self._root / SELECTION_FILE)
@@ -211,7 +211,7 @@ class ObjectronStaticDataset:
     def _restore(
         self, client: HttpClient, dest: Path, subset: str, previous: StaticSelection
     ) -> None:
-        """Download again the clips of a selection already made; never a replacement."""
+        """Download again the clips of a selection already made, without replacing any."""
         refs = (objectron.VideoRef(c.video_id) for c in previous.clips)
         outcomes = [self._try(client, dest, ref) for ref in refs]
         lost = [o.candidate.video_id for o in outcomes if o.clip is None]

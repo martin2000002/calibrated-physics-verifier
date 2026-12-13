@@ -12,7 +12,7 @@ SCALE: Final = (0.0, 1.0)
 
 
 class VerifierJudge:
-    """Reads scores already computed by ``compare-generators score``; it never runs the verifier
+    """Reads scores already computed by ``compare-generators score`` and never runs the verifier
     itself."""
 
     name: ClassVar[str] = "verifier"

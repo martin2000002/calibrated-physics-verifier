@@ -1,5 +1,5 @@
-"""``evaluate``: the frozen artifact on held-out clips and real video, never on calib. No
-fitting."""
+"""``evaluate`` applies the frozen artifact to held-out clips and real video (never to calib).
+It fits nothing."""
 
 from __future__ import annotations
 
@@ -49,8 +49,8 @@ from physverify.synth.scene_scope import SceneScope, in_scope
 SCORE_CHECK = "score"
 
 GradedOf = Callable[[Stratum], ClipValueOf]
-"""The verifier's graded ordering value (B1) of a clip under a stratum, injected by the
-application: it lives above the calibration chain."""
+"""The verifier's graded ordering value (B1) of a clip under a stratum. The application injects
+it because B1 lives above the calibration chain."""
 
 
 @dataclass(frozen=True)

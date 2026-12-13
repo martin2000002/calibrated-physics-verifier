@@ -3,7 +3,7 @@
 PyBullet integrates semi-implicit Euler with step h: v_{n+1} = v_n + h g, x_{n+1} = x_n + h v_{n+1}.
 In free flight the positions on the step grid then lie exactly on the parabola
 x(t_n + m h) = x_n + (v_n + g h / 2) m h + g (m h)^2 / 2, so the velocity the rendered positions
-imply is the state velocity plus g h / 2. The "position" convention stores that velocity; resting
+imply is the state velocity plus g h / 2. The "position" convention stores that velocity. Resting
 contact (the constraint cancels gravity, positions are still) keeps the simulator's.
 """
 
@@ -60,7 +60,7 @@ def position_consistent(
 ) -> ObjectStateTable:
     """``states`` (simulator convention) with every non-resting velocity shifted by g h / 2.
 
-    ``contacts`` must be the event table computed on the simulator's own velocities; only the
+    ``contacts`` must be the event table computed on the simulator's own velocities. Only the
     velocity array changes, so poses, sizes and visibility (the render inputs) are untouched."""
     velocity = states.velocity.copy()
     velocity[corrected_cells(states, contacts, scene)] += euler_velocity_offset(scene)

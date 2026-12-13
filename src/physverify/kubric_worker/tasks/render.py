@@ -2,8 +2,8 @@
 
 Job keys: clip_id, spec_path, states_path, layers_path, meta_path, failed_path, floor, threads
 (Blender's fixed thread count) and hdri_ids (backgrounds of an "hdri" scene, picked by seed).
-Each object gets position, quaternion and scale keyframes per native frame; where it is not
-visible it sits under the opaque floor. ``kubric_meta.json`` is written last and marks the job
+Each object gets position, quaternion and scale keyframes per native frame. Where it is not
+visible, it sits under the opaque floor. ``kubric_meta.json`` is written last and marks the job
 done.
 """
 
@@ -90,7 +90,7 @@ def render_clip(job: dict[str, Any]) -> None:
 
 
 def object_segmentation(raw: Any, built: BuiltScene) -> np.ndarray:
-    """Kubric's postprocess labels pixels with the 1-based index in ``scene.assets``; this maps
+    """Kubric's postprocess labels pixels with the 1-based index in ``scene.assets``, and this maps
     them to each asset's ``segmentation_id`` (k + 1 for object k, 0 for floor and dome)."""
     import kubric as kb
 
@@ -126,7 +126,7 @@ def pose_keyframes(
 
 
 def to_uint8(rgba: Any) -> np.ndarray:
-    """Kubric reads the PNG at its bit depth; the schema stores 8 bits."""
+    """Kubric reads the PNG at its bit depth, but the schema stores 8 bits."""
     data = np.asarray(rgba)
     if data.dtype == np.uint16:
         return np.round(data / 257.0).astype(np.uint8)
@@ -148,7 +148,7 @@ def _keyframe(
 
 
 def fix_render_threads(threads: int) -> int:
-    """Cycles defaults to one thread per host core; with several renderers per host that
+    """Cycles defaults to one thread per host core. With several renderers per host that
     oversubscribes the CPU, so each process uses ``runtime.threads``."""
     import bpy
 

@@ -20,7 +20,7 @@ class PluginContext(Protocol):
 
 @dataclass(frozen=True)
 class PluginKind[T]:
-    """A registry name tied to the type of its entries; each kind is declared beside its
+    """A registry name tied to the type of its entries. Each kind is declared beside its
     protocol."""
 
     name: str

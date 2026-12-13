@@ -20,7 +20,7 @@ class Clustered(Protocol):
 @dataclass(frozen=True)
 class BootstrapResult:
     """``non_finite`` counts, per key, the kept replicas whose value was NaN or infinite (for
-    example kappa on a one-class resample); they are left out of that key's interval."""
+    example kappa on a one-class resample), and they are left out of that key's interval."""
 
     intervals: Mapping[str, Interval]
     replicas: int
@@ -48,7 +48,7 @@ def bootstrap[B: Clustered](
 ) -> BootstrapResult:
     """Percentile intervals from ``n`` resamples of whole clips (blocks of a clip are correlated).
 
-    ``clusters`` are the clip ids to resample (default: the clips of ``blocks``); a replica that
+    ``clusters`` are the clip ids to resample (default: the clips of ``blocks``). A replica that
     draws only clips without blocks is dropped and counted. Non-finite values of a key are left
     out of that key's interval and counted in ``non_finite``.
     """
@@ -91,7 +91,7 @@ def scene_bootstrap[T](
     seed: int,
     ci: float,
 ) -> dict[str, Ci]:
-    """Percentile intervals from resampling whole scenes (a drawn twice scene counts twice);
+    """Percentile intervals from resampling whole scenes (a scene drawn twice counts twice).
     ``non_finite`` counts the replicates whose statistic was undefined."""
     result = bootstrap(blocks, lambda sample: statistic([b.item for b in sample]), n, seed, ci)
     return {

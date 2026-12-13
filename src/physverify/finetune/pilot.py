@@ -1,8 +1,8 @@
 """The fit/val partition of the train prompts and the pilot drawn from them.
 
 The pilot measures the pair yield that sizes the run, so it takes fit prompts only (val prompts
-land in another report) spread across the families: the prompt set is ordered by family, and its
-first prompts alone would pilot a single family.
+land in another report) spread across the families. The spread is needed because the prompt set
+is ordered by family, so its first prompts alone would pilot a single family.
 """
 
 from __future__ import annotations

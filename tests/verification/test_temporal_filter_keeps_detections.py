@@ -238,9 +238,9 @@ KEEP_DRIFT_OVER_L1 = (0.6, 0.8)
 
 @pytest.mark.parametrize("edges", EDGES)
 def test_the_clean_parabola_r5a_drift_is_measured(edges: EdgeMode) -> None:
-    """Not part of the criteria, asserted as found: on a clean flight the median clips the depth
+    """Not part of the criteria and asserted as found. On a clean flight the median clips the depth
     apex (keep) and also flattens both ends (shifted). Without the running median the clean R5a is 0
-    and L1 is 0.0488; with "keep" the clean scene lands at 0.0335, closer to L1 than to clean."""
+    and L1 is 0.0488. With "keep" the clean scene lands at 0.0335, closer to L1 than to clean."""
     check = FallShapeCheck(FallShapeParams())
     clean = sc.parabola(pitch_deg=PITCH_DEG)
     g = sc.STANDARD_GRAVITY

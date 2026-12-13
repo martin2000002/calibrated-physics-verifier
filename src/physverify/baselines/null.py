@@ -1,4 +1,4 @@
-"""The null u_B1 is set on: B1 of clean clips, the strictest cut over one set or several."""
+"""The null that u_B1 is set on (B1 of clean clips) and the strictest cut over one or more sets."""
 
 from __future__ import annotations
 
@@ -56,8 +56,8 @@ def null_cuts(config: NullSpec, sets: Sequence[NullValues], basis: CutBasis) -> 
 
 
 def _combined(sets: Sequence[NullValues], config: NullSpec) -> float | None:
-    """The largest per-set cut, None when a set has none: ``strictest``, and ``pooled`` too, which
-    the settings allow only on the calibration null's one set."""
+    """The largest per-set cut, or None when a set has none. This is ``strictest`` and also
+    ``pooled``, which the settings allow only on the one set of the calibration null."""
     cuts = [clean_cut(found.scored, config.clean_fpr) for found in sets]
     present = [cut for cut in cuts if cut is not None]
     return max(present) if present and len(present) == len(cuts) else None

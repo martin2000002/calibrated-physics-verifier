@@ -137,7 +137,7 @@ def warm_variants(
     """Fill the cache variant by variant, naming the variant of each failure.
 
     With ``skip_failed`` a clip that failed once is not run again (levels 2 and 3 need every
-    variant of a clip); level 1 keeps it, since a later variant can still measure other stages.
+    variant of a clip). Level 1 keeps it, since a later variant can still measure other stages.
     """
     failures: list[Failure] = []
     for variant in variants:

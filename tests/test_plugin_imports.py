@@ -1,6 +1,6 @@
-"""No module of a plugin package, public or private, imports a public plugin module of the
-package other than itself: shared code lives in a private sibling (``_name.py``), so loading one
-plugin never loads another. Imports for type checking only load nothing and are not counted."""
+"""No module of a plugin package, public or private, imports a public plugin module of the package
+other than itself. Shared code lives in a private sibling (``_name.py``), so loading one plugin
+never loads another. Imports for type checking only load nothing and are not counted."""
 
 from __future__ import annotations
 

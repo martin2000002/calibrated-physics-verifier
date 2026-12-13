@@ -22,7 +22,7 @@ from physverify.verification._base import VerdictPolicy
 
 
 def cuda_sync(device: str) -> None:
-    """Wait for the kernels queued on ``device``; a no-op off CUDA or before torch is loaded."""
+    """Wait for the kernels queued on ``device`` (a no-op off CUDA or before torch is loaded)."""
     torch = loaded_cuda_torch()
     if torch is not None and is_cuda_device(device):
         torch.cuda.synchronize(device)

@@ -1,7 +1,7 @@
 """AUROC of the clip scores, perturbed against clean held-out clips, per input level.
 
-B1 (the verifier's graded score) is judged against the criterion; 1 - S is descriptive. The
-evaluation keeps the area and its interval, not the ROC curve."""
+B1 (the verifier's graded score) is judged against the criterion, while 1 - S is only
+descriptive. The evaluation keeps the area and its interval but not the ROC curve."""
 
 from __future__ import annotations
 

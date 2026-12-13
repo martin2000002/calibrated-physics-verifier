@@ -9,8 +9,8 @@ _VALUE_ERROR_PREFIX = "Value error, "
 
 
 def describe_errors(section: str, exc: ValidationError) -> str:
-    """``[section] key: message (got value)`` per error, e.g. ``[runtime] threads: Input should
-    be a valid integer, unable to parse string as an integer (got 'abc')``."""
+    """``[section] key: message (got value)`` per error, for example ``[runtime] threads: Input
+    should be a valid integer, unable to parse string as an integer (got 'abc')``."""
     return "\n".join(_line(section, error) for error in exc.errors(include_url=False))
 
 

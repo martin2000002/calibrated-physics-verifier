@@ -2,11 +2,11 @@
 (detection, with its two legs), for the configured reading and, under ids ending ``.v3``, for the
 first run's configuration read in the same call (``Cuts.v3``, ``ClipRow.b1_v3``).
 
-A real set u_B1 was set on (one of the cut's ``null_sets``) is in-sample: its FPR is printed and
-marked, and never enters the verdict. With ``[vlm_comparison] part2_required`` the verdict judges
-those sets only, each required. The first run's configuration is judged by the same rule and
-printed as descriptive: when it passes too, the note of ``part2`` says that a pass is not credited
-to the second run's changes."""
+A real set u_B1 was set on (one of the cut's ``null_sets``) is in-sample, so its FPR is printed
+and marked but does not enter the verdict. With ``[vlm_comparison] part2_required`` the verdict
+judges those sets only, each required. The first run's configuration is judged by the same rule
+and printed as descriptive. When it passes too, the note of ``part2`` says that the pass is not
+credited to the second run's changes."""
 
 from __future__ import annotations
 
@@ -121,7 +121,7 @@ def part2_lines(
 
 
 def agreed_cuts(kubric: PartRows | None, real: PartRows | None) -> Cuts | None:
-    """The cuts of the parts read; None when none is read or two parts disagree on u_B1, on the
+    """The cuts of the parts read, or None when none is read or two parts disagree on u_B1, on the
     null it was set on, on the vote or on the first run's cut."""
     found = {
         (

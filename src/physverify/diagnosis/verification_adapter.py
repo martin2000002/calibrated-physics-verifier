@@ -1,4 +1,4 @@
-"""Seam with the check suite: the only diagnosis module that imports ``verification/``."""
+"""Interface to the check suite, and the only diagnosis module that imports ``verification/``."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ class CheckSuite(Protocol):
 
 
 class _Undecided:
-    """Pass-through policy: the check suite's runner applies ``requires``; ``decide`` comes
+    """Pass-through policy. The check suite's runner applies ``requires``, and ``decide`` comes
     later."""
 
     name: ClassVar[str] = "undecided"
@@ -70,7 +70,7 @@ class _Prepared:
 @dataclass(frozen=True)
 class _PlanSource:
     """Inputs of one plan's loaded stage outputs (None if a stage failed, ``failure`` saying so).
-    The main plan's failure raises, so the clip fails as a whole; a route's failure leaves only
+    The main plan's failure raises, so the clip fails as a whole. A route's failure only leaves
     the checks routed to it without inputs, as in ``verify``."""
 
     outputs: Mapping[Stage, StageOutput] | None

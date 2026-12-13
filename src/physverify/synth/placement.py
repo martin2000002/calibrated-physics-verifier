@@ -228,7 +228,7 @@ def solve_offset(
     max_iter: int = 200,
 ) -> float:
     """s in [lo, hi] with f(s) = target by bisection. ``f`` must cross ``target`` once in the
-    interval; if the endpoints do not bracket it, ``UnreachableTargetError``."""
+    interval. If the endpoints do not bracket it, it raises ``UnreachableTargetError``."""
     f_lo, f_hi = f(lo) - target, f(hi) - target
     if not (math.isfinite(f_lo) and math.isfinite(f_hi)) or f_lo * f_hi > 0:
         raise UnreachableTargetError(f"target {target} not bracketed on [{lo}, {hi}]")

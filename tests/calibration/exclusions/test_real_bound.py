@@ -1,6 +1,6 @@
-"""Rule 1.5 read at the upper Clopper-Pearson bound, the second run's fallback: off by default,
-with the rules, their hash and the evidence of the lower bound unchanged; on, it keeps what the
-lower bound would decide, so a consumer can read the record at its preregistered bounds."""
+"""Rule 1.5 read at the upper Clopper-Pearson bound, the second run's fallback. It is off by
+default, with the rules, their hash and the evidence of the lower bound unchanged. When on, it keeps
+what the lower bound would decide, so a consumer can read the record at its preregistered bounds."""
 
 from __future__ import annotations
 

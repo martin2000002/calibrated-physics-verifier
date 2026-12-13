@@ -1,6 +1,6 @@
 """``physverify verify``: run the checks R1-R5b over a dataset.
 
-Not a heavy command: the perceived path runs the light stages only and refuses the heavy lock.
+It is not heavy, because the perceived path runs only light stages and refuses the heavy lock.
 """
 
 from __future__ import annotations

@@ -72,7 +72,7 @@ class CostPerVideo:
     generator_load_s: float | None = None
 
     def sequential(self, extract_batch: int | None) -> float:
-        """``c_seq = g_B + e + v + L_x / B_x``; the load term is left out without ``B_x``."""
+        """``c_seq = g_B + e + v + L_x / B_x`` (the load term is left out without ``B_x``)."""
         cost = self.generate_s + math.fsum(self.components.values())
         if extract_batch is None:
             return cost
@@ -83,7 +83,7 @@ class CostPerVideo:
         return cost + (self.extract_load_s or 0.0) / extract_batch
 
     def generator_only(self) -> float:
-        """``c_gen = g_B``: extraction and checks run elsewhere, in parallel."""
+        """``c_gen = g_B``, because extraction and checks run elsewhere in parallel."""
         return self.generate_s
 
 

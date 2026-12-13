@@ -1,5 +1,5 @@
 """``agreement freeze`` and ``agreement compare`` as functions of injected settings, dataset and
-calibration API: the CLI only parses options and prints."""
+calibration API, so the CLI only parses options and prints."""
 
 from __future__ import annotations
 
@@ -144,8 +144,8 @@ class CompareRequest:
 def _frozen(
     path: Path, required: bool, state: dict[str, object]
 ) -> tuple[Preregistration | None, bool]:
-    """The pre-registration and whether this comparison is pre-registered: any test clip
-    requires it unchanged; dev subsets are exploratory and use it only when present."""
+    """The pre-registration and whether this comparison is pre-registered. Any test clip
+    requires it unchanged, while dev subsets are exploratory and use it only when present."""
     if required:
         frozen = load_preregistration(path)
         require_unchanged(frozen, state)
@@ -256,8 +256,8 @@ def compare_and_report[S: CalibrationStratum](
     echo: Echo,
 ) -> None:
     """Compare a verify run, log it if it is a test comparison, write the report and print the
-    verdict. Logged before anything is written or shown: no test report may exist without its
-    entry."""
+    verdict. It is logged before anything is written or shown, so no test report can exist
+    without its log entry."""
     comparison = run_comparison(settings, checks, dataset, request, api_loader)
     log_test_comparison(settings, comparison, request.run_dir, clock())
     out_dir = request.run_dir / REPORT_DIR
@@ -288,7 +288,7 @@ def apply_freeze(
     echo: Echo,
     err: Echo,
 ) -> None:
-    """Write the frozen state at ``path`` unless it is unchanged; a replacement is announced."""
+    """Write the frozen state at ``path`` unless it is unchanged. A replacement is announced."""
     previous = sha256_if_file(path)
     old = None if previous is None else load_preregistration(path)
     record = plan_refreeze(

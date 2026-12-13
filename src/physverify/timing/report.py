@@ -179,7 +179,7 @@ def banner(results: ResultsFile) -> str | None:
 
 
 def run_lines(results: ResultsFile, directory: Path) -> list[str]:
-    """Terminal output: a harness check prints no numbers, only the banner, statuses and paths."""
+    """Terminal output. A harness check prints only the banner, statuses and paths (no numbers)."""
     head = banner(results)
     lines = [] if head is None else [head]
     for target in results.targets:

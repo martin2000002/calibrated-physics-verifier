@@ -1,6 +1,6 @@
 """A seeded sample of the verifier's false positives and negatives for manual reading.
 
-The ``category`` column stays empty: it is filled by hand with one of ``CATEGORIES``.
+The ``category`` column stays empty because it is filled by hand with one of ``CATEGORIES``.
 """
 
 from __future__ import annotations

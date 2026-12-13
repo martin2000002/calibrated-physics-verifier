@@ -124,7 +124,7 @@ def load_results(directory: Path) -> ResultsFile:
 
 
 class ResultsWriter:
-    """Keeps ``results.json`` current: written at start, rewritten after each target."""
+    """Keeps ``results.json`` current by writing it at start and again after each target."""
 
     def __init__(self, directory: Path, results: ResultsFile) -> None:
         self._directory = directory
@@ -153,7 +153,7 @@ def _sample(row: Sequence[str]) -> Sample:
 
 
 def _parsed[U, T](rows: Sequence[U], parse: Callable[[U], T], path: Path) -> list[T]:
-    """Parse every row; only a malformed last row (a write cut by a kill) is dropped."""
+    """Parse every row. Only a malformed last row (a write cut by a kill) is dropped."""
     parsed: list[T] = []
     for index, row in enumerate(rows):
         try:

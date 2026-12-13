@@ -87,9 +87,9 @@ def oracle_shifted(depth: DepthMap, truth: DepthMap, objects: BoolArray) -> Dept
     object pixel of every frame (one shift for the clip, not one per object).
 
     The target is 1/z for affine disparity and z otherwise, so the shifted map has the zero
-    offset LIFT's ``zero_shift`` assumes. It uses the truth: an oracle bound, not a measurement.
-    None when the fit is undefined: too few pixels, a <= 0 (depth order inverted) or no object
-    pixel left positive after the shift."""
+    offset LIFT's ``zero_shift`` assumes. It uses the truth, so it is an oracle bound and not a
+    measurement. None when the fit is undefined: too few pixels, a <= 0 (depth order inverted) or
+    no object pixel left positive after the shift."""
     d = depth.depth.astype(np.float64)
     z = truth.depth.astype(np.float64)
     pixels = objects & valid_pixels(depth, truth)

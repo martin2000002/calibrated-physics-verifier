@@ -3,7 +3,7 @@
 A reference result (the oracle side) and another result describe the same event when they share
 the clip, the check, the subject (perceived ids mapped to ground-truth ids) and overlapping native
 frame spans. Within each (clip, check, subject) group the events are assigned one to one by
-maximum span IoU; what stays alone is missing (reference) or spurious (other).
+maximum span IoU. An event left alone is missing (reference side) or spurious (other side).
 """
 
 from __future__ import annotations

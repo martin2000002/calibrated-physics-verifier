@@ -1,6 +1,6 @@
 """``physverify selective-risk``: risk-coverage of the threshold policy and the choice of k*.
 
-Not heavy: the cases come from cached chains (``selective_risk.tables``)."""
+It is not heavy, since the cases come from cached chains (``selective_risk.tables``)."""
 
 from __future__ import annotations
 

@@ -7,11 +7,11 @@ because the interval crosses tau; a structural abstention (no input, occluded, .
 ``p_c`` is the stratum's Platt estimate at that magnitude, or with ``[graded_score] vote =
 "guaranteed"`` at m - k factor sigma, the lower end of the stratum's k-sigma interval, so a check
 whose interval crosses tau votes below tau. The weight is the lower bound of the
-within-scene Kendall tau_b of level against magnitude, clamped at 0 and normalised by the largest:
-pairs rank candidates of one prompt, so a check votes by how well it orders severities, not by how
-well it separates clean from violated clips (the calibrated score's weight). A check without a
+within-scene Kendall tau_b of level against magnitude, clamped at 0 and normalised by the largest.
+Pairs rank candidates of one prompt, so a check votes by how well it orders severities and not by
+how well it separates clean from violated clips (the calibrated score's weight). A check without a
 measured sigma factor does not grade. S and its delta-method sigma come from the calibration
-chain's ``weighted_score``, so ``pairs.sigma_k`` applies unchanged; ``decided`` lists G, so pairs
+chain's ``weighted_score``, so ``pairs.sigma_k`` applies unchanged. ``decided`` lists G, so pairs
 compare on the checks graded in both candidates. ``n_failed`` counts the graded checks whose
 point magnitude exceeds tau (no interval), not FAIL verdicts. The stratum is opened through
 ``_calibrated_gate`` (same artifact, stamp and time-base checks as the calibrated score)."""

@@ -3,7 +3,7 @@
 ``motion_index`` is dimensionless and needs no metric scale: the largest displacement of each
 object from its first tracked position divided by its own median extent, the maximum over
 objects. A still video gives 0. A summed per-frame path would grow with tracking jitter on a
-still object; the displacement from the start is bounded by the jitter amplitude instead, and it
+still object. The displacement from the start is bounded by the jitter amplitude instead, and it
 still counts a ball that bounces back toward where it started.
 """
 

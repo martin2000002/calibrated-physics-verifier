@@ -28,8 +28,8 @@ def may_be_development(dataset: str, settings: CalibrationSettings) -> bool:
 
 
 def require_sealed(spec: str, settings: CalibrationSettings) -> None:
-    """A sealed render (``name@version``) is never a development set: its looks would be exempt
-    from the ledger."""
+    """A sealed render (``name@version``) is never a development set, because its looks would
+    then be exempt from the ledger."""
     if spec in settings.development_sets:
         raise SealedSetError(
             f"{spec} is a sealed render and a declared development set "

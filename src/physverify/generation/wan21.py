@@ -1,7 +1,7 @@
 """The thesis generator (Wan2.1-T2V-1.3B via diffusers) for the H200 generator comparison.
 
 ``diffusers`` and ``torch`` are imported with importlib inside functions, so mypy and the plugin
-registry never need them; nothing here runs off the H200.
+registry never need them. Nothing here runs outside the H200.
 """
 
 from __future__ import annotations
@@ -146,7 +146,7 @@ def step_measures(t0: float, marks: Sequence[float], t_end: float) -> dict[str, 
 
 
 def call_kwargs(prompt: str, gen: GenerationSettings, batch_size: int) -> dict[str, Any]:
-    """Arguments of ``WanPipeline.__call__`` (besides generator and callback); frames come back as
+    """Arguments of ``WanPipeline.__call__`` (besides generator and callback). Frames come back as
     float arrays ``(B, T, H, W, 3)`` in [0, 1]."""
     return {
         "prompt": prompt,
@@ -201,10 +201,10 @@ def batch_frames(output: Any, batch_size: int) -> NDArray[Any]:
 
 
 def fetch_generator(gen: GenerationSettings, paths: PathsSettings, downloader: Downloader) -> Path:
-    """Download the pinned generator and verify it; a cut download resumes on the next call."""
+    """Download the pinned generator and verify it. A cut download resumes on the next call."""
     spec = wan_weight_spec(gen)
     repo, file = hf_repo_and_file(spec.ref)
-    # weights.fetch skips the snapshot once model_index.json exists, which would leave missing
-    # shards missing; the snapshot itself skips the files already complete.
+    # weights.fetch skips the snapshot once model_index.json exists, so missing shards would stay
+    # missing. The snapshot itself skips the files that are already complete.
     downloader.hf_snapshot(repo, spec.revision, hub_cache(paths), (*ALLOW_PATTERNS, file))
     return fetch(spec, paths, downloader)

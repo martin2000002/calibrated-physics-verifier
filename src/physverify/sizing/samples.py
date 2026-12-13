@@ -12,7 +12,7 @@ from physverify.physics.geometry import characteristic_lengths
 from physverify.sizing.objectron import ObjectBox, VideoRef
 
 PLACEHOLDER_EXTENTS = (1.0, 1.0, 1.0)
-"""Annotators' unedited default box: not a measurement."""
+"""Annotators' unedited default box, which is not a measurement."""
 
 
 @dataclass(frozen=True)

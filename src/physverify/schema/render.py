@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 class RenderLayers(Record):
     """Native-resolution layers of a rendered clip.
 
-    ``segmentation`` value 0 is background and value k > 0 is ``object_ids[k - 1]``; ``z`` is
+    ``segmentation`` value 0 is background and value k > 0 is ``object_ids[k - 1]``. ``z`` is
     the camera-space depth in meters.
     """
 

@@ -79,7 +79,7 @@ def pipeline_deps(
     *,
     observer: StageObserver | None,
 ) -> PipelineDeps:
-    """Deps of a pipeline run inside ``timing run``: the lazy lock never builds a ``HeavyLock``."""
+    """Deps of a pipeline run in ``timing run``, whose lazy lock never builds a ``HeavyLock``."""
     return PipelineDeps.build(
         ctx.settings.paths,
         cache_root,
@@ -151,7 +151,7 @@ def _cell(spans: Sequence[StageSpan], clip_id: str, tag: str) -> dict[str, Stage
 
 
 def stage_measures(clip_id: str, spans: Sequence[StageSpan]) -> dict[str, float]:
-    """Per-stage and total measures of one call; ``wall_s``/``peak_rss_mb`` are the extractor's."""
+    """Per-stage and total measures of one call (``wall_s``/``peak_rss_mb`` are the extractor's)."""
     timed, warm = _cell(spans, clip_id, TIMED), _cell(spans, clip_id, WARM)
     if not timed:
         raise TimingError(f"{clip_id}: no uncached stage ran in the timed cell")
@@ -175,6 +175,6 @@ def stage_measures(clip_id: str, spans: Sequence[StageSpan]) -> dict[str, float]
 
 def cold_extra(warm: Mapping[str, StageSpan], timed: Mapping[str, StageSpan]) -> float:
     """Extra span of the warm cell over the timed one (model loads). Light stages can come out a
-    little faster in the warm cell; a negative total is that noise, so it is reported as 0."""
+    little faster in the warm cell. A negative total is that noise, so it is reported as 0."""
     extra = sum(warm[stage].span_s - timed[stage].span_s for stage in timed.keys() & warm.keys())
     return max(extra, 0.0)

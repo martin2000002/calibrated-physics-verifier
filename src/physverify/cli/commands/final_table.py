@@ -1,7 +1,7 @@
 """``physverify final-table``: the final run's active-set preflight and its closing table.
 
-Read only: ``preflight`` reads a calibration artifact, ``build`` reads the outputs the final run
-wrote; neither selects a dataset split.
+Both subcommands only read. ``preflight`` reads a calibration artifact and ``build`` reads the
+outputs the final run wrote, and neither selects a dataset split.
 """
 
 from __future__ import annotations

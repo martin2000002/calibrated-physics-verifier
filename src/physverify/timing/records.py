@@ -109,12 +109,12 @@ class TargetOutcome:
 
 
 class _Record(BaseModel):
-    # sd is NaN with one sample and iqr_rel with a zero median: keep them as NaN in JSON.
+    # sd is NaN with one sample and iqr_rel with a zero median, so keep them as NaN in JSON.
     model_config = ConfigDict(extra="forbid", ser_json_inf_nan="constants")
 
 
 class MeasureStats(_Record):
-    """One statistic row (a clip, or ``clip_id="*"`` across clips); the columns of stats.csv."""
+    """One statistic row (a clip, or ``clip_id="*"`` across clips) with the columns of stats.csv."""
 
     target: str
     clip_id: str
@@ -180,7 +180,7 @@ class TargetResult(_Record):
 
 
 class ResultsFile(_Record):
-    """Shape of ``results.json``; ``targets`` grows as the run goes (empty at start)."""
+    """Shape of ``results.json``. ``targets`` grows as the run goes (empty at start)."""
 
     schema_version: Literal["physverify.timing/1"] = SCHEMA_VERSION
     valid_measurement: bool

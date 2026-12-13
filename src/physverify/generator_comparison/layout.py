@@ -1,5 +1,5 @@
-"""On-disk layout of the generator-comparison outputs, under the campaign root; paths only, no
-policy.
+"""On-disk layout of the generator-comparison outputs, under the campaign root (only paths, no
+policy).
 
 ```
 <data_dir>/finetune/<campaign>/h3/

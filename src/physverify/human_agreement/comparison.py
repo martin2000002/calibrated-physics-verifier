@@ -1,5 +1,5 @@
-"""The comparison itself: decisions, items, every policy and group, secondary cuts, breakdowns.
-Pure: inputs are injected, outputs are plain data for ``report``."""
+"""The comparison itself: decisions, items, every policy and group, secondary cuts and breakdowns.
+Pure: the inputs are injected and the outputs are plain data for ``report``."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""What ``prompts build`` prints: counts per split and family and two sha256, never a text."""
+"""What ``prompts build`` prints: counts per split and family and two sha256 (no prompt text)."""
 
 from __future__ import annotations
 

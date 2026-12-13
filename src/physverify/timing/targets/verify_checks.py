@@ -2,8 +2,8 @@
 
 The check suite is imported only when the target builds it, so building the registry does not
 load the runner. ``verify.wall_s`` is one span over the input load and the runner (checks plus
-policy); ``verify.load_s`` and the per-check ``verify.<check_id>.wall_s`` are its components, the
-latter timed again right after the span on the same in-memory inputs.
+policy). ``verify.load_s`` and the per-check ``verify.<check_id>.wall_s`` are its components, and
+the per-check times are taken again right after the span on the same in-memory inputs.
 """
 
 from __future__ import annotations

@@ -9,12 +9,12 @@
 #   run_finetune_chain.sh review ARGS    finetune pilot-review ARGS (--sample, or --better N [--note TEXT])
 #   run_finetune_chain.sh status | steps
 #
-# Each step's last exit is in $D/steps.tsv; a step with exit 0 is skipped by `all`, and every
-# physverify call resumes on its own. GPU steps run one by one through the GPU slot script, under
-# nice; the others hide the GPUs (the cache keys keep the cuda device). Exit 3: the stop rule waits
-# only for the hand review (run `review --sample`, then `review --better N`, then `all`). Exit 4:
-# the stop rule fired for another reason, so the generator comparison is not evaluable with this
-# verifier (the negative result; nothing of eval is scored).
+# Each step's last exit is in $D/steps.tsv. `all` skips a step with exit 0, and every physverify
+# call resumes on its own. GPU steps run one by one through the GPU slot script, under nice, and the
+# others hide the GPUs (the cache keys keep the cuda device). Exit 3: the stop rule waits only for
+# the hand review (run `review --sample`, then `review --better N`, then `all`). Exit 4: the stop
+# rule fired for another reason, so the generator comparison is not evaluable with this verifier
+# (the negative result; nothing of eval is scored).
 #
 # Required:
 #   PHYSVERIFY_FT_CALIBRATION   the frozen calibration directory (paths.calibration_dir)
@@ -40,15 +40,15 @@ STEP_NAMES=(score-train score-dev pairs beta-grid train select gate-autoeval jud
     generate-base generate-ft score-base score-ft judge-eval compare demo)
 GPU_STEPS=" score-train score-dev beta-grid train select gate-autoeval judge-dev generate-base"
 GPU_STEPS+=" generate-ft score-base score-ft judge-eval demo "
-# Steps whose failure leaves the rest valid: a failed gate means a verifier-only verdict.
+# Steps whose failure leaves the rest valid (a failed gate means a verifier-only verdict).
 OPTIONAL_STEPS=" gate-autoeval judge-dev judge-eval demo "
-# The freeze records the gate and the dev judge: neither may run after it.
+# The freeze records the gate and the dev judge, so neither may run after it.
 BEFORE_FREEZE=" gate-autoeval judge-dev "
 WAITING_REVIEW=3
 NOT_EVALUABLE=4
 # Every stop-rule reason the hand review can clear holds this text (finetune/stop_rule.py).
 REVIEW_REASON="pilot review"
-# A stale stamp is a state to rebuild, not a verdict: the beta grid keeps its exit 2.
+# A stale stamp is a state to rebuild and not a verdict, so the beta grid keeps its exit 2.
 STALE_REASON="another scorer stamp"
 
 # step_index NAME: its 1-based number (exit 2 when unknown).
@@ -161,7 +161,7 @@ completed() {
 }
 
 # done_step N: completed, or an optional step that ran and failed other than on a busy lock
-# (never rerun by `all`: a dev judge after the freeze would change what the freeze recorded).
+# (`all` never reruns it, because a dev judge after the freeze would change what it recorded).
 done_step() {
     local code
     code="$(last_exit "$1")"

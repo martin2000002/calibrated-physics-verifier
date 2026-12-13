@@ -1,9 +1,9 @@
 """``physverify exclusions``: the preregistered exclusion decision (rules 1.1, 1.2, 1.5).
 
-``r2-clips`` lists the clips both R2 detector arms must verify (``verify --policy raw``);
+``r2-clips`` lists the clips both R2 detector arms must verify (``verify --policy raw``).
 ``decide`` reads the artifact, its evaluation and the two runs and writes the decision record
-that ``[check_scope]`` merges; ``show`` prints that record and its sha256. Not heavy: nothing
-here runs a model.
+that ``[check_scope]`` merges. ``show`` prints that record and its sha256. None of them is heavy,
+since nothing here runs a model.
 """
 
 from __future__ import annotations

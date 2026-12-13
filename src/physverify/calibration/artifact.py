@@ -42,8 +42,8 @@ class Fpr(ArtifactModel):
     in_sample_decided: Rate
     in_sample_optimistic: bool = True
     off_target: Rate
-    """Perturbed clips not aimed at this check (couplings excluded); never fix tau. Several clips
-    share a scene, so its interval is clustered by scene."""
+    """Perturbed clips not aimed at this check (couplings excluded). They never fix tau. Several
+    clips share a scene, so its interval is clustered by scene."""
     undeclared_coupling: bool
     off_target_failures: tuple[str, ...] = ()
 
@@ -125,7 +125,7 @@ class Stratified(ArtifactModel):
 
 class Probability(ArtifactModel):
     """p = 1 / (1 + exp(-(a + b u))), u = (m - bias - tau) / scale; class-balanced Platt fit.
-    An estimate conditional on the calib design, not a real-world probability."""
+    It is an estimate conditional on the calib design, not a real-world probability."""
 
     a: float | None
     b: float | None
@@ -174,7 +174,7 @@ class CheckCalibration(ArtifactModel):
     """The conformal quantile q before the tolerance."""
     n_clean_scenes: int
     n_clean_dropped: int = 0
-    """Clean scenes whose magnitude was NaN: counted, not ranked by the conformal quantile."""
+    """Clean scenes whose magnitude was NaN (counted, but not ranked by the conformal quantile)."""
     n_positive_clips: int
     n_off_target_clips: int
     fpr: Fpr
@@ -194,7 +194,7 @@ class Aggregate(ArtifactModel):
     score_threshold: float | None
     sufficient: bool
     score_threshold_in_sample: bool = True
-    """s* is fitted on the clips that also fitted tau, p_c and the weights: optimistic."""
+    """s* is fitted on the clips that also fitted tau, p_c and the weights, so it is optimistic."""
     n_clean_scenes: int
     n_perturbed_clips: int
     auroc: Auroc
@@ -318,7 +318,7 @@ class CheckMonotonicity(ArtifactModel):
 class HeldoutMonotonicityCheck(ArtifactModel):
     """Held-out monotonicity of one check: the pooled tau_b and the J of the frozen tau and sigma
     correction, bootstrapped as the artifact was, and the dev score's n_met clause
-    (``calibration.clause``) on them. No refit, no folds."""
+    (``calibration.clause``) on them. There is no refit and there are no folds."""
 
     check_id: str
     split: Literal["heldout"] = "heldout"
@@ -386,7 +386,7 @@ class EvaluationReport(ArtifactModel):
     real_datasets: tuple[str, ...]
     strata: tuple[EvaluationStratum, ...]
     real_sets: tuple[DatasetRef, ...] = ()
-    """The real clip sets the evaluation scored (empty before 1.2.0): what rule 1.5 checks."""
+    """The real clip sets the evaluation scored (empty before 1.2.0), which rule 1.5 checks."""
     h1_primary: PrimaryScenesView | None = None
     """The primary-scenes view (from 1.3.0); ``strata`` stays the all-scenes view."""
     scored_splits: tuple[str, ...] | None = absent_when_none()

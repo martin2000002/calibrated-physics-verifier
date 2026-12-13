@@ -2,7 +2,7 @@
 scoring and the pilot stop rule.
 
 The stop-rule verdict is always recomputed from the current ``pairs.jsonl``, ``report.json``,
-base scores and pilot review; a ``stop_rule.json`` left from other pairs never counts.
+base scores and pilot review, so a ``stop_rule.json`` left from other pairs never counts.
 """
 
 from __future__ import annotations
@@ -141,8 +141,8 @@ def cache_guard(settings: Settings, purge: bool) -> CacheGuard:
 
 
 def scoring_deps(context: AppContext, purge_stale_cache: bool = False) -> ScoringDeps:
-    """Perceived inputs from the extraction pipeline over ``local_video``; checks from the suite;
-    the stage cache is ``paths.cache_dir``, the one ``pipeline_deps`` extracts into."""
+    """Perceived inputs from the extraction pipeline over ``local_video`` and checks from the suite.
+    The stage cache is ``paths.cache_dir``, the one ``pipeline_deps`` extracts into."""
     suite = configured_suite(
         context.settings, registry_of(context, CHECKS), registry_of(context, POLICIES)
     )
@@ -192,9 +192,9 @@ def require_stop_rule(
     *,
     err: Echo,
 ) -> StopVerdict:
-    """Exit 2 when the rule fires, is enforced and no deviation is declared; the verdict, with
-    the deviation that let it through, is written to ``stop_rule.json`` (and printed when it
-    fired) either way."""
+    """Exit 2 when the rule fires, is enforced and no deviation is declared. Either way, the
+    verdict is written to ``stop_rule.json`` with the deviation that let it through (and printed
+    when it fired)."""
     verdict = current_verdict(context, cfg, store, scorer)
     if not verdict.passed and deviation is not None:
         verdict = verdict.model_copy(update={"deviation": deviation})
@@ -241,7 +241,7 @@ def score_prompts(
 
 
 def build_prompts(context: AppContext, check: bool, *, echo: Echo, err: Echo) -> bool:
-    """Writes prompts.jsonl, or with ``check`` only compares it; False when the check fails.
+    """Writes prompts.jsonl, or with ``check`` only compares it (False when the check fails).
     Once candidates exist, only ``extra_train`` prompts may be appended."""
     store = CampaignStore.from_settings(context.settings)
     cfg = load_finetune(context.settings)
@@ -270,8 +270,8 @@ def build_prompts(context: AppContext, check: bool, *, echo: Echo, err: Echo) ->
 
 
 def campaign_split(split: str, comparison_step: str) -> PromptSplit:
-    """A train or dev split; the eval candidates and scores belong to the generator comparison,
-    whose generation stamp and pre-registration a finetune run would break."""
+    """A train or dev split. The eval candidates and scores belong to the generator comparison,
+    and a finetune run would break its generation stamp and pre-registration."""
     parsed = choice(split, SPLITS, "--split")
     if parsed == EVAL_SPLIT:
         raise UsageError(

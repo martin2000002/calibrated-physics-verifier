@@ -1,7 +1,7 @@
 """Clip-level decision of the verifier from one verify run.
 
 ``score`` is always an implausibility (higher = more evidence of a violation). The provisional
-rule decides by itself; the calibrated rule only scores, and the frozen dev cut decides; the
+rule decides by itself. The calibrated rule only scores, and the frozen dev cut decides. The
 calibrated fail-only rule decides by itself on the calibrated per-check verdicts.
 """
 
@@ -157,8 +157,8 @@ def _provisional_outcome(rows: Sequence[TableRow], failed: bool) -> ClipDecision
 
 
 class UnusableCalibrationError(PhysverifyError):
-    """The calibrated stratum matches the run but cannot score yet: the workflow falls back to the
-    provisional rule or stops, per ``[agreement].on_unusable_stratum``."""
+    """The calibrated stratum matches the run but cannot score yet. The workflow then falls back
+    to the provisional rule or stops, as ``[agreement].on_unusable_stratum`` says."""
 
 
 class CalibratedRule[S: CalibrationStratum]:
@@ -272,7 +272,7 @@ def calibrated_rule[S: CalibrationStratum](
     k_sigma: float | None = None,
     fail_only: bool = False,
 ) -> CalibratedRule[S]:
-    """A configuration problem is a ``ConfigError`` (exit 2), never a silent fallback; a
+    """A configuration problem is a ``ConfigError`` (exit 2) and never a silent fallback. A
     stratum that cannot score yet is ``UnusableCalibrationError``, which the caller handles. A
     ``k_sigma`` other than the stratum's fails here, before any clip is scored."""
     try:

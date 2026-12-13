@@ -67,9 +67,9 @@ NOT_RECALIBRATED = "not recalibrated (--no-sigma): the propagated sigma is used 
 @dataclass(frozen=True)
 class LevelData:
     """Raw-policy rows and results of one input level; ``sigma_pairs`` None = not measured.
-    ``extension_scenes`` count only for their checks (``calibration.extension``): their clips
-    are left out of the aggregate score. An ``exclusive_checks`` check is fitted on extension
-    scenes alone; its base rows and results still enter the aggregate."""
+    ``extension_scenes`` count only for their checks (``calibration.extension``), and their
+    clips are left out of the aggregate score. An ``exclusive_checks`` check is fitted on extension
+    scenes alone, but its base rows and results still enter the aggregate."""
 
     level: InputLevel
     rows: tuple[CalibrationRow, ...]
@@ -345,9 +345,9 @@ def _empty_aggregate() -> Aggregate:
 
 
 def fit_aggregate(model: Stratum, data: LevelData, settings: CalibrationSettings) -> Aggregate:
-    """s* = conformal quantile of 1 - S over the clean clips (one per scene). In-sample: tau, p_c
-    and the weights behind S were fitted on the same clips, so its coverage is optimistic (the
-    held-out flag rate is measured by ``evaluate``)."""
+    """s* = conformal quantile of 1 - S over the clean clips (one per scene). It is in-sample, since
+    tau, p_c and the weights behind S were fitted on the same clips, so its coverage is optimistic
+    (the held-out flag rate is measured by ``evaluate``)."""
     scored = clip_scores(model, data)
     threshold = conformal_quantile([v for _, v, p in scored if not p], settings.alpha)
     return Aggregate(

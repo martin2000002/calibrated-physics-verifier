@@ -17,7 +17,7 @@ from iteration_artifact import calibration_text
 from network import no_network as no_network
 from timing_settings import clip_factory as clip_factory
 
-# final_run.sh's tests drive run_perception_iteration.sh through the sandbox of its own tests;
+# final_run.sh's tests drive run_perception_iteration.sh through the sandbox of its own tests, but
 # importlib mode does not add this directory to sys.path by itself.
 HERE = str(Path(__file__).resolve().parent)
 if HERE not in sys.path:

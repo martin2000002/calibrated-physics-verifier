@@ -86,8 +86,8 @@ def run_extraction(
     echo: Echo,
 ) -> tuple[ExtractionReport, ...]:
     """Run the extraction plan, then every input route's plan that differs from it, over the
-    selected clips and print each one's per-stage summary; ``strict_profile`` refuses a missing or
-    stale error profile of any of them instead of warning."""
+    selected clips and print each one's per-stage summary. ``strict_profile`` refuses a missing
+    or stale error profile of any of them instead of warning."""
     source = dataset_for(context, dataset)
     selected = select_clips(source.clips(subset), clips)
     gt_stages = parse_stages(gt)

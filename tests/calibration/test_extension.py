@@ -1,8 +1,8 @@
 """``calibration.extension``: scenes that count only for some checks (``checks_only``).
 
-The invariance contract: with or without an extension, the fit and the devscore of every other
-check are bit-identical, the base scenes are folded identically and the aggregate scores the same
-clips. The aggregate's value is not invariant by construction: it reads every check's calibration,
+The invariance contract: with or without an extension, the fit and the devscore of every other check
+are bit-identical, the base scenes are folded identically and the aggregate scores the same clips.
+The aggregate's value is not invariant by construction, because it reads every check's calibration,
 the extended one included (here R5b turns from no_negatives into ok and joins the score). The error
 profile never reads calibration rows (``diagnose stages`` runs on the base subset only).
 """

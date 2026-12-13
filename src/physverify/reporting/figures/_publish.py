@@ -1,6 +1,6 @@
-"""Render the selected figures of one run: each whose inputs exist and parse. A figure whose
-inputs are missing or empty is skipped, one whose input is malformed fails; both with the reason,
-and the others are still drawn."""
+"""Render the selected figures of one run, each one whose inputs exist and parse. A figure
+whose inputs are missing or empty is skipped and one whose input is malformed fails (both with
+the reason), and the other figures are still drawn."""
 
 from __future__ import annotations
 

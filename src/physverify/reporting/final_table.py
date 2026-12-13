@@ -34,7 +34,7 @@ from physverify.selective_risk.records import CurveRecord
 
 @dataclass(frozen=True)
 class Inputs:
-    """Paths of the final run's outputs; None where the run did not produce one."""
+    """Paths of the final run's outputs (None where the run did not produce one)."""
 
     freeze: Path | None
     kubric: Path | None
@@ -42,12 +42,12 @@ class Inputs:
     agreement_items: Path | None
     preflight: Path | None
     real: Path | None = None
-    """The evaluation of the sealed real sets (R2); the Kubric one when None."""
+    """The evaluation of the sealed real sets (R2), or the Kubric one when None."""
     attribution: Path | None = None
     r3b: Path | None = None
     replications: Mapping[str, Path] = field(default_factory=dict)
     dry_run: bool = False
-    """A rehearsal: it freezes nothing, so a missing freeze.json is skipped, not missing."""
+    """A rehearsal freezes nothing, so a missing freeze.json is skipped instead of missing."""
     attribution_r3b: Path | None = None
     """The attribution of the R3b extension (stage 6 on its version): R3b's attribution when the
     table reads R3b from the extension, as its clause is."""
@@ -58,8 +58,8 @@ class Inputs:
 def real_rows(
     report: EvaluationReport | None, c: Criteria, src: str, *, excluded: frozenset[str]
 ) -> list[Row]:
-    """``excluded``: the checks the exclusion record turns off; R2.fpr and R2.deciders list them
-    as off by exclusion and judge only the others."""
+    """``excluded`` holds the checks the exclusion record turns off. R2.fpr and R2.deciders list
+    them as off by exclusion and judge only the others."""
     perceived = None if report is None else stratum_at(report, "perceived")
     if report is None or perceived is None:
         return [
@@ -228,8 +228,8 @@ def build_rows(
     excluded: frozenset[str],
     r3b_row: r3b.R3bRow = r3b.MAIN,
 ) -> list[Row]:
-    """Every row of the table; a missing input makes its rows not evaluable. ``excluded``: the
-    checks the exclusion record turns off (see ``real_rows``); ``r3b_row``: see ``final_r3b``."""
+    """Every row of the table. A missing input makes its rows not evaluable. For ``excluded``
+    see ``real_rows``, and for ``r3b_row`` see ``final_r3b``."""
     kubric_path, curve_path, items_path = (
         _present(p) for p in (inputs.kubric, inputs.curve, inputs.agreement_items)
     )
@@ -263,8 +263,8 @@ def build_rows(
 
 
 def supplementary(inputs: Inputs, r3b_row: r3b.R3bRow = r3b.MAIN) -> list[dict[str, Any]]:
-    """The R3b extension and the development replications, read the same way, not counted (but
-    for the extension's R3b at ``r3b_row = "extension"``)."""
+    """The R3b extension and the development replications, read the same way but not counted
+    (except the extension's R3b at ``r3b_row = "extension"``)."""
     name = "r3b_extension" if r3b_row == r3b.MAIN else "r3b_extension (its R3b counts in R1)"
     found = {name: inputs.r3b, **inputs.replications}
     present = sorted((k, v) for k, v in found.items() if v is not None and v.is_file())

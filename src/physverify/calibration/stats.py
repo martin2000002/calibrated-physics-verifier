@@ -39,7 +39,7 @@ class Conformal:
 def conformal_quantile(values: ArrayLike, alpha: float) -> Conformal:
     """m_(k) of the exchangeable samples; the maximum (and insufficient) when k > n. A +inf ranks
     as the largest sample instead of vanishing; when it is the chosen rank the quantile is
-    undefined (None, insufficient). NaN cannot be ranked: it is dropped and counted."""
+    undefined (None, insufficient). NaN cannot be ranked, so it is dropped and counted."""
     raw = np.asarray(values, dtype=np.float64).ravel()
     ordered = np.sort(_rankable(raw))
     n, dropped = int(ordered.size), int(raw.size - ordered.size)

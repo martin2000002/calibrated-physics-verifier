@@ -51,7 +51,7 @@ class R3bExtension:
 
 
 def r3b_extension(r3b_row: R3bRow, path: Path | None) -> R3bExtension | None:
-    """None at ``main``; at ``extension`` the evaluation at ``path`` (None when absent)."""
+    """None at ``main``, and at ``extension`` the evaluation at ``path`` (None when absent)."""
     if r3b_row == MAIN:
         return None
     found = path if path is not None and path.is_file() else None

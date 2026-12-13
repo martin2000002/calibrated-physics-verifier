@@ -5,12 +5,11 @@ lacks. Every migration re-runs APPLY with this checkout, so it leaves the plan a
 and its manifest lists the fixes it ``covers``.
 
 APPLY is reopened and run again on every clip it had already reached (applied or skipped; a clip
-never applied stays pending for its own build); ``discard_downstream``
-drops a render only where the poses, sizes or hidden frames changed, and a clip APPLY now refuses
-loses everything it had (render and export included). The manifest
-``<dataset>/migrations/<name>.json`` is written before anything changes and
-completed afterwards, so a crashed run resumes and still lists every discarded render; once
-completed, running it again changes nothing."""
+never applied stays pending for its own build). ``discard_downstream`` drops a render only where the
+poses, sizes or hidden frames changed, and a clip that APPLY now refuses loses everything it had
+(render and export included). The manifest ``<dataset>/migrations/<name>.json`` is written before
+anything changes and completed afterwards, so a crashed run resumes and still lists every discarded
+render. Once completed, running it again changes nothing."""
 
 from __future__ import annotations
 
@@ -90,7 +89,7 @@ def manifest_path(store: DatasetStore, name: str) -> Path:
 
 
 def rerender_clip_ids(manifest: Path) -> list[str]:
-    """The clips whose render a completed migration discarded (read by ``extract purge``); an
+    """The clips whose render a completed migration discarded (read by ``extract purge``). An
     interrupted one may still discard more, so its list is refused."""
     data = read_json(manifest)
     if COMPLETED_KEY not in data:

@@ -81,8 +81,8 @@ def _needs_selection(plan: Plan) -> list[str]:
 
 def clip_source(plan: Plan, services: TimingServices, settings: Settings) -> ClipSource:
     """Checks ``--dataset`` before anything is created (usage errors exit 2) but reads the clips
-    only when a target asks: an earlier target may create them (``wan21_generate`` writes the
-    ``local_video`` subset that the extraction and verification targets then time)."""
+    only when a target asks, because an earlier target may create them (``wan21_generate`` writes
+    the ``local_video`` subset that the extraction and verification targets then time)."""
     needing = _needs_selection(plan)
     if not needing:
         return tuple
@@ -95,7 +95,7 @@ def clip_source(plan: Plan, services: TimingServices, settings: Settings) -> Cli
 @contextlib.contextmanager
 def sigterm_as_interrupt() -> Iterator[None]:
     """Turn SIGTERM (a cluster time limit) into KeyboardInterrupt so targets close and the files
-    are finished; restores the previous handler."""
+    are finished. The previous handler is restored afterwards."""
     if threading.current_thread() is not threading.main_thread():
         yield
         return
@@ -134,7 +134,7 @@ def time_targets(
     *,
     err: Echo,
 ) -> bool:
-    """Run the harness; False when it was interrupted (what it wrote is kept)."""
+    """Run the harness. Returns False when it was interrupted (what it wrote is kept)."""
     with CsvSampleSink(timing_dir(ctx.run_dir)) as sink, sigterm_as_interrupt():
         harness = TimingHarness(sink, on_outcome=writer.record)
         try:

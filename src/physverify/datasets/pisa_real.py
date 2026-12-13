@@ -1,6 +1,6 @@
 """PISA real drops: ``movie.mp4`` and ``clip_info.json`` of selected clips,
-read by HTTP range from ``pisabench/real.zip`` at a pinned revision. There is no ground truth;
-the capture rate ``real_fps`` is declared, not measured.
+read by HTTP range from ``pisabench/real.zip`` at a pinned revision. There is no ground truth,
+and the capture rate ``real_fps`` is declared, not measured.
 """
 
 from __future__ import annotations

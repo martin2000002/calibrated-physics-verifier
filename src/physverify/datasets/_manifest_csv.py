@@ -11,9 +11,9 @@ Every manifest has the columns of ``ManifestRow`` and the dataset's own (its row
 - ``queries``: the objects to detect, ``;``-separated, each ``phrase`` or ``phrase:count``;
 - ``notes``: free text, not read.
 
-The manifest's sha256 enters the stage cache identity and ``manifest_sha256`` pins it when set;
-with the per-video sha256 a pinned manifest pins every video's content. The rows are parsed from
-the very bytes that were hashed. There is no ground truth.
+The manifest's sha256 enters the stage cache identity and ``manifest_sha256`` pins it when set.
+Together with the per-video sha256, a pinned manifest pins the content of every video. The rows
+are parsed from the same bytes that were hashed. There is no ground truth.
 """
 
 from __future__ import annotations
@@ -162,8 +162,8 @@ class ManifestDataset:
         return self._pinned()[0]
 
     def clips(self, subset: str | None = None) -> Sequence[ClipManifest]:
-        """Every clip of the manifest, each video checked against its sha256: ``local`` and
-        ``full`` are the same clips."""
+        """Every clip of the manifest, each video checked against its sha256 (``local`` and
+        ``full`` are the same clips)."""
         if subset not in (None, *SUBSETS):
             raise UsageError(f"unknown {self.name} subset {subset!r}; known: {list(SUBSETS)}")
         _, text = self._pinned()

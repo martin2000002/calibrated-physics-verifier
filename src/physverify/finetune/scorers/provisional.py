@@ -1,4 +1,4 @@
-"""Provisional score from the verifier's verdicts and thresholds: for plumbing and tests only.
+"""Provisional score from the verifier's verdicts and thresholds, only for plumbing and tests.
 
 Per decided check j (FAIL in any subject, or PASS in all), the worst subject gives
 ``rho_j = max(0, m_j / tau_j)``, unclipped, and ``s_j = 1 / (1 + rho_j)``: a PASS has

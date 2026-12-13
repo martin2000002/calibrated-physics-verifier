@@ -49,7 +49,7 @@ def echo_err(line: str) -> None:
 
 
 def heavy_command[**P, R](func: Callable[P, R]) -> Callable[P, R]:
-    """Run the command body while holding the heavy-job lock; the command takes
+    """Run the command body while holding the heavy-job lock. The command takes
     ``ctx: typer.Context``, which typer passes by keyword."""
 
     @functools.wraps(func)

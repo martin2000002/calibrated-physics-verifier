@@ -1,7 +1,7 @@
 """Pure metrics of the real-video diagnosis.
 
 Physics-IQ masks mark pixel change, so the motion scores are agreement, not accuracy. The fall
-diagnosis fits a parabola to the falling object; g is an estimate whenever the scale is.
+diagnosis fits a parabola to the falling object, and g is an estimate whenever the scale is.
 """
 
 from __future__ import annotations
@@ -181,7 +181,7 @@ def closer_time_base(g_declared: float, g_container: float) -> TimeBase:
 def with_gravity(
     row: FallDiagnosis, accel_norm: float, scale: EffectiveScale | None, fps: TimeBases
 ) -> FallDiagnosis:
-    """g on both time bases; only a scale not derived from gravity itself gives one."""
+    """g on both time bases. Only a scale that is not derived from gravity itself gives one."""
     source = ScaleSource.NONE if scale is None else scale.source
     if scale is None or source in SCALE_ABSTAIN:
         return dataclasses.replace(row, abstain_reason=SCALE_ABSTAIN[source])

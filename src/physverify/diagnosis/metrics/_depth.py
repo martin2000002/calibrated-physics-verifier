@@ -26,7 +26,7 @@ def align(d: FloatArray, z: FloatArray, kind: DepthKind, eps_frac: float) -> Flo
 
     Affine disparity: least squares a d + b ~ 1/z, z_hat = 1/max(a d + b, eps) with
     eps = eps_frac * median(1/z). Relative or metric depth: z_hat = median(z/d) d, so a metric
-    model is scored on its shape like any other; its scale error is depth/metric's scale_rel."""
+    model is scored on its shape like any other. Its scale error is depth/metric's scale_rel."""
     if kind is DepthKind.AFFINE_DISPARITY:
         inverse = 1.0 / z
         design = np.column_stack([d, np.ones_like(d)])

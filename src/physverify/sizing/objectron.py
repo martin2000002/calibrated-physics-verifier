@@ -49,7 +49,7 @@ class ObjectronError(PhysverifyError):
 
 @dataclass(frozen=True)
 class VideoRef:
-    """One annotated video; the class comes from its directory, never from ``category``."""
+    """One annotated video. Its class comes from its directory and never from ``category``."""
 
     video_id: str
 

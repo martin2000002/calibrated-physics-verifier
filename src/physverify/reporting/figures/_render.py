@@ -1,6 +1,6 @@
 """The shared look of the figures: text width, type sizes, grayscale series and the PDF file.
 
-matplotlib is imported inside the functions: building the registry never loads it."""
+matplotlib is imported inside the functions, so building the registry never loads it."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from physverify.reporting.figures._labels import Text
 
 TEXT_WIDTH = 6.0
-"""Inches: the width of the thesis text block."""
+"""The width of the thesis text block, in inches."""
 PDF = "pdf"
 STYLE: Mapping[RcKeyType, Any] = MappingProxyType(
     {
@@ -51,7 +51,7 @@ STYLE: Mapping[RcKeyType, Any] = MappingProxyType(
 
 @dataclass(frozen=True)
 class Series:
-    """One series, told apart in grayscale by marker and line, not by hue."""
+    """One series. In grayscale, series are told apart by marker and line instead of hue."""
 
     color: str
     marker: str
@@ -85,7 +85,7 @@ STRATA = tuple(level.value for level in InputLevel)
 REFERENCE: Mapping[str, Any] = MappingProxyType({"color": "0.4", "linewidth": 0.8})
 """A reference line: chance, or the limit of a criterion."""
 ROUND_TICK_STEPS = (1.0, 2.0, 2.5, 5.0, 10.0)
-"""Tick steps per decade of a capped axis: the ones matplotlib's default locator uses."""
+"""Tick steps per decade of a capped axis (the ones matplotlib's default locator uses)."""
 BAR: Mapping[str, Any] = MappingProxyType({"color": "0.8", "edgecolor": "0.0", "linewidth": 0.6})
 MISSING: Mapping[str, Any] = MappingProxyType(
     {"color": "0.3", "fontsize": 7.0, "fontstyle": "italic", "ha": "left", "va": "center"}
@@ -120,8 +120,8 @@ def grid(rows: int, cols: int, row_height: float, **subplots: Any) -> tuple[Canv
 
 
 def save(draw: Callable[[], Canvas], path: Path) -> None:
-    """Draw and write one PDF under the shared style, without a creation date: the same data
-    give the same file."""
+    """Draw and write one PDF under the shared style, without a creation date, so the same
+    data give the same file."""
     import matplotlib
 
     with matplotlib.rc_context(dict(STYLE)):
@@ -129,9 +129,9 @@ def save(draw: Callable[[], Canvas], path: Path) -> None:
 
 
 def numbers(axis: Axis, text: Text, *, most: int | None = None) -> None:
-    """Tick labels of a numeric axis with the labels' decimal sign; ``most`` caps the number of
-    tick intervals, for panels too narrow for the default spacing, on the default locator's round
-    steps."""
+    """Tick labels of a numeric axis with the labels' decimal sign. ``most`` caps the number of
+    tick intervals (for panels too narrow for the default spacing) and keeps the default locator's
+    round steps."""
     from matplotlib.ticker import FuncFormatter, MaxNLocator
 
     if most is not None:
@@ -149,7 +149,7 @@ def with_intervals(
     horizontal: bool = False,
     line: bool = True,
 ) -> ErrorbarContainer:
-    """Points with their intervals; a missing value or bound draws nothing for it."""
+    """Points with their intervals. Nothing is drawn for a missing value or bound."""
     middle = [_nan(v.value) for v in values]
     below = [_spread(m, v.low, m) for m, v in zip(middle, values, strict=True)]
     above = [_spread(m, m, v.high) for m, v in zip(middle, values, strict=True)]
@@ -160,7 +160,7 @@ def with_intervals(
 
 
 def bars(axes: Axes, places: Sequence[float], values: Sequence[float | None], missing: str) -> None:
-    """Horizontal bars; a missing value is named by ``missing`` at the start of its row."""
+    """Horizontal bars. A missing value is named by ``missing`` at the start of its row."""
     known = [
         (place, value) for place, value in zip(places, values, strict=True) if value is not None
     ]

@@ -158,7 +158,7 @@ def clustered_mcnemar(
 ) -> CaptionMcNemar:
     """Two-sided McNemar that keeps the videos of one caption together: under H0 each caption's
     difference is equally likely to have either sign. Exact up to ``exact_max`` discordant
-    captions (then it equals ``mcnemar_exact`` with one caption per clip), Monte Carlo above;
+    captions (then it equals ``mcnemar_exact`` with one caption per clip) and Monte Carlo above.
     NaN when Monte Carlo is needed with ``n`` = 0."""
     diffs = caption_differences(y, a, b, captions)
     observed = sum(diffs)

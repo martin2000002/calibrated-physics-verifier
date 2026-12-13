@@ -1,7 +1,7 @@
 """Every registered figure draws a PDF from small hand-built data with the decimal comma, including
 the uneven cases: a check missing from a stratum or a real set, a level missing from an input
 level, a stage without an estimate, a real set without a clip count. A missing value is named in
-its row, never drawn as a zero bar."""
+its row instead of being drawn as a zero bar."""
 
 from __future__ import annotations
 

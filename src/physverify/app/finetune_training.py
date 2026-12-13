@@ -189,7 +189,7 @@ def beta_grid_runs(
     echo: Echo,
     err: Echo,
 ) -> None:
-    """One short run per ``finetune.train.beta_grid`` value; the beta chosen on the val pairs
+    """One short run per ``finetune.train.beta_grid`` value. The beta chosen on the val pairs
     is written to the campaign's beta file."""
     campaign = _campaign(context, scorer, allow_provisional, deviation, err=err)
     cfg, store = campaign.cfg, campaign.store

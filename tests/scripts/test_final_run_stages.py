@@ -29,7 +29,7 @@ HEAD = "c0ffee1234567" + "0" * 27
 PREFIX = re.compile(r"--profile precise --device cpu --set runtime\.threads=\d+ ")
 RUNNERS = ("run_perception_iteration.sh", "run_freeze.sh", "run_human_agreement.sh")
 # A physverify call is logged as "pv [PHYSVERIFY_UNSEAL=...] ARGS" and prints what final_run.sh
-# reads back; the interpreter's other uses (the preflight's development-set check, the configured
+# reads back. The interpreter's other uses (the preflight's development-set check, the configured
 # version) run for real. freeze_query.py answers a first look on an empty ledger.
 FAKE_PYTHON = r"""#!/bin/bash
 if [[ "$1" == - || ("$1" == -c && "$2" != *physverify.cli.main*) ]]; then
@@ -78,7 +78,7 @@ case "$*" in
   *" rev-parse HEAD") echo "$HEAD_SHA" ;;
 esac
 """
-# Stages 1, 2 and 7 of a real run: each runner logs its call and keeps its environment; the
+# Stages 1, 2 and 7 of a real run. Each runner logs its call and keeps its environment, and the
 # agreement study's test phase records its verify run, whose items.csv final_run.sh saves.
 FAKE_RUNNER = """#!/bin/bash
 printf 'script %s %s\\n' "$(basename "$0")" "$*" >> "$CALLS"

@@ -7,11 +7,11 @@ whose header names exactly the columns of ``datasets._manifest_csv`` (``clip_id`
 - ``view``: the camera position; ``take``: the take number (>= 1), one row per scenario, view
   and take.
 
-``sha256`` is each video's ``sha256sum``: a video that no longer matches is refused when the clips
-are listed. A look at the batch names ``own_real@<version>`` in the sealed ledger, and a batch is
-declared a development set as ``own_real@<version>`` in ``calibration.development_sets``. The
-manifest's sha256 enters the stage cache identity; ``manifest_sha256`` pins it when set. There is
-no ground truth and nothing to download.
+``sha256`` is each video's ``sha256sum``, and a video that no longer matches it is refused when the
+clips are listed. A look at the batch names ``own_real@<version>`` in the sealed ledger, and a batch
+is declared a development set as ``own_real@<version>`` in ``calibration.development_sets``. The
+manifest's sha256 enters the stage cache identity, and ``manifest_sha256`` pins it when set. There
+is no ground truth and nothing to download.
 """
 
 from __future__ import annotations

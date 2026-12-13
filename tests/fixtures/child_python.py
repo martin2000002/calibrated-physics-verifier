@@ -1,8 +1,8 @@
 """The test interpreter as a child process that imports the ``physverify`` under test.
 
-The child runs from that package's ``src`` with PYTHONPATH set to it, never inherited: an inherited
-PYTHONPATH can reach the child rewritten (the H200's APM injector does so), and the child then
-imports whichever ``physverify`` the interpreter's site-packages point at."""
+The child runs from that package's ``src`` with PYTHONPATH set to it instead of inherited. An
+inherited PYTHONPATH can reach the child rewritten (the H200's APM injector does this), and then the
+child imports whichever ``physverify`` the interpreter's site-packages point at."""
 
 from __future__ import annotations
 

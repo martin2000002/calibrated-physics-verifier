@@ -2,7 +2,7 @@
 
 Per check, the corrected magnitude of each held-out row with the bias of the model fitted without
 its fold (None when the row is not scored) and that fold's flag; per clip, 1 - S of the fold's
-clip score. Pure, no I/O.
+clip score. Pure (no I/O).
 """
 
 from __future__ import annotations

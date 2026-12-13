@@ -1,5 +1,5 @@
 """Whether the external judge may be used: the regression gate on published VideoPhy-2 test
-videos and the usability test on our dev videos. Pure: values in, verdicts out."""
+videos and the usability test on our dev videos. Pure: it turns values into verdicts."""
 
 from __future__ import annotations
 

@@ -1,8 +1,8 @@
 """Hand review of the VideoPhy test subset.
 
-The review sees captions only and can exclude a caption the lexical rule kept, with a reason from
-a fixed list, never add one. ``record`` stores n and the sha256 of the clip ids, and the dataset
-refuses a reviewed subset whose recomputed hash differs.
+The review sees captions only. It can exclude a caption the lexical rule kept, with a reason from a
+fixed list, but it cannot add one. ``record`` stores n and the sha256 of the clip ids, and the
+dataset refuses a reviewed subset whose recomputed hash differs.
 """
 
 from __future__ import annotations
@@ -112,8 +112,8 @@ def _decided(review: SubsetReview, part: str, rows: Sequence[VideophyRow]) -> li
 
 
 def require_recorded(review: SubsetReview | None, filter_version: int) -> SubsetReview:
-    """The review, refused while pending or when it was made under another filter version; needs
-    no label table, so a run can check it before downloading anything."""
+    """The review, refused while pending or when it was made under another filter version. It
+    needs no label table, so a run can check it before downloading anything."""
     if review is None or review.status != REVIEWED:
         raise MissingInputError(
             f"the subset needs the hand review (status {PENDING}); run `physverify agreement "
@@ -139,8 +139,8 @@ def reviewed_rows(
 
 
 def record(review: SubsetReview, rows: Mapping[str, Sequence[VideophyRow]]) -> SubsetReview:
-    """Freeze n and sha256 per part once every caption is decided and the review is dated; the
-    record names no reviewer."""
+    """Freeze n and sha256 per part once every caption is decided and the review is dated. The
+    record does not name the reviewer."""
     if not review.date:
         raise MissingInputError("set the date in the review file before --record")
     subsets = {}

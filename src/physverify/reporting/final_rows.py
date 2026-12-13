@@ -15,7 +15,7 @@ PASS: Status = "pass"
 FAIL: Status = "fail"
 NOT_EVALUABLE: Status = "not_evaluable"
 DESCRIPTIVE: Status = "descriptive"
-"""Printed next to a criterion, judged by none."""
+"""Printed next to a criterion, but no criterion judges it."""
 OUTSIDE_RUN = "checked at the merge to main, outside the final run"
 
 

@@ -1,9 +1,9 @@
 """Rigid bodies only, a rigid event, and at least two bodies.
 
-The frozen rubric, its lexicons injected. Bodies are the rigid and articulated objects counted
-with the quantity before them (numeral, singular determiner, anaphora = 0, bare = 1; colours and
-materials skipped), plus furniture a rest verb puts something on before the clause ends. Multiword
-names are joined before tokenizing, as the rubric does.
+This is the frozen rubric, with its lexicons injected. Bodies are the rigid and articulated
+objects counted with the quantity before them (numeral, singular determiner, anaphora = 0,
+bare = 1; colours and materials skipped), plus furniture a rest verb puts something on before
+the clause ends. Multiword names are joined before tokenizing, as the rubric does.
 """
 
 from __future__ import annotations

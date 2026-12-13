@@ -2,7 +2,7 @@
 (container side: Python 3.9, Kubric 2022.4).
 
 Frame convention: the simulation runs Kubric frames 0..settle + T - 1 and keeps the entries
-settle..settle + T - 1 as native frames 0..T - 1; the renderer draws native frame i as Kubric
+settle..settle + T - 1 as native frames 0..T - 1. The renderer draws native frame i as Kubric
 frame i + 1. Segmentation value k is ``SceneSpec.objects[k - 1]`` and 0 is the floor or background.
 A job's marker file (``sim_meta.json``, ``kubric_meta.json``, ...) is written last, so the host
 never mistakes a half-written job for a finished one.
@@ -69,7 +69,7 @@ def kubric_scale(
 
 
 def hidden_position(position: Sequence[float]) -> tuple[float, float, float]:
-    """A pose under the floor slab: the object stays in the scene but draws no pixel."""
+    """A pose under the floor slab, so the object stays in the scene but draws no pixel."""
     x, y = (float(v) if np.isfinite(v) else 0.0 for v in position[:2])
     return (x, y, HIDDEN_Z)
 
@@ -101,7 +101,7 @@ def build(
     render: bool = False,
     hdri_ids: Sequence[str] = (),
 ) -> BuiltScene:
-    """Kubric scene with the requested views; both views observe every asset added afterwards."""
+    """Kubric scene with the requested views. Both views observe every asset added afterwards."""
     import kubric as kb
 
     scene = kb.Scene(
@@ -245,7 +245,7 @@ def hdri_for(seed: int, hdri_ids: Sequence[str]) -> str:
 
 
 def _hdri_dome(kb: Any, built: BuiltScene, hdri_id: str) -> None:
-    """HDRI lighting on the KuBasic dome (movi_def_worker recipe); the dome replaces the floor."""
+    """HDRI lighting on the KuBasic dome (movi_def_worker recipe). The dome replaces the floor."""
     import bpy
 
     background = kb.AssetSource.from_manifest(HDRI_MANIFEST).create(asset_id=hdri_id)
@@ -337,7 +337,7 @@ def save_arrays(path: Path, arrays: dict[str, Any]) -> None:
 
 
 def guarded(job: dict[str, Any], work: Callable[[dict[str, Any]], None]) -> bool:
-    """Runs one job; an error lands in ``failed_path`` so the remaining jobs still run."""
+    """Runs one job. An error goes to ``failed_path``, so the remaining jobs still run."""
     try:
         work(job)
     except Exception as exc:  # noqa: BLE001 - every failure is reported per job

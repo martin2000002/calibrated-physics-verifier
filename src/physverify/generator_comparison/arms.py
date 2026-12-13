@@ -1,5 +1,5 @@
 """The three arms of the generator comparison per analysed prompt: base (K = 8), fine-tuned (K = 4,
-same seeds), and best-of-8 picked from the base candidates. Pure: records in, arms out."""
+same seeds), and best-of-8 picked from the base candidates. Pure: it turns records into arms."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def eval_prompts(prompts: Sequence[PromptRecord]) -> list[PromptRecord]:
 def analysis_prompts(
     prompts: Sequence[PromptRecord], exclude_tags: Sequence[str]
 ) -> list[PromptRecord]:
-    """Eval prompts without an excluded tag (the demo scenes are shown, never analysed)."""
+    """Eval prompts without an excluded tag (the demo scenes are only shown, not analysed)."""
     excluded = set(exclude_tags)
     return [p for p in eval_prompts(prompts) if not excluded.intersection(p.tags)]
 

@@ -186,5 +186,5 @@ def test_the_external_judge_enters_when_it_has_values(
     assert result.external is not None
     assert result.guards["G4"].state in {"ok", "not_evaluated"}
     assert result.holm["pc_ft_vs_base"].test.n == 8
-    # Base and fine-tuned candidates of one seed share an id; the judge keeps them apart.
+    # Base and fine-tuned candidates of one seed share an id, but the judge keeps them apart.
     assert result.arms["ft"].mean_pc == 4.0 and result.arms["base"].mean_pc == 3.0

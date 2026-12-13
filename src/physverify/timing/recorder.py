@@ -26,7 +26,7 @@ class CudaMemory(Protocol):
 
 
 def loaded_cuda_torch() -> Any | None:
-    """torch when this process already imported it and CUDA is usable; never imports it."""
+    """torch when this process already imported it and CUDA is usable. It never imports torch."""
     torch = sys.modules.get("torch")
     if torch is None or not torch.cuda.is_available():
         return None
@@ -34,10 +34,10 @@ def loaded_cuda_torch() -> Any | None:
 
 
 class TorchCudaMemory:
-    """Peak memory reserved by torch's caching allocator on ``device``; never imports torch.
+    """Peak memory reserved by torch's caching allocator on ``device`` (never imports torch).
 
-    Reserved (not allocated) is what the process holds on the GPU; the CUDA context itself is
-    not included."""
+    Reserved (not allocated) memory is what the process holds on the GPU. The CUDA context itself
+    is not included."""
 
     def __init__(self, device: str = "cuda") -> None:
         self._device = device
@@ -86,7 +86,7 @@ class _Start:
 
 
 class StageRecorder:
-    """A StageObserver; cached cells are ignored and a start without an end is dropped."""
+    """A StageObserver that ignores cached cells and drops a start without an end."""
 
     def __init__(
         self,

@@ -56,7 +56,7 @@ def pairs_of(
 
 
 def yields(report: PairsReport) -> str:
-    """Both yields; a report older than the scored-prompt count has only the per-prompt one."""
+    """Both yields. A report older than the scored-prompt count has only the per-prompt one."""
     per_prompt = f"{report.yield_per_prompt:.3f} per prompt ({report.prompts})"
     if report.yield_per_scored_prompt is None:
         return f"{per_prompt}, no per-scored-prompt yield (older report)"

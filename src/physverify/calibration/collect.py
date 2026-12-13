@@ -128,8 +128,8 @@ def read_run(run_dir: Path, clips: Sequence[ClipManifest]) -> VerificationReport
 
 
 def require_same_checks(run_dir: Path, checks_hash: str, device: str) -> None:
-    """A ``--from-run`` run was verified with the session's checks and on its kind of device:
-    rows of another check variant, or of cuda perception against a cpu session, never mix."""
+    """A ``--from-run`` run was verified with the session's checks and on its kind of device, so
+    rows of another check variant (or of cuda perception against a cpu session) never mix."""
     recorded = run_checks_hash(run_dir)
     if recorded != checks_hash:
         found = recorded or f"no {CHECKS_HASH_FILE}"

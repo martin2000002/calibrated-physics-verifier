@@ -35,7 +35,7 @@ def pending_renders(
     clip_ids: Sequence[str] | None = None,
 ) -> list[str]:
     """Clips ready to render (contacts done, not skipped, not rendered), in plan order, restricted
-    to ``clip_ids`` and cut to ``limit``; ids that the plan does not know are a usage error."""
+    to ``clip_ids`` and cut to ``limit``. Ids that the plan does not know are a usage error."""
     wanted = set(clip_ids) if clip_ids else None
     unknown = sorted((wanted or set()) - {v.clip_id for v in plan.variants})
     if unknown:

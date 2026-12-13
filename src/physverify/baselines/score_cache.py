@@ -77,8 +77,8 @@ class ScoreCache:
         return self._path
 
     def fill(self, clips: Sequence[ClipVideo]) -> int:
-        """Score the clips without a current line, ``per_call`` at a time; the number of clips
-        with a current line afterwards."""
+        """Score the clips without a current line, ``per_call`` at a time. Returns the number of
+        clips with a current line afterwards."""
         stamp = self._judge.stamp(self._task)
         with _locked(self._path):
             have = read_scores(self._path)

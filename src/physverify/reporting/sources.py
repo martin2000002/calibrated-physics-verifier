@@ -183,7 +183,7 @@ def _require_same_artifact(report: EvaluationReport, calibration: Calibration, l
 
 def require_artifact_tau(report: EvaluationReport, calibration: Calibration, label: Path) -> None:
     """The all-scenes pooled tau_b of the evaluation must be the artifact's (same rows, same
-    bootstrap); a check the evaluation leaves out must have no pair in the artifact either."""
+    bootstrap). A check the evaluation leaves out must have no pair in the artifact either."""
     for stratum in report.strata:
         if not stratum.monotonicity:
             continue
@@ -250,8 +250,8 @@ def _record(
 
 
 def _metrics(run: Path, calibration: Calibration, profile: str) -> Doc:
-    """A calibrated rule must be the stratum this report covers: ``CalibratedRule.label`` ends
-    with the stratum source ``#<level>/<profile>@<run_id>`` (``loader.Calibration._wrap``)."""
+    """A calibrated rule must be the stratum this report covers, so ``CalibratedRule.label`` must
+    end with the stratum source ``#<level>/<profile>@<run_id>`` (``loader.Calibration._wrap``)."""
     doc = read_doc(run / REPORT_DIR / METRICS_FILE)
     rule = str(doc.data.get("rule", ""))
     expected = f"#{CONSUMED_LEVEL.value}/{profile}@{calibration.run_id}"

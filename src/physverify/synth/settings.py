@@ -194,8 +194,8 @@ def family_params(
 
 
 def perturbation_params(plugin: PerturbationClass, ds: DatasetSettings) -> Any:
-    """``plugin.Params`` with ``[dataset.perturbations.<name>]`` overrides; the contact tolerance
-    always comes from ``[dataset.contacts]`` so there is a single source for it."""
+    """``plugin.Params`` with ``[dataset.perturbations.<name>]`` overrides. The contact tolerance
+    always comes from ``[dataset.contacts]``, so it has one source only."""
     name = plugin.name
     raw = {**ds.perturbations.get(name, {}), "contact_tol_m": ds.contacts.tol_m}
     return _validated(plugin, f"{SECTION}.perturbations.{name}", raw)

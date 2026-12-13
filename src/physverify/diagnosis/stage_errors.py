@@ -1,6 +1,6 @@
 """Level 1: each stage measured alone, pred from V_k against truth from V_{k+1}.
 
-The calib pass runs without an error profile and builds the new one; the eval pass reads the
+The calib pass runs without an error profile and builds the new one. The eval pass reads the
 merged profile in memory, written or not. Eval clips never enter the profile."""
 
 from __future__ import annotations
@@ -211,7 +211,7 @@ def measure(
     workers: int = 1,
 ) -> StageSamples:
     """Per-clip outcomes of every metric on every pair. Clips are measured independently, by up
-    to ``workers`` processes, and gathered in clip order: the result is the serial one."""
+    to ``workers`` processes, and gathered in clip order, so the result is the serial one."""
     jobs = metric_jobs(runner, metrics, pairs)
     per_clip = ordered_map(partial(_clip_outcomes, runner, jobs, options), clips, workers)
     outcomes: list[dict[str, MetricOutcome]] = [{} for _ in jobs]

@@ -1,6 +1,6 @@
-"""The only reader of comparison labels: a Kubric clip is perturbed when its manifest carries a
-perturbation other than the identity, and belongs to its scene; a real clip is clean and its own
-unit."""
+"""The only reader of comparison labels. A Kubric clip is perturbed when its manifest carries a
+perturbation other than the identity, and it belongs to its scene. A real clip is clean and is its
+own unit."""
 
 from __future__ import annotations
 

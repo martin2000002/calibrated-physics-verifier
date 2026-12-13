@@ -105,7 +105,7 @@ def _string(text: str) -> str:
 def fit_record(
     model: SizeModelTable, train: Sequence[SizeSample], sizing: SizingSettings
 ) -> dict[str, Any]:
-    """Fit evidence; the test sigma is measured by ``size eval`` (eval.json), never here."""
+    """Fit evidence. The test sigma is measured by ``size eval`` (eval.json) and never here."""
     return {
         "estimated": True,
         "model": model.model_dump(mode="json"),

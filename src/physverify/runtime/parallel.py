@@ -1,12 +1,12 @@
 """Process-level map whose result does not depend on the worker count.
 
 ``ordered_map`` hands the items to forked worker processes one index at a time and returns the
-results in input order, so a caller that folds them in that order gets the serial result. With
-one worker, or at most one item, it runs in the calling process. Workers are forked: the function
-and the items are inherited, never pickled. Each worker has its own task pipe and answer pipe (one
-writer per pipe, so large results never interleave) and pickles its result itself, so an
-unpicklable result fails loudly in the worker. A worker holds at most one task: the next index is
-sent only after its answer arrives, so no write to a task pipe can fill its buffer and block.
+results in input order, so a caller that folds them in that order gets the serial result. With one
+worker, or at most one item, it runs in the calling process. Workers are forked, so the function and
+the items are inherited and never pickled. Each worker has its own task pipe and answer pipe (one
+writer per pipe, so large results never interleave) and pickles its result itself, so an unpicklable
+result fails loudly in the worker. A worker holds at most one task: the next index is sent only
+after its answer arrives, so no write to a task pipe can fill its buffer and block.
 """
 
 from __future__ import annotations

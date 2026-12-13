@@ -1,4 +1,4 @@
-"""``results.json`` and ``results.md``: one table per section, every value with its source."""
+"""``results.json`` and ``results.md``, with one table per section and each value's source."""
 
 from __future__ import annotations
 

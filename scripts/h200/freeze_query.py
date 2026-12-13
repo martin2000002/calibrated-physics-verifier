@@ -22,11 +22,11 @@ Exit codes: 0 ok, 2 a check failed or an input is unusable (message on stderr).
     python freeze_query.py v1-state FREEZE_JSON SPEC...   the v1 arm follows the look, once
     python freeze_query.py ledger                         the sealed ledger and its line count
 
-A SPEC is spelled as in [sealed] sets; the ledger queries compare the look the guard records for it
+A SPEC is spelled as in [sealed] sets. The ledger queries compare the look the guard records for it
 now (``spec@version`` for a dataset whose content has versions, ``calibration.ledger_versions``).
 
 The checkout's settings (configs/, the environment, profile precise) give the paths, so every
-query sees what the physverify calls of the same script see; no query depends on the device.
+query sees what the physverify calls of the same script see. No query depends on the device.
 """
 
 from __future__ import annotations

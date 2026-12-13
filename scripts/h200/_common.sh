@@ -1,11 +1,11 @@
-# Shared helpers for the H200 scripts; sourced, never executed.
+# Shared helpers for the H200 scripts. This file is sourced, never executed.
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LATEST_LINK="h200-timing-latest"
 # The persistent per-user directory every H200 path derives from (see env.example.sh).
 H200_ROOT="${PHYSVERIFY_H200_ROOT:-/home/mmonterot/work}"
 H200_ENV="${PHYSVERIFY_H200_ENV:-$H200_ROOT/env.sh}"
-# The CPU calibration chain's directory; the name is the existing on-disk layout.
+# The CPU calibration chain's directory (the name follows the existing layout on disk).
 CHAIN_ROOT="$H200_ROOT/a8v2"
 
 # iteration_dir ID DEVICE: where run_perception_iteration.sh writes iteration ID on DEVICE unless
@@ -25,7 +25,7 @@ has_cuda() {
     grep -q '^GPU ' <<<"$gpus"
 }
 
-# Checked before anything touches uv: without a CUDA GPU nothing here can measure.
+# Checked before anything touches uv, because without a CUDA GPU nothing here can measure.
 require_cuda() {
     command -v nvidia-smi >/dev/null 2>&1 \
         || die "no CUDA GPU (nvidia-smi not found); this benchmark only runs on the university H200"
@@ -114,9 +114,9 @@ use_workers() {
     [[ "$WORKERS" =~ ^[1-9][0-9]*$ ]] || die "$1 must be a positive integer, got '$WORKERS'"
     export PHYSVERIFY__RUNTIME__WORKERS="$WORKERS"
     if [[ "$WORKERS" -gt 1 ]]; then
-        # The workers are forked: leave the parent with one thread (no BLAS pool, no APM agent
-        # threads) so no lock held by another thread is copied into them, and keep workers x
-        # threads in bounds.
+        # The workers are forked, so the parent is left with one thread (no BLAS pool, no APM
+        # agent threads). That way no lock held by another thread is copied into them, and
+        # workers x threads stays in bounds.
         export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
         export DD_INSTRUMENT_SERVICE_WITH_APM=false
     fi
@@ -156,8 +156,8 @@ require_chain_pair() {
 }
 
 # PV_RUNNER picks how pv reaches the checkout: uv (the default) or py, the interpreter $PY with
-# this checkout's src first (_steps.sh). PV_PROFILE is precise; PV_NICE prefixes and PV_EXTRA
-# extends every call. A caller changes them after sourcing; exported values are ignored.
+# this checkout's src first (_steps.sh). PV_PROFILE is precise, PV_NICE prefixes every call and
+# PV_EXTRA extends it. A caller changes them after sourcing (exported values are ignored).
 PV_RUNNER=uv
 PV_PROFILE=precise
 PV_NICE=()

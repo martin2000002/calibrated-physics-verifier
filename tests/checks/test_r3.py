@@ -180,7 +180,7 @@ def test_restitution_sigma_covers_the_error() -> None:
     e = 0.8
     z = []
     for seed in range(COVERAGE_SEEDS):
-        # An own MC stream per seed: a shared one would give every seed the same sigma error.
+        # One MC stream per seed, because a shared one would give every seed the same sigma error.
         params = RestitutionParams(seed=seed)
         result = perceived_result(perceived(sc.bounce(e=e), seed=seed), params)
         assert result.magnitude is not None

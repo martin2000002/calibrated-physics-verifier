@@ -21,11 +21,11 @@
 #                   <run>/calibration.json (never in a calibration directory); copied to $OUT
 #
 # Steps 1-3 may run a model (2 seeds a tracker with the truth; 3 re-runs the camera, whose key holds
-# the new profile's focal sigma); 4 and 5 only read the cache. A cuda range FROM >= 4 needs no GPU:
-# it keeps the device (the cache keys hold it) and hides every GPU, so a cache miss fails instead of
-# using a GPU nobody locked (_common.sh use_step_device). Launch steps 1-3 under the GPU lock and
-# 4-5 without it (scripts/h200/README.md, "Iteration launcher"); a cuda range that crosses from 3
-# to 4 is refused.
+# the new profile's focal sigma), and 4 and 5 only read the cache. A cuda range FROM >= 4 needs no
+# GPU. It keeps the device (the cache keys hold it) and hides every GPU, so a cache miss fails
+# instead of using a GPU nobody locked (_common.sh use_step_device). Launch steps 1-3 under the GPU
+# lock and 4-5 without it (scripts/h200/README.md, "Iteration launcher"). A cuda range that crosses
+# from 3 to 4 is refused.
 #
 # Startup (exit 2 before any physverify call): PHYSVERIFY_ITERATION_ID; HEAD is
 # PHYSVERIFY_ITERATION_EXPECT_COMMIT with nothing uncommitted or untracked under src, configs,
@@ -69,7 +69,7 @@
 #                                        line, each a calib clip; steps 1-5 pass them as --clips,
 #                                        so dev-score and stage-sigma drop the extensions (R3b
 #                                        loses calib_f3_extra or its store); the result is not an
-#                                        iteration: the freeze and run_dev_b.sh refuse its
+#                                        iteration, so the freeze and run_dev_b.sh refuse its
 #                                        calibration.json
 #   PHYSVERIFY_ITERATION_EXTENSION_LIMIT with CLIPS_FILE only: steps 1 and 3 extract the first N
 #                                        clips of each extension, none with 0 [all of them]

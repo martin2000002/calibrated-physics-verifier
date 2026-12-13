@@ -30,8 +30,8 @@ class ContainerSettings(FrozenModel):
 
 
 class ContainerEngine(Protocol):
-    """Runtime-side superset of ``synth.store.ContainerRunner``: the pipeline only uses
-    ``run`` and ``container_path``; the argv methods serve checks and diagnostics."""
+    """Runtime-side superset of ``synth.store.ContainerRunner``. The pipeline only uses
+    ``run`` and ``container_path``, and the argv methods serve checks and diagnostics."""
 
     def run(self, task: str, jobs: Path) -> subprocess.CompletedProcess[bytes]: ...
 

@@ -1,6 +1,6 @@
 """The first run's configuration beside the configured one on the fresh Kubric rows:
 the pair accuracy of B1 (v3) against the judge, and the AUROC of B1 and of B1 (v3) with their
-paired difference. Every line is descriptive: the table never chooses between the two readings.
+paired difference. Every line is descriptive, so the table never chooses between the readings.
 Without a ``v3`` cut in the rows there are no lines."""
 
 from __future__ import annotations

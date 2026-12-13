@@ -35,15 +35,15 @@
 # Fresh data: extract refuses a set whose cache directory ($CACHE/<dataset>) exists before its first
 # extraction (the marker $F/run-final/extract-SET.started tells a resume), and every Kubric command
 # needs the render's plan.json of the seed (freeze_query plan); render, extract and look refuse a
-# render version declared in calibration.development_sets. Render resumes the same version and seed
-# only, never after a look; the exported share of the plan is noted against 90 %. One look: look
+# render version declared in calibration.development_sets. Render resumes only the same version and
+# seed, and never after a look. The exported share of the plan is noted against 90 %. One look: look
 # refuses a set any ledger line covers, and stops unless its run left a ledger line of this commit
 # covering exactly its specs; --retry passes once, when that line's run wrote no evaluation, with
-# PHYSVERIFY_UNSEAL_REPEAT=1; a missing ledger stops render, look and v1arm (it is created once by
-# hand, never by a look). Fixed downloads: fetch writes the sha256 manifest of the downloaded files;
-# extract and look check it, and fetch is refused once extraction has started. A set's commands hold
-# $F/run-final/<command>-<set>.lock; extract also holds its render's and its fetch's lock, and look
-# its extractions' locks.
+# PHYSVERIFY_UNSEAL_REPEAT=1. A missing ledger stops render, look and v1arm (it is created once by
+# hand and never by a look). Fixed downloads: fetch writes the sha256 manifest of the downloaded
+# files; extract and look check it, and fetch is refused once extraction has started. A set's
+# commands hold $F/run-final/<command>-<set>.lock; extract also holds its render's and its fetch's
+# lock, and look its extractions' locks.
 #
 # Required:
 #   PHYSVERIFY_FINAL_EXPECT_COMMIT  prefix (>= 7 chars) of the freeze commit, the HEAD this
@@ -236,7 +236,7 @@ else
     dry_run_guards
 fi
 
-# A limited extraction (the pace measurement) is its own step: a look needs a full extract.
+# A limited extraction (the pace measurement) is its own step, because a look needs a full extract.
 STEP="$CMD"
 [[ "$CMD" != extract || -z "${PHYSVERIFY_FINAL_EXTRACT_LIMIT:-}" ]] || STEP=extract-limited
 RUN="$F/run-final"
@@ -442,8 +442,8 @@ flat_files() {
     done
 }
 
-# The v1 arm's configs: the freeze's, flattened, with the v1 commit's checks.toml; a rerun must find
-# the same. Only checks.toml may differ; a file missing on either side stops.
+# The v1 arm's configs are the freeze's, flattened, with the v1 commit's checks.toml, and a rerun
+# must find the same. Only checks.toml may differ, and a file missing on either side stops.
 v1_configs() {
     local arm="$1" ckv="$2" diff="$1/configs.diff" now="" file name
     local -a frozen=() entries=()
@@ -481,8 +481,8 @@ v1_configs() {
 }
 
 # v1_chain BASE: the v1 arm runs on the device and profile its own chain was calibrated with (the
-# base's state.env, checked against the calibration run's run.json), never on the freeze's;
-# the caller keeps PV_DEVICE and CUDA_VISIBLE_DEVICES local.
+# base's state.env, checked against the calibration run's run.json) and not on the freeze's.
+# The caller keeps PV_DEVICE and CUDA_VISIBLE_DEVICES local.
 v1_chain() {
     local env="$1/state.env" CHAIN_DEVICE run_id run
     [[ -f "$env" ]] || stop "$env is missing: the v1 arm runs on its own chain's device, unknown"

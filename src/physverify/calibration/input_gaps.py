@@ -1,5 +1,5 @@
-"""Clips a check never got its input for, counted per set from the evaluated results: only the
-runner's own abstentions (``INPUT_GAP_KEY``), never a check's ``MISSING_INPUT`` on a scene."""
+"""Clips a check never got its input for, counted per set from the evaluated results. Only the
+runner's own abstentions (``INPUT_GAP_KEY``) count, and a check's ``MISSING_INPUT`` does not."""
 
 from __future__ import annotations
 

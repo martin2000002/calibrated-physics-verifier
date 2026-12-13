@@ -3,11 +3,11 @@
 from the test videos the sealed control never examined.
 
 Besides every video the size estimator looked at, the fresh draw leaves out every candidate the
-sealed control's rule examines (``[objectron_static]`` seed, per-class count and size cap over
-the same index and the same exclusions), replayed from the official index and the bucket
-listing. A download that failed during the sealed fetch cannot be replayed, so the candidates of
-the sealed ``selection.json`` are left out too: the draw needs that file, with the sha256 of the
-``sealed_selection_sha256`` pin. ``selection_sha256``, once set, pins the fresh selection itself.
+sealed control's rule examines (``[objectron_static]`` seed, per-class count and size cap over the
+same index and the same exclusions), replayed from the official index and the bucket listing. A
+download that failed during the sealed fetch cannot be replayed, so the candidates of the sealed
+``selection.json`` are left out too, and the draw needs that file (with the sha256 of the
+``sealed_selection_sha256`` pin). ``selection_sha256``, once set, pins the fresh selection itself.
 """
 
 from __future__ import annotations

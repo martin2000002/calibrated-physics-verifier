@@ -28,7 +28,7 @@ TOOLS = (
 PREFIX = re.compile(r"^--profile precise --device (cpu|cuda) --set runtime\.threads=(\d+) ")
 GPU = "2"
 RECORD_SHA = "rec0123"
-# pv calls go to the case below; the helpers answer from files (agreement_query) or run for real on
+# pv calls go to the case below. The helpers answer from files (agreement_query) or run for real on
 # run-errors unless the run holds the clean rows and REAL_QUERY is unset (its import costs
 # seconds). freeze writes a key=value pre-registration, compare appends to the comparison log and
 # writes the items.csv of its verify run. With CACHE_GATED set, extract marks CACHE_DIR for its

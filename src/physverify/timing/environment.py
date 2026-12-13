@@ -1,7 +1,7 @@
 """Hardware and software of a timing run, and the rule that decides whether it is a measurement.
 
 Only a run with a CUDA device, the ``precise`` profile and a GPU present is a cost measurement
-(the university H200); anything else is a harness check.
+(the university H200). Anything else is a harness check.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def _torch() -> ModuleType | None:
 
 
 class TorchCudaProbe:
-    """Imports torch inside its methods; reports no CUDA when torch is missing."""
+    """Imports torch inside its methods and reports no CUDA when torch is missing."""
 
     def available(self) -> bool:
         torch = _torch()
@@ -168,7 +168,7 @@ def run_environment(settings: Settings, probe: CudaProbe) -> dict[str, Any]:
 def validity(
     device: str, profile: str, environment: Mapping[str, Any], valid_profile: str
 ) -> list[str]:
-    """Why the run is not a cost measurement; empty means it is one."""
+    """Why the run is not a cost measurement (empty when it is one)."""
     reasons = []
     if not is_cuda_device(device):
         reasons.append(f"device is {device!r}, not cuda")

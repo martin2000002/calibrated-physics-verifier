@@ -1,7 +1,7 @@
 """``physverify baselines``: an external judge on the final run's sets, beside B1.
 
-``score`` is heavy (the judge runs on the GPU) and looks at no label; ``compare`` reads cached
-stage outputs and the scores, and is guarded by the sealed ledger.
+``score`` is heavy (the judge runs on the GPU) and looks at no label. ``compare`` reads cached
+stage outputs and the scores, and the sealed ledger guards it.
 """
 
 from __future__ import annotations

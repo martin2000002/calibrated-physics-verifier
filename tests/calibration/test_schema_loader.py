@@ -42,7 +42,7 @@ def test_the_artifact_round_trips_byte_for_byte(text: str) -> None:
 
 
 def test_the_json_has_no_nan_or_infinity(text: str) -> None:
-    """Unknown values are null, never NaN."""
+    """Unknown values are written as null instead of NaN."""
     assert "NaN" not in text and "Infinity" not in text
     json.loads(text, parse_constant=lambda c: pytest.fail(f"non-finite constant {c}"))
 

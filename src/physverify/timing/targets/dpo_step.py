@@ -2,8 +2,8 @@
 
 One call is one pair: learner forward + backward and reference forward (adapter off) for winner
 and loser, on synthetic latents with the generator's shape. It reuses ``finetune.dpo`` and
-``finetune.wan_lora``; nothing of the step is reimplemented here. Measures: ``dpo.pair_s`` and
-``dpo.cuda_peak_mb``; setup ``dpo.load_s``.
+``finetune.wan_lora``, so nothing of the step is reimplemented here. Measures: ``dpo.pair_s`` and
+``dpo.cuda_peak_mb``, plus the setup measure ``dpo.load_s``.
 """
 
 from __future__ import annotations

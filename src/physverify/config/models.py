@@ -1,4 +1,4 @@
-"""Typed settings shared by every subsystem; each subsystem validates its own section."""
+"""Typed settings shared by every subsystem. Each subsystem validates its own section."""
 
 from __future__ import annotations
 
@@ -64,10 +64,10 @@ def validated[T: BaseModel](
 
 
 class PathsSettings(FrozenModel):
-    """Data locations. Unset directories derive from ``data_dir``; the loader anchors relative
+    """Data locations. Unset directories derive from ``data_dir``, and the loader anchors relative
     paths at the repository root and ``~`` at the injected HOME.
 
-    The error profile defaults to ``stage_errors.<profile>.json``: entries of different
+    The error profile defaults to ``stage_errors.<profile>.json``, because entries of different
     extraction profiles are measured on different data and never share a file. A missing file
     has no fallback, so reads and ``--write-profile`` always use the same per-profile file."""
 

@@ -145,7 +145,7 @@ def _arms(context: AppContext, rules: ExclusionRules, base: str, tiny: str) -> R
 def _inputs(
     context: AppContext, rules: ExclusionRules, artifact: Path, evaluation: Path, runs: RunPair
 ) -> DecisionInputs:
-    """The cheap inputs are checked first; the two runs are read last."""
+    """The cheap inputs are checked first and the two runs are read last."""
     settings = context.settings
     report, report_sha = evaluation_report(evaluation)
     checks_hash = checks_hash_for(context)

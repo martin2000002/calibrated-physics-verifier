@@ -35,8 +35,8 @@ def part2(
 ) -> Verdict:
     """Per real set the per-clip FPR of B1 > u_B1 within ``max_fpr`` and its upper bound within
     ``max_upper``, and on the fresh Kubric set detection at u_B1 with its lower bound above 0.
-    With ``required``, only those sets are judged and each one must be read: one missing leaves
-    the part not evaluable."""
+    With ``required``, only those sets are judged and each one must be read, so a missing one
+    leaves the part not evaluable."""
     if required:
         if any(name not in real for name in required):
             return NOT_EVALUABLE
@@ -54,8 +54,8 @@ def part2(
 
 
 def part3(low: float | None, high: float | None) -> Verdict:
-    """BA(verifier) - BA(VLM) on VideoPhy-2 test: the plan expects the VLM to win (interval
-    below 0); an interval that holds 0 is no difference; one above 0 refutes the expectation."""
+    """BA(verifier) - BA(VLM) on VideoPhy-2 test. The plan expects the VLM to win (interval below
+    0). An interval that holds 0 means no difference, and one above 0 refutes the expectation."""
     if low is None or high is None:
         return NOT_EVALUABLE
     if high < 0:

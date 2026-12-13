@@ -1,4 +1,4 @@
-"""Typed access to ``calibration.json``: the only reader of the artifact."""
+"""Typed access to ``calibration.json`` (this module is the only reader of the artifact)."""
 
 from __future__ import annotations
 
@@ -43,8 +43,8 @@ class StaleCalibrationError(CalibrationError):
 
 
 class UnusableStratumError(CalibrationError):
-    """The stratum loads and matches the run but cannot score yet: a state of the fit (readiness,
-    or a non-calibrated artifact when one is required), not a configuration error."""
+    """The stratum loads and matches the run but cannot score yet. This is a state of the fit
+    (readiness, or a non-calibrated artifact when one is required) and not a configuration error."""
 
 
 class MixedRowStepError(CalibrationError):
@@ -67,8 +67,8 @@ def projection_name(level: InputLevel, profile: str) -> str:
 @dataclass(frozen=True)
 class Stratum:
     """One (input level, sampling profile) of the artifact. ``checks_hash`` is the hash of the
-    check parameters it was fitted with (``verification.check_set.checks_hash`` of the registry):
-    a consumer stamps it to tie a score to this calibration."""
+    check parameters it was fitted with (``verification.check_set.checks_hash`` of the registry).
+    A consumer stamps it to tie a score to this calibration."""
 
     model: StratumModel
     source: str
@@ -261,15 +261,15 @@ def open_stratum(
     row_step: int,
     require_calibrated: bool = False,
 ) -> Stratum:
-    """The one gate a consumer (human-agreement study, preference fine-tuning, generator
+    """The gate every consumer (human-agreement study, preference fine-tuning, generator
     comparison, publish) applies before scoring with a stratum.
 
     A missing or stale artifact, a missing stratum or another time base raise
     ``CalibrationError`` (a configuration error). A stratum that matches but cannot score (its
     aggregate is insufficient, no check is ok with a weight > 0, or the artifact is not
-    ``calibrated`` while ``require_calibrated``) raises ``UnusableStratumError``. Only this
-    stratum is required by default: the artifact is ``calibrated`` only when every check of
-    every stratum is ok."""
+    ``calibrated`` while ``require_calibrated``) raises ``UnusableStratumError``. By default
+    only this stratum is required (the artifact is ``calibrated`` only when every check of every
+    stratum is ok)."""
     calibration = load_calibration(path, checks_hash=checks_hash)
     stratum = calibration.stratum(level, profile)
     mismatch = stratum.time_base_problem(profile, row_step)

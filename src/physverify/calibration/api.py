@@ -85,7 +85,7 @@ class ScoreClip[S: CalibrationStratum](Protocol):
 
 
 class OpenStratum[S: CalibrationStratum](Protocol):
-    """The chain's ``open_stratum``: the one gate in front of a stratum."""
+    """The chain's ``open_stratum``, the only gate in front of a stratum."""
 
     def __call__(
         self,
@@ -114,8 +114,8 @@ class MakeVote(Protocol):
 @dataclass(frozen=True)
 class CalibrationApi[S: CalibrationStratum]:
     """``error`` is a configuration problem (missing or stale artifact, another stratum or time
-    base); ``unusable_error``, a subclass of it, a stratum that cannot score yet. ``vote`` and
-    ``weighted_score`` are the terms of S, for a score that picks its own p and weights."""
+    base), and ``unusable_error`` (a subclass of it) is a stratum that cannot score yet. ``vote``
+    and ``weighted_score`` are the terms of S, for a score that picks its own p and weights."""
 
     open_stratum: OpenStratum[S]
     default_artifact_path: Callable[[Settings], Path]

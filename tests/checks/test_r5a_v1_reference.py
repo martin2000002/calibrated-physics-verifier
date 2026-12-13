@@ -1,8 +1,8 @@
 """The registered R5a (``FallShapeCheck``) reproduces, field by field within the golden tolerance
 (``golden.same``), what the code of commit 5140a4e wrote into ``golden/r5a_v1.json``
 (``r5a_v1_golden_case.py``). In a degenerate result (magnitude below 1e-9) every candidate ties up
-to float noise, so which one wins depends on the platform's BLAS: its fields that only locate the
-winner are not pinned."""
+to float noise, so which one wins depends on the platform's BLAS. That is why the fields that only
+locate the winner are not pinned."""
 
 from __future__ import annotations
 

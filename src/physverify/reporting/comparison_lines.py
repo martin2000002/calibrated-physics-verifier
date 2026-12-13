@@ -1,5 +1,5 @@
 """The line of the comparison table and its builders: an estimate with its interval, a rate with
-its Clopper-Pearson interval, a missing input."""
+its Clopper-Pearson interval, and a missing input."""
 
 from __future__ import annotations
 

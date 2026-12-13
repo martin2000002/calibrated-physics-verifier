@@ -168,7 +168,7 @@ def _paired_line(block: Mapping[str, Any]) -> str:
 
 
 def _clustered_note(block: Mapping[str, Any]) -> str:
-    """The clustered MDE is an estimate: its design effect is estimated from the data."""
+    """The clustered MDE is an estimate, because its design effect is estimated from the data."""
     if "mde_accuracy_clustered" not in block:
         return ""
     local = block["design_effect"]
@@ -262,7 +262,7 @@ def _not_evaluable_lines(gate: str, rate: str) -> list[str]:
 def _abstention_lines(
     abstention: Mapping[str, Mapping[str, int]], coverage: Mapping[str, Coverage]
 ) -> list[str]:
-    """INTERVAL_CROSSES_THRESHOLD is shown apart: the evidence exists but is too uncertain."""
+    """INTERVAL_CROSSES_THRESHOLD is shown apart, since its evidence exists but is too uncertain."""
     reasons = dict(abstention["reasons"])
     crossing = reasons.pop(AbstainReason.INTERVAL_CROSSES_THRESHOLD.value, 0)
     decided = ", ".join(

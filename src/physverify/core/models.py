@@ -42,13 +42,13 @@ def absent_when_none() -> Any:
 
 
 def absent_when_default(default: object) -> Any:
-    """A field added after records were hashed: its key is left out of the record while it holds
+    """A field added after records were hashed. Its key is left out of the record while it holds
     ``default``, so a record at the default reads (and hashes) as before the field existed."""
     return Field(default=default, exclude_if=lambda value: value == default)
 
 
 def expect_params[P: BaseModel](params: BaseModel, model: type[P]) -> P:
-    """``params`` narrowed to the ``model`` a plugin declared; another model is a wiring bug."""
+    """``params`` narrowed to the ``model`` a plugin declared. Any other model is a wiring bug."""
     if not isinstance(params, model):
         raise TypeError(f"expected {model.__name__}, got {type(params).__name__}")
     return params
@@ -65,8 +65,8 @@ class ReportModel(FrozenModel):
 
 
 class ArtifactModel(ReportModel):
-    """A versioned artifact: a newer minor version may only add optional fields, which a lenient
-    load drops; the ``schema_`` field is written as ``schema``."""
+    """A versioned artifact. A newer minor version may only add optional fields, which a lenient
+    load drops, and the ``schema_`` field is written as ``schema``."""
 
     @model_validator(mode="before")
     @classmethod

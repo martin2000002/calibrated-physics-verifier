@@ -67,8 +67,8 @@ class Labels:
 
 
 def load_labels(path: Path | None, defaults: Mapping[str, Mapping[str, str]]) -> Labels:
-    """``defaults``: the English strings per figure name and ``common``; the TOML at ``path``
-    replaces any of them. An unknown section or key is a ConfigError."""
+    """``defaults`` holds the English strings per figure name and ``common``. The TOML at
+    ``path`` replaces any of them, and an unknown section or key is a ConfigError."""
     found = {} if path is None else _read(path)
     where = str(path)
     unknown = sorted(set(found) - {FORMAT, *NAMES, *defaults})

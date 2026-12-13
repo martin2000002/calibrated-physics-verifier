@@ -27,8 +27,8 @@ class TimingContext:
 
 @runtime_checkable
 class TimingTarget(Protocol):
-    """Registered by ``name``; built with the harness services; returns named measurements
-    (seconds, MB). ``timing.hooks.TargetHooks`` gives the lifecycle methods no-op defaults."""
+    """Registered by ``name`` and built with the harness services. It returns named measurements
+    (seconds, MB), and ``timing.hooks.TargetHooks`` gives the lifecycle methods no-op defaults."""
 
     name: ClassVar[str]
     requires_gpu: ClassVar[bool]

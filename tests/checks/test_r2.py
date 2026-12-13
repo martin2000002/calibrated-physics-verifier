@@ -197,7 +197,7 @@ def test_sigma_samples_the_gravity_direction() -> None:
     assert held[0].magnitude == sampled.magnitude
 
 
-# Friction: an interval, not the simulator's value.
+# Friction is an interval here, not the simulator's value.
 
 SLOPE = 0.4
 """tan of the tilt of gravity from the contact normals: mu >= 0.4 holds the stack."""

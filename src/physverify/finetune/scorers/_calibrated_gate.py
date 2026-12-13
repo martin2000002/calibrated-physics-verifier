@@ -1,10 +1,10 @@
-"""The calibrated scorers' shared gate: the stratum is opened through the calibration's one gate
+"""The calibrated scorers' shared gate. The stratum is opened through the calibration's only gate
 (``open_stratum``), the same the human-agreement study uses, so a missing, stale or unusable
-artifact is a reason (exit 2) with the calibration's own message, never a silent fallback to the
-provisional thresholds. A stratum fitted on another device (cpu against cuda) is unusable too: the
-perception errors it measured are not the run's. The checks hash is part of the thresholds stamp,
-so scores of another check configuration never mix in one set of pairs. The chain is reached
-through its facade (``calibration.api``), loaded on first use."""
+artifact is a reason (exit 2) with the calibration's own message and there is no silent fallback
+to the provisional thresholds. A stratum fitted on another device (cpu against cuda) is unusable
+too, because the perception errors it measured are not the run's. The checks hash is part of the
+thresholds stamp, so scores of another check configuration never mix in one set of pairs. The
+chain is reached through its facade (``calibration.api``), loaded on first use."""
 
 from __future__ import annotations
 

@@ -1,7 +1,7 @@
 """B1, the verifier's ordering score: ``B1 = 1 - S_graded`` over the checks outside
 ``[check_scope]`` (``exclude_checks``, time-dependent checks kept), under the frozen artifact's
-perceived stratum, with the ``[graded_score]`` vote. One definition for the held-out aggregate
-AUROC, the pair accuracy against the external judge, the real-video cut u_B1 and the
+perceived stratum, with the ``[graded_score]`` vote. The same definition serves the held-out
+aggregate AUROC, the pair accuracy against the external judge, the real-video cut u_B1 and the
 generated-video comparison."""
 
 from __future__ import annotations

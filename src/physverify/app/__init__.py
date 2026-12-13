@@ -1,1 +1,1 @@
-"""Composition root: plugin registries, per-invocation context, wired services."""
+"""The composition root (plugin registries, per-invocation context and wired services)."""

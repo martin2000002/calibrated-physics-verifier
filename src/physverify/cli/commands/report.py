@@ -1,6 +1,6 @@
 """``physverify report``: publication output of a finished run.
 
-Read only: ``figures`` reads the outputs the final run wrote and selects no dataset split.
+It only reads: ``figures`` reads the outputs the final run wrote and selects no dataset split.
 """
 
 from __future__ import annotations

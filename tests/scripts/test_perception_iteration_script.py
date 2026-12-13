@@ -39,9 +39,9 @@ STORE = "calib-f3-extra-v2"
 STORE_SET = f"--set dataset.version={STORE}"
 STORE_EXTENSION = "--dataset kubric_synthetic --subset calib_f3_extra_v2"
 # The calib and calib_f3_extra listings give two and three clips, and so does the store's
-# calib_f3_extra_v2; calib-extensions lists $EXTENSIONS [calib_f3_extra -]; pv calls are logged
-# with the paths they see; doctor answers from the environment unless a DOCTOR_* variable overrides
-# a line; stages, stage-sigma and devscore write what they would.
+# calib_f3_extra_v2. calib-extensions lists $EXTENSIONS [calib_f3_extra -]. pv calls are logged with
+# the paths they see, doctor answers from the environment unless a DOCTOR_* variable overrides a
+# line, and stages, stage-sigma and devscore write what they would.
 FAKE_PYTHON = r"""#!/bin/bash
 CAL="$PHYSVERIFY__PATHS__CALIBRATION_DIR"
 if [[ "$1" != -c ]]; then

@@ -1,9 +1,9 @@
 """The numbers of the results report, one section per function, each value with its source.
 
-A value is read from a ``Doc`` by JSON pointer and cites that ``path#pointer``; nothing is
-recomputed. Estimates (L_D, sigma factors, p_c, k*, risks) carry ``estimated``; a censored L_D
-has ``value`` None and its ``bound``; NaN is None. A CUDA chain is a rehearsal: every value is
-``reportable`` False.
+A value is read from a ``Doc`` by JSON pointer and cites that ``path#pointer``, and nothing is
+recomputed. Estimates (L_D, sigma factors, p_c, k*, risks) carry ``estimated``. A censored L_D
+has ``value`` None and its ``bound``, and NaN becomes None. A CUDA chain is a rehearsal, so every
+value has ``reportable`` False.
 """
 
 from __future__ import annotations
@@ -191,7 +191,7 @@ def _why(evidence: Mapping[str, Any]) -> str:
 
 
 def oracle_reference(inputs: Inputs) -> Section:
-    """Held-out clean FPR of the oracle stratum: the checks on the simulator's truth."""
+    """Held-out clean FPR of the oracle stratum (the checks on the simulator's truth)."""
     doc = inputs.evaluation
     where = evaluation_stratum(doc, InputLevel.ORACLE, inputs.profile)
     if where is None:

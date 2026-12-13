@@ -10,11 +10,11 @@ its status in ``<selection>/selection.json``, the manifest, whose columns are th
 fetch manifest. A made selection is never replaced. A section with ``held_out`` takes the archive,
 its extraction directory, the technical filter and the seen stems (``INHERITED``) from that set's
 section, leaves the videos of that set's selection out of its own, and listing its clips refuses
-one they share. The scene
-of a clip is its scene family; its detection queries are the family's. There is no ground truth.
+one they share. The scene of a clip is its scene family, and its detection queries are the
+family's. There is no ground truth.
 
 The content version is the revision and the manifest's sha256 (12 hex digits each), so a look
-names ``<set>@<revision>-<manifest>``; the full manifest sha256 enters the stage cache identity
+names ``<set>@<revision>-<manifest>``. The full manifest sha256 enters the stage cache identity,
 and ``manifest_sha256`` pins it when set.
 """
 
@@ -200,8 +200,8 @@ class IdphDataset(ManifestDataset):
             )
 
     def _check_archive(self, archive_dir: Path) -> None:
-        """The downloaded archive, kept beside the extracted files, must hash to the pin: the
-        selection is made only from files of the pinned archive."""
+        """The downloaded archive, kept beside the extracted files, must hash to the pin,
+        because the selection is made only from files of the pinned archive."""
         archive = archive_dir / Path(self._s.archive).name
         if not archive.is_file():
             raise MissingInputError(

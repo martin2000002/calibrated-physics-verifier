@@ -1,5 +1,5 @@
-"""``[check_scope]`` for the generator comparison: one wrapper around every scorer ``build_scorer``
-returns.
+"""``[check_scope]`` for the generator comparison, as a wrapper around every scorer that
+``build_scorer`` returns.
 
 The excluded checks never reach the scorer, whichever it is, and their ids are part of the
 thresholds stamp (``@excl:``), so scores of another scope are stale (``same_stamp``,
@@ -55,7 +55,7 @@ class ScopedScorer:
     def score(
         self, results: Sequence[CheckResult], only: frozenset[str] | None = None
     ) -> AggregateScore:
-        """``only = frozenset()`` (no common check) stays empty: an abstention, never all."""
+        """``only = frozenset()`` (no common check) stays empty, so it abstains (it is not all)."""
         wanted = only if only is not None else frozenset(r.check_id for r in results)
         return self._inner.score(results, only=wanted - self._excluded)
 
@@ -91,8 +91,8 @@ def family_targets(cfg: FinetuneSettings, excluded: frozenset[str]) -> dict[str,
 
 
 def require_family_targets(cfg: FinetuneSettings, excluded: frozenset[str]) -> None:
-    """``on_family_without_targets = "error"``: a family left with no target check would be
-    decided only by checks foreign to its physics."""
+    """With ``on_family_without_targets = "error"`` a family left with no target check is
+    refused, because it would be decided only by checks foreign to its physics."""
     empty = sorted(name for name, kept in family_targets(cfg, excluded).items() if not kept)
     if empty and cfg.on_family_without_targets == "error":
         raise UsageError(

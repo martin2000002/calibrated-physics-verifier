@@ -1,5 +1,5 @@
-"""``[check_scope]`` merges the exclusion decision record: the one place the human-agreement
-study, the generator comparison and the final table read it."""
+"""``[check_scope]`` merges the exclusion decision record. It is the only place where the
+human-agreement study, the generator comparison and the final table read it."""
 
 from __future__ import annotations
 

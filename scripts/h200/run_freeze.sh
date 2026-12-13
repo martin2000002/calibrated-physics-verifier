@@ -3,7 +3,7 @@
 # iteration's artifacts adopted as they are (never refitted), the development real video
 # extracted, the rule 1.5 evaluation on the calib clips, both R2 detector arms, the exclusion
 # record, the abstention and freeze.json. Every call is --profile precise --device $PV_DEVICE, the
-# device of the adopted iteration; nothing names an eval clip or a sealed set, so no look is made
+# device of the adopted iteration. Nothing names an eval clip or a sealed set, so no look is made
 # (and PHYSVERIFY_UNSEAL is refused).
 #
 #   bash scripts/h200/run_freeze.sh [FROM [TO]]   steps FROM..TO (default 1..7); FROM resumes

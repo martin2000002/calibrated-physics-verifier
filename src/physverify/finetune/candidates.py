@@ -1,7 +1,7 @@
 """Candidate generation with the timed Wan2.1 call.
 
 Every generator parameter comes from ``[timing.generation]`` through ``call_kwargs``, so the timed
-cost is the cost of these videos. One call per candidate (B = 1) with the seed of ``seeds``; the
+cost is the cost of these videos. One call per candidate (B = 1) with the seed of ``seeds``. The
 mp4, the final latents (float32, the dtype of the denoising loop) and the meta are written in that
 order, so an interrupted run resumes at the first candidate without a meta."""
 
@@ -57,8 +57,8 @@ class GenerationError(PhysverifyError):
 
 class LatentCapture:
     """``callback_on_step_end``: copies ``prompt_embeds`` at step 0 and ``latents`` at the last
-    step (after ``scheduler.step``, so x0 in the transformer's normalized space). Returns ``{}``:
-    the pipeline's tensors are never modified."""
+    step (after ``scheduler.step``, so x0 in the transformer's normalized space). Returns ``{}``,
+    so the pipeline's tensors are never modified."""
 
     def __init__(self, num_steps: int) -> None:
         self._last = num_steps - 1
@@ -168,7 +168,7 @@ class CandidateGenerator:
         shard: Shard = WHOLE,
         k: int | None = None,
     ) -> list[CandidateRecord]:
-        """Candidates still to generate, in prompt order then k; complete ones are skipped.
+        """Candidates still to generate, in prompt order and then k (complete ones are skipped).
 
         Raises UsageError when a stored candidate has another ``config_hash``."""
         records, conflicts = [], []

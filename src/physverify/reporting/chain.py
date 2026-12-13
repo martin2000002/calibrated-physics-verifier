@@ -1,8 +1,8 @@
 """Read-only view of one recorded chain directory of the H200 step runners.
 
 ``state.env`` holds ``KEY=%q`` lines appended by ``save`` (a later line wins, as when the script
-sources it); ``steps.tsv`` holds ``n, name, exit, wall_s, log`` rows, and a step's last row is
-its state, the rule of ``require_completed`` in ``scripts/h200/_steps.sh``.
+sources it). ``steps.tsv`` holds ``n, name, exit, wall_s, log`` rows, and the last row of a step
+is its state (the same rule as ``require_completed`` in ``scripts/h200/_steps.sh``).
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ class ResultsInputError(UsageError):
 
 @dataclass(frozen=True)
 class Missing:
-    """Why a source could not be used; the section it feeds is reported as missing."""
+    """Why a source could not be used. The section it feeds is reported as missing."""
 
     reason: str
 
@@ -67,7 +67,7 @@ class ChainState:
 
     @property
     def rehearsal(self) -> bool:
-        """Only the CPU chain is reportable; a CUDA chain is a rehearsal."""
+        """Only the CPU chain is reportable (a CUDA chain is a rehearsal)."""
         return self.device != CPU
 
     def completed(self, step: int) -> bool:
@@ -113,7 +113,7 @@ def last_codes(text: str) -> dict[int, str]:
 def abstain_curve_run(state: ChainState) -> Path | Missing:
     """The run printed by step 7's ``abstain curve`` call (the historical log name of
     ``selective-risk curve``, ``typer.echo(f"run: {run_dir}")``). Exactly one candidate is
-    accepted; nothing is inferred from dates."""
+    accepted, and nothing is inferred from dates."""
     found: set[str] = set()
     for log in sorted((state.root / LOGS_DIR).glob(f"{ABSTAIN_STEP}-*.log")):
         lines = log.read_text(encoding="utf-8").splitlines()

@@ -2,7 +2,7 @@
 bootstrap interval of the mean, Holm and the minimum detectable effect.
 
 The unit is the prompt: each ``Diff`` is one prompt's paired difference. Wilcoxon's method is
-pinned in ``[h3]`` (asymptotic, Pratt zeros, no continuity correction), never chosen from the data.
+pinned in ``[h3]`` (asymptotic, Pratt zeros, no continuity correction) and not chosen from the data.
 """
 
 from __future__ import annotations

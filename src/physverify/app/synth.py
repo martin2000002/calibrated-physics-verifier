@@ -81,7 +81,7 @@ def migrate(context: AppContext, name: str | None, commit: str | None, *, echo: 
 
 
 def build(context: AppContext, subset: str, *, echo: Echo) -> None:
-    """Every step of the subset in order; the step failures are raised together at the end."""
+    """Every step of the subset in order. The step failures are raised together at the end."""
     job = dataset_job(context, subset, echo)
     runner = job.runner()
     run_generate(job)

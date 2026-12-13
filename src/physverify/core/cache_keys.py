@@ -28,7 +28,7 @@ def error_profile_hash(
     keys: tuple[tuple[Stage, str], ...],
     accept: EntryFilter | None = None,
 ) -> str:
-    """Hash of the declared entries a lookup can return; a missing profile equals an empty one.
+    """Hash of the declared entries a lookup can return. A missing profile hashes like an empty one.
 
     ``accept`` drops the entries measured under another profile or with other params."""
     if profile is None:
@@ -66,9 +66,9 @@ def cache_key(
 ) -> str:
     """sha256 of everything that can change a stage output, and nothing else.
 
-    ``inputs`` holds clip data the provider reads besides pixels (e.g. object queries) and
-    ``dataset`` the content identity of the clip's dataset; None leaves the payload, and so every
-    key computed without it, unchanged."""
+    ``inputs`` holds clip data the provider reads besides pixels (for example object queries) and
+    ``dataset`` the content identity of the clip's dataset. None leaves the payload unchanged, so
+    every key computed without it stays the same."""
     payload: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "clip_id": clip_id,

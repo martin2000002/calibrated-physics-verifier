@@ -218,8 +218,8 @@ def merge_profiles(
     """Entries of ``fresh`` replace the same (stage, provider, quantity); the rest are kept.
 
     Replacing an entry measured under another profile or other params is refused unless
-    ``replace_mismatched``: that is a different file (``paths.error_profile``) or a deliberate
-    re-measurement."""
+    ``replace_mismatched`` is set, since such an entry belongs in a different file
+    (``paths.error_profile``) or is a deliberate re-measurement."""
     kept = () if previous is None else previous.entries
     conflicts = (
         () if previous is None or replace_mismatched else conflicting_entries(previous, fresh)
@@ -252,5 +252,5 @@ def _conflict_message(conflicts: Iterable[tuple[ErrorEntry, ErrorEntry]]) -> str
 
 
 def write_profile(path: Path, profile: ErrorProfile) -> None:
-    """Atomic write: readers never see a half-written profile."""
+    """Atomic write, so readers never see a half-written profile."""
     write_atomic(path, profile.save_json)

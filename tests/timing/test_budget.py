@@ -1,4 +1,4 @@
-"""Toy numbers only: they live in this fixture and are not costs of anything."""
+"""The numbers here are toy values that live in this fixture and are not costs of anything."""
 
 from __future__ import annotations
 

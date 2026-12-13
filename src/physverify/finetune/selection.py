@@ -1,4 +1,4 @@
-"""Checkpoint selection on ``dev``; pure, ``eval`` never enters.
+"""Checkpoint selection on ``dev``. It is pure and never reads ``eval``.
 
 Each checkpoint is compared with the base model on the same ``dev`` candidates (same seeds): the
 paired difference of the scores re-computed on the checks decided in both members of each

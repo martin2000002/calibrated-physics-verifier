@@ -73,7 +73,7 @@ class PairAccuracies:
 
 
 def pair_accuracies(part: PartRows, boot: BootstrapSettings) -> PairAccuracies:
-    """The one computation behind Part 1 of the table and the pair accuracy figure."""
+    """The computation behind both Part 1 of the table and the pair accuracy figure."""
     rows = clip_rows(part)
     return PairAccuracies(paired_pairs(scene_pairs(rows), boot), unread_share(rows))
 
@@ -130,7 +130,7 @@ def judge_lines(
     kubric_src: str,
     real_src: str,
 ) -> list[Line]:
-    """The judge read the published way (score below its cut), described, judged by no rule."""
+    """The judge read the published way (score below its cut), described but judged by no rule."""
     lines: list[Line] = []
     if real is not None:
         flag = judge_flag(real.cut)

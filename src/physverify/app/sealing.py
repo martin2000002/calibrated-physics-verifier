@@ -1,6 +1,6 @@
 """The sealed-ledger guard (``calibration.sealed_ledger``) of the commands that compute numbers on
-dataset clips, and the table that classifies every subcommand: a new one fails a test until it is
-listed here, so no command escapes the guard by omission."""
+dataset clips, and the table that classifies every subcommand. A new subcommand fails a test until
+it is listed here, so no command can skip the guard by being left out."""
 
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ GUARDED: Final = frozenset(
     }
 )
 """Run the checks or measure stage errors on the clips of a dataset. These are the labels the
-ledger records, persisted in sealed ledgers: a renamed leaf keeps its label."""
+ledger records, persisted in sealed ledgers, so a renamed leaf keeps its label."""
 
 LEDGER_LABELS_BY_LEAF: Final[Mapping[str, str]] = MappingProxyType(
     {
@@ -187,10 +187,10 @@ def guard_sealed(
     artifacts: Mapping[str, str] | None = None,
     run_dir: Path | None = None,
 ) -> None:
-    """Nothing when no selection touches a sealed set; otherwise refuse without the unseal
-    variable, or append the ledger line before returning. ``artifacts`` (label -> sha256) are
-    the files the command judges with beyond the default ones; they enter the freeze. ``err``
-    prints one line on the error stream."""
+    """Does nothing when no selection touches a sealed set. Otherwise it refuses without the
+    unseal variable, or appends the ledger line before returning. ``artifacts`` (label -> sha256)
+    are the files the command judges with beyond the default ones, and they enter the freeze.
+    ``err`` prints one line on the error stream."""
     if command not in GUARDED_LEAVES:
         raise ValueError(f"{command!r} is not a guarded subcommand")
     sealed = sealed_settings(context.settings)
@@ -235,9 +235,9 @@ def guard_sealed(
 def refuse_sealed_clips(
     context: AppContext, datasets: Sequence[str], clips: Sequence[str], *, err: Echo
 ) -> None:
-    """``--clips`` narrows a development set only: refused, before any read or ledger line, on a
-    dataset some sealed spec names, whatever split the clips are in, unless that version is a
-    declared development set."""
+    """``--clips`` narrows only a development set. It is refused, before any read or ledger line,
+    on a dataset some sealed spec names, whatever split the clips are in, unless that version is
+    a declared development set."""
     if not clips:
         return
     sealed = _sealed_names(context, datasets, err)
@@ -246,9 +246,9 @@ def refuse_sealed_clips(
 
 
 def refuse_sealed_null(context: AppContext, datasets: Sequence[str], *, err: Echo) -> None:
-    """``[vlm_comparison] null_datasets`` sets u_B1 on development sets only: refused, before any
-    read or ledger line, on a dataset some sealed spec names, unless that version is a declared
-    development set."""
+    """``[vlm_comparison] null_datasets`` sets u_B1 only on development sets. It is refused, before
+    any read or ledger line, on a dataset some sealed spec names, unless that version is a
+    declared development set."""
     sealed = _sealed_names(context, datasets, err)
     if sealed:
         raise UsageError(
@@ -259,7 +259,7 @@ def refuse_sealed_null(context: AppContext, datasets: Sequence[str], *, err: Ech
 
 def own_looks(context: AppContext, command: str, run_dir: Path) -> tuple[str | None, int]:
     """The freeze of the ledger line run ``run_dir`` wrote and how many lines of ``command``
-    share that freeze, this one included; (None, 0) when the run wrote no line."""
+    share that freeze (this one included), or (None, 0) when the run wrote no line."""
     path = _ledger(context)
     entries = read_entries(path) if path.is_file() else ()
     mine = [e for e in entries if e.run_dir == str(run_dir)]
@@ -285,9 +285,9 @@ def _ledger(context: AppContext) -> Path:
 
 def _development(context: AppContext, dataset: str, err: Echo) -> bool:
     """A selection of a development set (that exact version) declared in the config files is not
-    a sealed look. One declared only by ``local.toml``, the environment or ``--set`` stays sealed:
-    those layers never lift a seal. A sealed render whose version the config files also declare a
-    development set fails closed."""
+    a sealed look. One declared only by ``local.toml``, the environment or ``--set`` stays sealed,
+    because those layers never lift a seal. A sealed render whose version the config files also
+    declare a development set fails closed."""
     settings = context.settings
     effective = calibration_settings(settings)
     if not may_be_development(dataset, effective):

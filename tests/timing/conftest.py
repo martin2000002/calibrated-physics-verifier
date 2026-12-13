@@ -82,7 +82,7 @@ class FakeCudaMemory:
 
 
 class FakeDataset:
-    """Three frameless clips; enough for selection, never for decoding."""
+    """Three frameless clips, which are enough for selection but not for decoding."""
 
     name: ClassVar[str] = FAKE_DATASET
 

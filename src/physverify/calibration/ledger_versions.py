@@ -3,7 +3,7 @@ content has versions, so a new render of a sealed set is a set never looked at, 
 line names stays looked at. Lines written before versions were recorded name the bare spec:
 ``[sealed_legacy] versions`` (configs/verifier/sealed_legacy.toml, committed files only) declares,
 per dataset, the version such lines looked at and the commit they were written at. A bare line of
-a versioned dataset the mapping does not cover fails closed: it is never taken as unseen."""
+a versioned dataset the mapping does not cover fails closed, so it is never taken as unseen."""
 
 from __future__ import annotations
 

@@ -53,7 +53,7 @@ def _suite(context: AppContext, policy: str | None) -> ConfiguredSuite:
 def _write_run(
     context: AppContext, run_dir: Path, report: VerificationReport, *, echo: Echo
 ) -> bool:
-    """Write the report and the checks hash, print the summary; whether a row errored."""
+    """Write the report and the checks hash, print the summary and return whether a row errored."""
     write_report(run_dir, report)
     (run_dir / CHECKS_HASH_FILE).write_text(checks_hash_for(context) + "\n", encoding="utf-8")
     for line in summary_lines(report):
@@ -64,7 +64,7 @@ def _write_run(
 def _sweep(
     run_dir: Path, report: VerificationReport, suite: ConfiguredSuite, *, echo: Echo
 ) -> bool:
-    """Write and print the check-by-target matrix; whether the specificity gate passed."""
+    """Write and print the check-by-target matrix and return whether the specificity gate passed."""
     identities = [CheckUnit.of(check) for check in suite.checks]
     cells = matrix(report)
     spec = specificity(report, suite.verification.specificity, identities)
@@ -88,7 +88,7 @@ def run_verify(
     echo: Echo,
     err: Echo,
 ) -> bool:
-    """Run the checks and print the summary; whether a row errored or the sweep failed."""
+    """Run the checks, print the summary and return whether a row errored or the sweep failed."""
     input_level = parse_level(level, gt, sweep)
     source = dataset_for(context, dataset)
     selected = select_clips(source.clips(subset), clips)

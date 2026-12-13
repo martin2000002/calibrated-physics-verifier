@@ -94,8 +94,8 @@ def stamp(
 def measured(
     plugin: object, states: ObjectStateTable, contacts: ContactTable, record: PerturbationRecord
 ) -> float:
-    """The plugin's magnitude measured on the perturbed truth; a plugin that cannot measure it is
-    a registration error, never a silent fallback to the target."""
+    """The plugin's magnitude measured on the perturbed truth. A plugin that cannot measure it is
+    a registration error, and there is no silent fallback to the target."""
     if not isinstance(plugin, MeasuredPerturbation):
         raise TypeError(f"{record.name}: the plugin does not implement MeasuredPerturbation")
     value = plugin.measure(states, contacts, record)
@@ -183,9 +183,9 @@ def same_render_inputs(a: ObjectStateTable, b: ObjectStateTable) -> bool:
 
 
 def discard_downstream(clip_dir: Path, states: ObjectStateTable) -> bool:
-    """Before APPLY writes ``states``: the export and the contact tables of a previous APPLY are
+    """Run before APPLY writes ``states``. The export and contact tables of a previous APPLY are
     stale, and so are the render and the closest-point samples when the poses, sizes or hidden
-    frames they were computed from changed (or cannot be compared). True when a render went."""
+    frames they were computed from changed (or cannot be compared). True if a render was removed."""
     previous = clip_dir / VARIANT_STATES
     keeps_render = previous.is_file() and same_render_inputs(
         ObjectStateTable.load_npz(previous), states
@@ -204,8 +204,8 @@ def load_simulation(
 ) -> tuple[SceneSpec, ObjectStateTable, ContactTable]:
     """The simulated scene, its states and its event contacts, labelled as clip ``clip_id``.
 
-    The contacts are computed on the simulator's own velocities on purpose (the approach speed
-    that opens an impact must not move); the states follow ``ds.velocity_convention``."""
+    The contacts are computed on the simulator's own velocities on purpose, because the approach
+    speed that opens an impact must not move. The states follow ``ds.velocity_convention``."""
     sim_dir = store.scene_dir(sim_id)
     scene = SceneSpec.load_json(sim_dir / SPEC)
     simulated = relabel(ObjectStateTable.load_npz(sim_dir / SIM_STATES), clip_id)
@@ -252,7 +252,7 @@ def apply_variants(
 
 def discard_clip(clip_dir: Path) -> bool:
     """A refused clip keeps nothing an earlier APPLY, render or export wrote (it may have been
-    applied under other settings). True when a render went."""
+    applied under other settings). True when a render was removed."""
     rendered = (clip_dir / KUBRIC_META).is_file()
     shutil.rmtree(clip_dir, ignore_errors=True)
     return rendered

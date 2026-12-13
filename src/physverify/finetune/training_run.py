@@ -119,9 +119,9 @@ def run_record(
 
 
 def check_resume(path: Path, record: dict[str, Any]) -> None:
-    """Every field of run.json but the commit and the beta's source must be unchanged: the pairs,
-    the base model, the whole TrainSettings and LoRA dumps and the resolved schedule. A run.json
-    without ``base_model`` predates its tracking and is invalidated: it can never be resumed."""
+    """Every field of run.json but the commit and the beta's source must be unchanged (the pairs,
+    the base model, the whole TrainSettings and LoRA dumps and the resolved schedule). A run.json
+    without ``base_model`` predates its tracking and is invalidated, so it can never be resumed."""
     if not path.is_file():
         return
     previous = json.loads(path.read_text(encoding="utf-8"))

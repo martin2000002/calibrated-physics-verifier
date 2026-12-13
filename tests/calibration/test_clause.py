@@ -55,7 +55,7 @@ def _toy(f2_positives: bool) -> tuple[list[Flag], list[Valued], Families]:
 
 
 def test_a_check_that_only_separates_families_is_not_met(r1: CheckCalibration) -> None:
-    """Global J 0.5 and stratified J 0.0: it meets monotonicity and J, not the clause."""
+    """Global J 0.5 and stratified J 0.0, so it meets monotonicity and J but not the clause."""
     flags, valued, families = _toy(f2_positives=False)
     found = judged("R1", r1.monotonicity, flags, valued, families, SETTINGS)
     assert found.j.informedness == pytest.approx(0.5)

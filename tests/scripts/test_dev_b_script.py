@@ -25,10 +25,10 @@ HDRI_SET = "--set dataset.version=v1-precise-hdri-dev"
 HDRI = "--dataset kubric_synthetic --subset calib_clean"
 TWO_FRESH = "v2-fresh v2-dev-b2"
 # The development-version query answers from DECLARED_FRESH (the declared kubric_fresh versions,
-# v2-fresh by default) and v1-precise-hdri-dev, as run_query.py would (QUERY_FAIL refuses); pv
-# calls are logged with the paths and PV_* variables they see; doctor answers from the
-# environment; the steps write what they would. freeze_query.py candidate refuses an iteration whose
-# calibration.json reads REHEARSAL, as the real query refuses a fit on chosen clips.
+# v2-fresh by default) and v1-precise-hdri-dev, as run_query.py would (QUERY_FAIL refuses). pv calls
+# are logged with the paths and PV_* variables they see, doctor answers from the environment and the
+# steps write what they would. freeze_query.py candidate refuses an iteration whose calibration.json
+# reads REHEARSAL, as the real query refuses a fit on chosen clips.
 FAKE_PYTHON = r"""#!/bin/bash
 CAL="$PHYSVERIFY__PATHS__CALIBRATION_DIR"
 if [[ "$1" == */freeze_query.py ]]; then

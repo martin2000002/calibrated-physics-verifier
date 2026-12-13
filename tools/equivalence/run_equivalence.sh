@@ -68,7 +68,7 @@ configs() { # <worktree>: the checkout's configs without the local overrides, pl
     printf '[runtime]\nheavy_lock = "%s"\n' "$RUN/locks/heavy.lock" >"$target/local.toml"
 }
 
-# Every setup step returns on failure: the caller's `|| status=1` disables set -e in here.
+# Every setup step returns on failure, because the caller's `|| status=1` disables set -e in here.
 run_side() { # <label> <rev>
     local label="$1" rev="$2" commit failed=0 name names
     commit="$(git -C "$REPO" rev-parse "$rev")" || return 1

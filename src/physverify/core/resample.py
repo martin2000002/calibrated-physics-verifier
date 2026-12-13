@@ -1,6 +1,6 @@
 """Resizing of frames, masks, depth and intrinsics to a processing size (width, height).
 
-Pixel convention: continuous coordinates with the image spanning [0, w] x [0, h]; resizing by
+Pixel convention: continuous coordinates with the image spanning [0, w] x [0, h]. Resizing by
 factors (sx, sy) multiplies fx and cx by sx and fy and cy by sy.
 """
 

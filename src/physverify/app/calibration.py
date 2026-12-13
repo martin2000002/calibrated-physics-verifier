@@ -240,8 +240,8 @@ def evaluate_artifact(
     echo: Echo,
     err: Echo,
 ) -> None:
-    """``calibrate evaluate``: held-out and real clips scored with the frozen artifact; every
-    clip of a development set with ``score_all_clips``."""
+    """``calibrate evaluate``: held-out and real clips scored with the frozen artifact (and
+    every clip of a development set with ``score_all_clips``)."""
     if real_dataset and not real:
         raise UsageError("--real-dataset and --no-real exclude each other")
     session = calibration_session(context, echo, err)
@@ -308,7 +308,7 @@ def publish_stratum(
 def show_artifact(
     context: AppContext, artifact: Path | None, level: str | None, profile: str | None
 ) -> list[str]:
-    """``calibrate show``: the artifact per stratum and check; no run directory."""
+    """``calibrate show``: the artifact per stratum and check (it writes no run directory)."""
     path = artifact or default_artifact_path(context.settings)
     if not path.is_file():
         raise UsageError(f"no calibration artifact at {path}: run `physverify calibrate fit`")

@@ -8,7 +8,7 @@ from settings_factory import SettingsFactory
 
 from physverify.config.models import Settings
 
-# The calibration tests share the builders of calibration_cases.py; importlib mode does not add
+# The calibration tests share the builders of calibration_cases.py, but importlib mode does not add
 # this directory to sys.path by itself.
 HERE = str(Path(__file__).resolve().parent)
 if HERE not in sys.path:

@@ -1,7 +1,7 @@
 """Settings of the preference fine-tuning cycle: the ``[finetune]`` section and the prompt set it
 names in ``[prompt_sets]``.
 
-Generator parameters are not here: they are read from ``[timing.generation]``, so the cost
+Generator parameters are not here. They are read from ``[timing.generation]``, so the cost
 measured by the timing harness is exactly the cost of these videos.
 """
 
@@ -85,7 +85,7 @@ def _check_families(families: list[FamilySpec], slots: Mapping[str, list[str]]) 
 
 class ExtraTrainSettings(FrozenModel):
     """Train prompts appended after a built set: per family, the first ``n`` (so ``n`` is per
-    family) of its seen-template expansion over ``slots`` permuted with ``seed``; never ``val``."""
+    family) of its seen-template expansion over ``slots`` permuted with ``seed``. Never ``val``."""
 
     seed: int
     n: int = Field(ge=1)
@@ -198,7 +198,7 @@ class FinetuneSettings(FrozenModel):
     exclude_time_dependent: bool = True
     """Leave the ``[check_scope]`` time-dependent checks out of every scorer."""
     on_family_without_targets: Literal["error", "keep"] = "error"
-    """A family whose ``target_checks`` are all excluded: refuse, or keep it scored by others."""
+    """Refuse a family whose ``target_checks`` are all excluded, or keep it scored by the others."""
     prompt_set: str = Field(pattern=SLUG_PATTERN)
     prompts: PromptSetSettings
     """Resolved from ``[prompt_sets.<prompt_set>]`` by ``load_finetune``."""

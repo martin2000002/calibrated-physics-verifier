@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # A clean git checkout of COMMIT of the SOURCE repository in DEST, a new directory, as the
-# launchers' require_checkout needs (_guards.sh); SOURCE is only read. COMMIT may be abbreviated:
-# git fetch takes only a full sha, so it is resolved in SOURCE first, and an unknown or ambiguous
-# prefix stops.
+# launchers' require_checkout needs (_guards.sh). SOURCE is only read. COMMIT may be abbreviated.
+# Since git fetch takes only a full sha, it is resolved in SOURCE first, and an unknown or
+# ambiguous prefix stops the script.
 #
 #   bash scripts/h200/checkout_at.sh SOURCE COMMIT DEST
 set -euo pipefail

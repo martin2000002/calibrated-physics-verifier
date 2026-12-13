@@ -4,8 +4,8 @@ verifier, and training or the eval arm is refused unless a deviation is declared
 It fires on too few pairs per scored prompt (or, with ``min_pairs`` set, too few fit pairs), too
 many abstaining candidates, or a hand review (``finetune pilot-review``) of other pairs or with too
 few better winners. With fewer pairs than ``inspected`` all of them are inspected, and
-``ceil(min_better_fraction * n)`` must be better. The inspection itself stays manual: the code only
-requires that it is recorded, on these pairs.
+``ceil(min_better_fraction * n)`` must be better. The inspection itself is manual, and the code only
+requires that it is recorded for these pairs.
 """
 
 from __future__ import annotations
@@ -77,8 +77,8 @@ class StopVerdict(FrozenModel):
 
 
 class StopRuleState(FrozenModel):
-    """What the generator comparison freezes of the verdict: recomputable from disk, so a later
-    change is caught."""
+    """The part of the verdict the generator comparison freezes. It can be recomputed from disk,
+    so a later change is caught."""
 
     passed: bool
     enforced: bool
@@ -184,7 +184,7 @@ def evaluate_stop(
     families: Mapping[str, list[str]],
     stamp: tuple[str, str],
 ) -> StopVerdict:
-    """Every reason the rule fires; ``passed`` without any. ``stamp`` is the active scorer's
+    """Every reason the rule fires (``passed`` when there is none). ``stamp`` is the active scorer's
     (version, thresholds); ``abstention`` is over its scores of the scored fit prompts."""
     sha256 = pairs_sha256(pairs)
     reasons = _stamp_reasons(report, pairs, stamp)

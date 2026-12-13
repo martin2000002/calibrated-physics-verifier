@@ -1,4 +1,4 @@
-"""Logging setup; called once by the CLI entry point (no configuration at import time)."""
+"""Logging setup, called once by the CLI entry point (no configuration at import time)."""
 
 from __future__ import annotations
 

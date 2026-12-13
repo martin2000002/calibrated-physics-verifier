@@ -68,7 +68,7 @@ def test_a_required_set_repeated_or_not_a_real_set_is_refused(
 
 @pytest.mark.parametrize("reading", ["configured", "v3"])
 def test_a_required_set_the_null_is_set_on_is_refused(reading: str) -> None:
-    """u_B1 set on a required set would leave it in-sample, never judged: Part 2 not evaluable."""
+    """u_B1 set on a required set would leave it in-sample, unjudged, so Part 2 is not evaluable."""
     null = {
         "null_source": "real_clean",
         "null_datasets": ["idph_collision"],

@@ -1,6 +1,6 @@
 """``objectron_train``: the ``objectron_static`` selection rule on the official ``train`` split, a
 development real set of still objects. Its own name, section and raw directory keep it apart from
-the sealed control (the ``test`` split): its clips, looks and stage cache never mix with those."""
+the sealed control (the ``test`` split), so the two never share clips, looks or a stage cache."""
 
 from __future__ import annotations
 

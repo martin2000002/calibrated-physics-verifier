@@ -32,8 +32,8 @@ RECORD = "e" * 64
 GPU = "2"
 CLIPS = "--clips k-calib-1 --clips k-calib-2"
 KS = "--dataset kubric_synthetic --subset full"
-# freeze_query.py select and chosen run for real (they only read the iteration directories);
-# diff, manifest and artifacts answer from the environment; a clip listing gives three clips, and
+# freeze_query.py select and chosen run for real (they only read the iteration directories). diff,
+# manifest and artifacts answer from the environment, a clip listing gives three clips and
 # calib-extensions lists $EXTENSIONS [calib_f3_extra -]. pv calls are logged with the paths and the
 # unseal variable they see.
 FAKE_PYTHON = r"""#!/bin/bash

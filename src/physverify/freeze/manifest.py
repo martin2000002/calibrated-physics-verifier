@@ -43,7 +43,7 @@ def frozen_paths(settings: Settings) -> dict[str, Path | None]:
 
 
 def artifact_record(paths: Mapping[str, Path | None]) -> dict[str, dict[str, str | None]]:
-    """``thresholds`` may be absent (null); it then has to stay absent."""
+    """``thresholds`` may be absent (null), and then it has to stay absent."""
     record: dict[str, dict[str, str | None]] = {}
     for label, path in paths.items():
         present = path is not None and path.is_file()
@@ -74,8 +74,8 @@ def manifest(
     record: Callable[[], str],
     now: Callable[[], datetime],
 ) -> dict[str, Any]:
-    """freeze.json; refused when the j3 diff (chosen iteration to HEAD) is not empty or the record
-    differs.
+    """freeze.json. It is refused when the j3 diff (chosen iteration to HEAD) is not empty or the
+    record differs.
 
     ``record`` gives the decision record's hash and ``now`` the UTC time of the freeze."""
     head = git(["rev-parse", "HEAD"]).strip()

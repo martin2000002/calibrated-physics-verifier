@@ -44,7 +44,7 @@ def manifest(
 
 
 def rescore(store: CampaignStore, tag: str, scorer: AggregateScorer) -> int:
-    """Re-aggregates every stale eval score from its stored check results; returns how many."""
+    """Re-aggregates every stale eval score from its stored check results and returns how many."""
     todo = stale(eval_scores(store, tag, scorer.name), scorer)
     for score in todo:
         aggregate = scorer.score(read_jsonl(CheckResult, score.results_path))

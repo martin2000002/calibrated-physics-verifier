@@ -42,7 +42,7 @@ COMPARISON_MD, COMPARISON_JSON = "comparison_table.md", "comparison_table.json"
 
 def write_preflight(artifact: Path, out: Path, echo: Echo) -> bool:
     """Per stratum, the active set (weight > 0) and the weight-0 checks whose abstention would
-    change a verdict; True when there is none."""
+    change a verdict. True when there is none."""
     calibration = load_calibration(artifact)
     strata = {}
     for level, profile in calibration.strata():
@@ -62,7 +62,7 @@ def write_preflight(artifact: Path, out: Path, echo: Echo) -> bool:
 
 def check_inputs(evaluation: Path, preflight: Path, echo: Echo) -> bool:
     """True when no active check of the evaluation lacks its input on more than the criteria's
-    share of a set's clips; each one that does is echoed."""
+    share of a set's clips. Each check that does is echoed."""
     active = active_checks(json.loads(preflight.read_text(encoding="utf-8")))
     limit = Criteria().max_missing_input
     over = input_gaps_over(load_evaluation(evaluation), active, limit)
@@ -87,8 +87,8 @@ def write_final_table(context: AppContext, inputs: Inputs, out: Path, echo: Echo
 def write_comparison_table(
     context: AppContext, inputs: ComparisonInputs, out: Path, echo: Echo
 ) -> None:
-    """The comparison table from the rows the final run wrote; a missing input leaves its rows not
-    evaluable."""
+    """The comparison table from the rows the final run wrote. A missing input leaves its rows
+    not evaluable."""
     lines = comparison.comparison_lines(inputs, load_vlm_comparison(context.settings))
     out.mkdir(parents=True, exist_ok=True)
     write_text_atomic(out / COMPARISON_MD, comparison.markdown(lines))

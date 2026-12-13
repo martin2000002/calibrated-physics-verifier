@@ -30,7 +30,7 @@ def collect_per_clip(
     clips: Sequence[str],
     err: Echo,
 ) -> int:
-    """Collect and save the per-clip rows of the selected clips; returns how many were written.
+    """Collect and save the per-clip rows of the selected clips. Returns how many were written.
     ``command`` names the caller in the sealed ledger."""
     settings = app_ctx.settings
     diag = diag_settings(settings, dataset=dataset, subset=subset)

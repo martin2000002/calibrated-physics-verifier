@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 from network import no_network as no_network
 
-# Shared helpers (fakes.py, support.py) live next to the tests; importlib mode does not add
-# this directory to sys.path by itself.
+# Shared helpers (fakes.py, support.py) live next to the tests, but importlib mode does not add this
+# directory to sys.path by itself.
 HERE = str(Path(__file__).resolve().parent)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)

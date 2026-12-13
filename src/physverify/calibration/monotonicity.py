@@ -52,7 +52,7 @@ def deltas(rows: Sequence[CalibrationRow], bias: float) -> tuple[LevelDelta, ...
 
 def unranked(rows: Sequence[CalibrationRow], bias: float) -> int:
     """Scored clean and positive rows with a NaN corrected magnitude (every subject NaN), which
-    ``deltas`` leaves out: a clean one takes its scene's positives with it."""
+    ``deltas`` leaves out. A clean one takes its scene's positives with it."""
     labelled = (Role.CLEAN, Role.POSITIVE)
     return sum(r.scored and r.role in labelled and math.isnan(corrected(r, bias)) for r in rows)
 

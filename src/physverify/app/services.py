@@ -52,8 +52,8 @@ def pipeline_deps(
     observer: StageObserver | None,
     heavy_lock: Callable[[], AbstractContextManager[object]] | None = None,
 ) -> PipelineDeps:
-    """``heavy_lock`` replaces the machine lock, e.g. with one that refuses in commands that must
-    never run a heavy stage."""
+    """``heavy_lock`` replaces the machine lock, for example with one that refuses in commands that
+    must never run a heavy stage."""
     settings = context.settings
     return PipelineDeps.build(
         settings.paths,
@@ -99,7 +99,7 @@ def perceived_source(
     gt_stages: tuple[Stage, ...] = (),
     heavy_lock: Callable[[], AbstractContextManager[object]] | None = None,
 ) -> InputSource:
-    """Cached perceived inputs of ``dataset``, each routed check reading its route's plan; a stage
+    """Cached perceived inputs of ``dataset``, each routed check reading its route's plan. A stage
     that would need the heavy lock is refused unless ``heavy_lock`` replaces that refusal."""
     lock = heavy_lock or partial(refuse_heavy, dataset.name)
     return perceived_routed_source(
@@ -149,8 +149,8 @@ def checks_hash_for(context: PluginContext) -> str:
 
 
 def excluded_checks(context: PluginContext, *, preregistered: bool = False) -> frozenset[str]:
-    """The checks ``[check_scope]`` leaves out, its decision record merged (read at the rules'
-    preregistered bounds with ``preregistered``); the time-dependent ones kept."""
+    """The checks ``[check_scope]`` leaves out, with its decision record merged (read at the
+    rules' preregistered bounds with ``preregistered``). The time-dependent ones are kept."""
     scope = check_scope(context.settings, registry_of(context, CHECKS))
     return (scope.preregistered() if preregistered else scope).excluded(time_dependent=False)
 

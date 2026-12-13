@@ -1,8 +1,8 @@
 """The preregistered exclusion rules 1.1, 1.2 (as amended) and 1.5.
 
-Pure: the CLI loads the artifact, the evaluation and the two R2 runs, this module decides. Every
-threshold comes from ``[exclusion_rules]`` (``configs/verifier/exclusion_rules.toml``): the model
-fields have no defaults, so no number of a rule lives in code. It imports no consumer
+Pure: the CLI loads the artifact, the evaluation and the two R2 runs, and this module decides.
+Every threshold comes from ``[exclusion_rules]`` (``configs/verifier/exclusion_rules.toml``). The
+model fields have no defaults, so no number of a rule lives in code. It imports no consumer
 (human_agreement, generator_comparison, finetune)."""
 
 from __future__ import annotations

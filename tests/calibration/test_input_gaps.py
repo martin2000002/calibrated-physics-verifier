@@ -1,4 +1,4 @@
-"""Clips left without input, per set and check: the gap a device-keyed cache leaves silently."""
+"""Clips left without input, per set and check. A device-keyed cache leaves this gap silently."""
 
 from __future__ import annotations
 

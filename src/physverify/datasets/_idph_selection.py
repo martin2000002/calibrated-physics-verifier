@@ -1,7 +1,7 @@
 """The selection of the Idphilosea collision sets (``idph_collision``, ``idph_dev``): which clips
 of the archive enter a set, and how each is resampled to a constant rate by its timestamps. The
-rule reads container metadata, file hashes and frame timestamps only, and the resampling copies
-frames: no clip passes through the verifier.
+rule reads container metadata, file hashes and frame timestamps only, and the resampling only
+copies frames, so no clip passes through the verifier.
 
 Rule, per scene family of the section's ``families`` (taken in name order):
 
@@ -22,7 +22,7 @@ Each taken clip is resampled to ``fps`` frames per second of real time: output f
 source frame nearest in time to ``k / fps`` seconds after the first one (the earlier on a tie),
 for ``k / fps`` up to the last source frame and below ``max_seconds`` (a longer clip keeps its
 first ``max_seconds``). Frames keep their native size and are written losslessly (FFV1 in AVI,
-the same bytes on every run), so the output frames are the source frames as decoded; there is no
+the same bytes on every run), so the output frames are the source frames as decoded. There is no
 audio.
 """
 

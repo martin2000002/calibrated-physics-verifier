@@ -3,36 +3,41 @@
 Calibrated physics verifier for generated video of rigid bodies. Given a clip, `physverify`
 extracts object states and contacts (from ground truth or from perception models), evaluates
 physics checks R1-R5b (interpenetration, support equilibrium, collision energy, object integrity,
-free-fall shape and gravity value) and reports each verdict with the propagated measurement error,
-abstaining when the error is too large to decide.
+free-fall shape and gravity value) and reports each verdict with the propagated measurement error.
+When that error is too large to decide, it abstains.
 
-It is part of an undergraduate thesis (Computer Science, USFQ) built on three studies: the
+It is part of an undergraduate thesis (Computer Science, USFQ) with three studies: the
 calibration of each check against violations of known size injected into synthetic scenes, the
 agreement of the verifier with human physics labels on generated video (VideoPhy) compared with a
 reference vision-language model, and the comparison of a video generator fine-tuned with the
-verifier as preference signal against best-of-8 sampling from the base generator.
+verifier as preference signal against best-of-8 sampling from the base generator. The results of
+the final test and the demo videos are in this repository's
+[releases](https://github.com/martin2000002/calibrated-physics-verifier/releases).
 
-## Status
+This is the code of the second run of the final test. It has a new R3b collision scene recipe, the
+graded vote at the guaranteed end of each check's interval, R5a read in the image (`image_gravity`)
+and u_B1 set on real development video. In this run the calibration hypothesis holds (9/9 checks on
+ground truth, 5/9 perceived, AUROC 0.743), and the first two parts of the claim are met. The code
+of the first run is at the `final-test-results` tag.
 
-Every subcommand is implemented. The library code has unit tests, and most subcommands are also
-invoked by a test of their own. The checks are calibrated on the calibration split of the synthetic
-dataset only; `calibrate publish` writes the thresholds that `verify` uses, and the values in
-`configs/verifier/checks.toml` are provisional fallbacks for when none is published. A published
-threshold table carries the `checks_hash` of the check parameters and variants it was fitted with,
-and `verify` refuses (exit 2) a table without that hash or with another one. A provisional
-`verification.thresholds.<id>` is read in the unit of the check's default implementation; a variant
-that reports another unit needs `verification.threshold_units.<id>` set to that unit next to its
-tau. `configs/verifier/sealed.toml` lists the sealed sets: a command refuses to compute on one
+## Overview
+
+The checks are calibrated only on the calibration split of the synthetic dataset. `calibrate
+publish` writes the thresholds that `verify` uses, and the values in `configs/verifier/checks.toml`
+are provisional fallbacks for when no table is published. A published threshold table carries the
+`checks_hash` of the check parameters and variants it was fitted with, and `verify` refuses (exit
+2) a table without that hash or with a different one. A provisional `verification.thresholds.<id>`
+is read in the unit of the check's default implementation, so a variant that reports another unit
+needs `verification.threshold_units.<id>` set to that unit next to its tau.
+`configs/verifier/sealed.toml` lists the sealed sets. A command refuses to compute on a sealed set
 unless it is unsealed explicitly, and each look is logged before any number is computed. The final
-test (`scripts/h200/final_run.sh`) makes its looks in a clean checkout at the frozen commit, which
-its `freeze.json` records with the `configs/` tree, the profile, the device and the sha256 of each
-file a look judges with. The tag `final-freeze` marks an earlier freeze; the ledger lines written at
-its commit name a bare dataset, and `configs/verifier/sealed_legacy.toml` maps them to the dataset
-version each one read.
+test (`scripts/h200/final_run.sh`) makes its looks in a clean checkout at the frozen commit. Its
+`freeze.json` records that commit together with the `configs/` tree, the profile, the device and
+the sha256 of each file a look judges with.
 
 The calibration artifact is a run output and is not versioned. The size model is versioned
-(`configs/verifier/size_model.toml`): its coefficients are estimates and carry their measured
-error. Generation, fine-tuning and the generator comparison need a CUDA GPU; the demo generates a
+(`configs/verifier/size_model.toml`), and its coefficients are estimates that carry their measured
+error. Generation, fine-tuning and the generator comparison need a CUDA GPU. The demo generates a
 video on the GPU or scores a given video on the CPU.
 
 | Command | What it does |
@@ -52,15 +57,15 @@ video on the GPU or scores a given video on the CPU.
 | `compare-generators` | Fine-tuned vs base vs best-of-8 under the verifier and VideoPhy-2 AutoEval, with a pre-registration and a regression gate for the judge |
 | `demo` | One prompt or video through the whole verifier: per-check report and overlay video |
 | `scene-stats` | Per-clip detection and depth errors, per-scene tables and scene-bootstrap differences between two extractor configurations |
-| `results` | Collects the reported numbers of a calibration chain (the stored output directory of a calibration-chain runner that is no longer in the repository) and an agreement run into `results.md` and `results.json`, each value with its source and estimates marked |
+| `results` | Collects the reported numbers of a calibration chain and an agreement run into `results.md` and `results.json`, each value with its source and estimates marked |
 | `final-table` | The final run's checks and closing table: no weight-0 check can make a clip abstain (`preflight`), every active check of an evaluation got its input (`inputs`), and `final_table.{md,json}` with one row per closing criterion (`build`) |
 | `report` | Publication figures of a finished final run: one grayscale vector PDF per figure from the outputs the run wrote, texts from a labels TOML (`figures`; needs matplotlib, see the `figures` extra) |
 | `doctor` | Effective configuration, paths, lock and package versions |
 
-Runs on the university H200 use the scripts in `scripts/h200/`: on the GPU, timing, fine-tuning,
-the generator comparison and demo generation; on the CPU, Kubric rendering, the perception
-iterations and the human-agreement study (both with CUDA optional). The freeze and the final looks
-run on the device of the adopted iteration (`PV_DEVICE`, recorded in `freeze.json`), and
+Runs on the university H200 use the scripts in `scripts/h200/`. Timing, fine-tuning, the generator
+comparison and demo generation run on the GPU. Kubric rendering, the perception iterations and the
+human-agreement study run on the CPU (the last two with CUDA optional). The freeze and the final
+looks run on the device of the adopted iteration (`PV_DEVICE`, recorded in `freeze.json`), and
 `scripts/h200/final_run.sh` runs the whole final test in one command. See
 [its README](scripts/h200/README.md) and each script's header.
 
@@ -79,10 +84,10 @@ cp configs/local.example.toml configs/local.toml   # machine-local overrides (ig
 ```
 
 `generation` (diffusers, peft) is only needed for Wan2.1 generation and fine-tuning. The `figures`
-extra (matplotlib) is only needed for `report figures`; the `perception` group already brings
-matplotlib, so the default install draws them too. `cpu` and `cu128` are conflicting groups with
-their own PyTorch indexes; `uv.lock` covers both. Use `uv run --no-sync` so uv does not install the
-default groups on its own; installs are heavy jobs and run under the lock
+extra (matplotlib) is only needed for `report figures`, and since the `perception` group already
+brings matplotlib, the default install can draw the figures too. `cpu` and `cu128` are conflicting
+groups with their own PyTorch indexes, and `uv.lock` covers both. Use `uv run --no-sync` so that uv
+does not install the default groups on its own. Installs are heavy jobs, so they run under the lock
 (`flock <lock> uv sync ...`).
 
 ## Usage
@@ -105,56 +110,28 @@ prints the main effective values (profile, device, threads, paths, container, lo
 configuration hash and the layers it read (`source:` lines: each config file, then each
 `PHYSVERIFY__` variable, `--device` and each `--set` given). A bad option value, a missing config
 directory, an unknown section in `--set` or the environment, a `<section>.profiles` key above the
-config files (use `--profile`), or an invalid field exits 2; each invalid field prints one
+config files (use `--profile`), or an invalid field exits 2, and each invalid field prints one
 `[section] key: message (got value)` line.
 
-`configs/` holds `default.toml` and `local.example.toml`; `verifier/` the verifier's own settings
-(checks and their scope, extraction, calibration, the graded score's vote, exclusion rules, size
-priors and model, sizing, sealed sets), `datasets/` the settings of each dataset that has some
-(`kubric_fresh.toml` serves `kubric_fresh`, `kubric_fresh_ood` and `kubric_fresh_blind`), `synth/`
-the synthetic object size distribution and `studies/` one file per study. Each top-level table
-lives in exactly one file.
+`configs/` holds `default.toml` and `local.example.toml`. Inside it, `verifier/` has the verifier's
+own settings (checks and their scope, extraction, calibration, the graded score's vote, exclusion
+rules, size priors and model, sizing, sealed sets), `datasets/` the settings of each dataset that
+has some (`kubric_fresh.toml` serves `kubric_fresh`, `kubric_fresh_ood` and `kubric_fresh_blind`),
+`synth/` the synthetic object size distribution and `studies/` one file per study. Each top-level
+table lives in exactly one file.
 
 Exit codes: 0 ok, 1 error, 2 usage, configuration or resource budget, 75 heavy lock busy.
 
-### Renamed names
-
-Older runs, notes and launchers may use these names; the old names are no longer read.
-
-| Old | Current |
-|---|---|
-| `physverify h3` | `physverify compare-generators` |
-| `physverify abstain` | `physverify selective-risk` |
-| `physverify data` | `physverify download` |
-| `physverify dataset` | `physverify synth` |
-| `physverify calibrate devscore` | `physverify calibrate dev-score` |
-| `results` options `--a8v2-dir`, `--h1-evaluation`, `--h2-run`, `--abstention-run` | `--chain-dir`, `--calibration-evaluation`, `--agreement-run`, `--selective-risk-run` |
-| `PHYSVERIFY_H2_*` | `PHYSVERIFY_AGREEMENT_*` |
-| `PHYSVERIFY_H2_A8V2_DIR` | `PHYSVERIFY_AGREEMENT_CHAIN_DIR` |
-| `PHYSVERIFY_ITER_*` | `PHYSVERIFY_ITERATION_*` |
-| `PHYSVERIFY_FREEZE_P2_COMMIT` | `PHYSVERIFY_FREEZE_EARLY_EXTRACTION_COMMIT` |
-| `scripts/h200/setup.sh` | `scripts/h200/setup_cuda.sh` |
-| `scripts/h200/run_h2.sh`, `h2_query.py` | `scripts/h200/run_human_agreement.sh`, `agreement_query.py` |
-| `scripts/h200/run_h3.sh` | `scripts/h200/run_generator_comparison.sh` |
-| `scripts/h200/run_iteration.sh`, `iteration_arms.tsv` | `scripts/h200/run_perception_iteration.sh`, `perception_arms.tsv` |
-| `scripts/h200/a8v2_query.py` | `scripts/h200/run_query.py` |
-| `scripts/h200/run_a8v2.sh` (`PHYSVERIFY_A8V2_*`) | Removed. Its stored output directory, a calibration chain, is still read by `results --chain-dir` and `run_human_agreement.sh`; new runs use `run_freeze.sh` and its `freeze.json` |
-| `scripts/h200/run_p1_perception.sh` (`PHYSVERIFY_P1_*`) | Removed. Perception configurations run as declared arms of `scripts/h200/run_perception_iteration.sh` (`perception_arms.tsv`) |
-| `scripts/h200/migrate_velocity.sh` (`PHYSVERIFY_MIGRATE_*`) | Removed. `physverify synth migrate`, then `synth build` and `extract purge` by hand (see the H200 README, Ground-truth migrations) |
-
-Persisted names (record classes, schema ids, config tables and keys, ledger labels) did not
-change, so existing runs, caches and artifacts stay readable.
-
 ## Tutorial
 
-This walk-through goes from a fresh checkout to verified synthetic clips and a scored real video,
-all on the CPU. The installation, `doctor` and the oracle run of step 2 were run on a laptop
+This tutorial starts from a fresh checkout and ends with verified synthetic clips and a scored real
+video, all on the CPU. The installation, `doctor` and the oracle run of step 2 were run on a laptop
 (4 threads, 7.6 GB of RAM, no NVIDIA GPU), on clips rendered on the H200 and copied over. The
 container steps, rendering, perception, the demo and calibration were run on the CPU of the
 university H200 (GPUs hidden, the default 4 threads) with `python -m physverify` from the
-server's own environment, whose PyTorch build differs from `uv.lock`. Times are indicative (the
-server is shared) and output is shortened: `...` stands for an absolute path or omitted fields,
-`<run id>` for the timestamped run name.
+server's own environment, whose PyTorch build differs from `uv.lock`. Times are only indicative
+(the server is shared). The output is shortened: `...` stands for an absolute path or omitted
+fields, and `<run id>` for the timestamped run name.
 
 ### 1. Install and check the configuration
 
@@ -203,7 +180,7 @@ The `source:` lines are the configuration layers in the order they were read, `c
 last. `config_hash` is the hash of the effective settings, which every run records in its
 `run.json`. The `paths.*` lines say where data, caches, runs and calibration artifacts go (all
 under `data/` by default). Profile and device default to `fast` and `cpu`. Synthetic data needs
-the pinned Kubric image; the probe starts it and imports what the renderer uses:
+the pinned Kubric image. The probe starts it and imports what the renderer uses:
 
 ```sh
 uv run --no-sync physverify synth pull-image
@@ -233,23 +210,23 @@ render: 0.57 s per frame (measured)
 ```
 
 The `local` subset is one scene per family (projectile, bounce, collision, stack, contact) and one
-mid level of every perturbation that applies to it: 23 clips of 24 frames at 24 fps and 128x128
-pixels, from 7 simulations (each gravity-scale clip is simulated again under its own gravity).
-Each clip is written to `data/synthetic/v1/clips/<clip id>/` with its video, its ground-truth
-states and contacts, and `record.json`, the injected perturbation with its magnitude in the unit
-of the check it targets. The build resumes: a step that fails writes `failed.json` in its item,
-the command exits 1, and running it again does only what is missing. Here two of the seven
-simulations failed on the first build (397 s) and passed on the second (306 s); the
-`Error: Not freed memory blocks` lines the simulator prints do not fail it.
+mid level of every perturbation that applies to it. That makes 23 clips of 24 frames at 24 fps and
+128x128 pixels, from 7 simulations (each gravity-scale clip is simulated again under its own
+gravity). Each clip is written to `data/synthetic/v1/clips/<clip id>/` with its video, its
+ground-truth states and contacts, and `record.json` (the injected perturbation with its magnitude in
+the unit of the check it targets). The build can be resumed. A step that fails writes `failed.json`
+in its item and the command exits 1, and running it again does only what is missing. Here two of
+the seven simulations failed on the first build (397 s) and passed on the second (306 s). The
+`Error: Not freed memory blocks` lines that the simulator prints do not make it fail.
 
 Each clip's `manifest.json` gives its split. In `local` the 9 projectile and collision clips are
 the calibration split and the other 14 the evaluation split, which `configs/verifier/sealed.toml`
-seals (`kubric_synthetic:eval`): a command that would compute on a sealed clip refuses with
-`... nothing was computed` unless the set is unsealed explicitly, which spends its single look
-(step 4). The commands below therefore name four calibration clips with `--clips`; without it,
-`verify` would select the sealed clips too and refuse. The four are a clean projectile scene, the
-same scene under gravity 20% weaker (`r5b_gravity_scale_L3`), a clean two-ball collision, and the
-same collision with 50% more kinetic energy after impact, momentum conserved
+seals (`kubric_synthetic:eval`). A command that would compute on a sealed clip refuses with
+`... nothing was computed` unless the set is unsealed explicitly, and unsealing spends the set's
+single look (step 4). So the commands below name four calibration clips with `--clips`. Without
+it, `verify` would also select the sealed clips and refuse. The four are a clean projectile scene,
+the same scene under gravity 20% weaker (`r5b_gravity_scale_L3`), a clean two-ball collision, and
+the same collision with 50% more kinetic energy after impact, momentum conserved
 (`r3_energy_gain_L3`). With ground-truth states (`--level oracle`):
 
 ```sh
@@ -357,9 +334,9 @@ kinematics/savgol: cached 0 run 4 total 0.03 s peak rss 1555 MB
 contacts/proximity: cached 0 run 4 total 0.01 s peak rss 1555 MB
 ```
 
-`verify --level perceived` reads that cache; a detection, tracking or depth stage missing from it
-is refused, not run. Most perceived sigmas come from the error profile, the measured error of
-each stage. Without one, every command that reads perceived states warns
+`verify --level perceived` reads that cache. If a detection, tracking or depth stage is missing
+there, the command refuses instead of running it. Most perceived sigmas come from the error
+profile (the measured error of each stage). Without it, any command reading perceived states warns
 
 ```text
 WARNING physverify.extraction.pipeline: no error profile is loaded for profile fast (paths.error_profile is missing); every measured sigma is unknown (run `diagnose stages --write-profile`)
@@ -406,69 +383,69 @@ f1_projectile-s000__r5b_gravity_scale_L3,R5a,scored,1.9989199249840013,0.2316777
 f1_projectile-s000__r5b_gravity_scale_L3,R5b,scored,0.3259849045197595,0.7371044584551816,ABSTAIN,INTERVAL_CROSSES_THRESHOLD,1,1,g_rel_error,1
 ```
 
-Every perceived magnitude is an estimate, and on these clips it shows. On the gravity clip R5b
-reads 0.33 +/- 0.74: the interval contains tau, so it abstains instead of claiming the fault.
-R4_missing reads 0 s on every clip and still abstains, because at 24 fps its sigma is 0.059 s and
-0 + 2 x 0.059 is above tau, two frames (0.083 s). R5a fails on all four clips, the two clean ones
-included, with magnitudes from 1.5 to 2.0, and the clean projectile also fails R4_jump (11.1) and
-R5b (0.88 +/- 0.17). These are false alarms. For R4_jump and R5b the thresholds are the
-provisional hand-set values and an error profile measured on four clips is a rough one; R5b
-also falls short of the calibration clause on perceived states, so a fitted tau need not clear
-its alarm. The perceived states also differ from the scenes: three objects on the projectile
-clips, which have two balls, and neither the impacts with the ground that R3a judges nor the
-collision of the collision clips. Step 4 fits the thresholds and the sigma correction on the
-calibration split.
+Every perceived magnitude is an estimate, and on these clips that is easy to see. On the gravity
+clip R5b reads 0.33 +/- 0.74. The interval contains tau, so it abstains instead of claiming the
+fault. R4_missing reads 0 s on every clip and still abstains, because at 24 fps its sigma is
+0.059 s and 0 + 2 x 0.059 is above tau, two frames (0.083 s). R5a fails on all four clips (the two
+clean ones included) with magnitudes from 1.5 to 2.0, and the clean projectile also fails R4_jump
+(11.1) and R5b (0.88 +/- 0.17). All of these are false alarms. For R4_jump and R5b the thresholds
+are the provisional hand-set values, and an error profile measured on four clips is only a rough
+one. R5b also falls short of the calibration clause on perceived states, so a fitted tau need not
+clear its alarm. The perceived states also differ from the scenes. They have three objects on the
+projectile clips (which have two balls), and they have neither the impacts with the ground that
+R3a judges nor the collision of the collision clips. Step 4 fits the thresholds and the sigma
+correction on the calibration split.
 
-R5a's alarms have a cause that no threshold fixes, and on perceived states R5a does not meet the
-calibration clause (it is not among the checks counted as met). Its ratio is at most 2, and
-perceived depth drives it there. The perceived depth of a small object tends to move against its
-true depth: on the perceived states of the calibration split (the `precise` chain), the acceleration
-fitted along the line of sight has the wrong sign in 87% of the 858 long flights, and two windows of
-one flight can point opposite ways; a window can also span an impact the perceived contacts missed.
-On those states the ratio is above 0.15 on all 74 clean clips with an R5a result, against none of
-the 55 with ground truth, and its per-clip maximum has a median of 1.87 on the clean clips and 1.90
-on the clips with a fault injected for R5a. The first `precise` variant, `whitened`, scored R5a
-with a Wald contrast of the two accelerations weighted by their propagated sigma
-(`accel_wald_chi2_3`, tau 11.34), which has no such bound but reads the same perceived depth: its
-stratified AUROC on the calibration split is 0.51 [0.41, 0.61], so it does not meet the clause
-either, and under `fast` with `--set check_variants.R5a=whitened`,
+No threshold can fix R5a's alarms, and on perceived states R5a does not meet the calibration
+clause (it is not among the checks counted as met). Its ratio is at most 2, and perceived depth
+pushes it up to that bound. The perceived depth of a small object tends to move against its true
+depth. For example, on the perceived states of the calibration split (the `precise` chain), the
+acceleration fitted along the line of sight has the wrong sign in 87% of the 858 long flights, and
+two windows of one flight can point opposite ways. A window can also span an impact that the
+perceived contacts missed. On those states the ratio is above 0.15 on all 74 clean clips with an
+R5a result, against none of the 55 with ground truth, and its per-clip maximum has a median of 1.87
+on the clean clips and 1.90 on the clips with a fault injected for R5a. The first `precise`
+variant, `whitened`, scored R5a with a Wald contrast of the two accelerations weighted by their
+propagated sigma (`accel_wald_chi2_3`, tau 11.34). This contrast has no such bound, but it reads
+the same perceived depth. Its stratified AUROC on the calibration split is 0.51 [0.41, 0.61], so it
+does not meet the clause either. Under `fast` with `--set check_variants.R5a=whitened`,
 `--set verification.thresholds.R5a=11.34` and
-`--set verification.threshold_units.R5a=accel_wald_chi2_3` it does not clear these clips: with
-this four-clip error profile the clean projectile still fails, at W = 167 +/- 26, and the clean
-collision passes. `precise`, the profile the reported results use, now scores R5a without the
-perceived depth: `image_gravity` fits the projective free-fall model to the image track of each
-flight piece, with the camera calibration and the gravity direction of the states, lets each
-piece tilt that direction by its own angle toward the image x axis (the tilt toward the camera,
-which an image track does not fix, is shared by all pieces of the clip), and reports the
-standardized contrast |dphi| / sigma between the two directions of a window pair (`tilt_z`, sigma
-1 by construction). A noisy candidate of a clean clip then reads small rather than large, which
-is what the conformal tau over the clean clips' maxima needs. The provisional tau, 2.576, is the
-two-sided 1 % quantile of a standard normal fixed a priori; with k_sigma 2 the rule fails above
-4.576, passes at or below 0.576 and abstains between, and since the statistic is the maximum over
-an object's window pairs this is not a 1 % false-alarm rate: only the calibrated tau sets one.
-The chord between the two directions, 2 sin(|dphi| / 2), is `accel_rel_diff` exactly for two
-accelerations of equal norm and goes to the details as the estimate of the injected perturbation.
-A change of |g| alone does not move it, by construction, so `r5b_gravity_scale` is outside its
-reach; `r5a_object_gravity`, which turns the direction of one ball's gravity for its whole first
-flight, and `r5a_gravity_switch`, which turns it for every ball in flight from one instant on,
-are within it. A turn of gravity toward or away from the camera is not a tilt the model
-contrasts: it reaches the image through perspective alone, as an apparent tilt about a quarter
-of the turn in the test scene or as rows after the turn that no piece fits, and both synthetic
-perturbations tilt gravity in the image plane (`image_plane_tilt` in
+`--set verification.threshold_units.R5a=accel_wald_chi2_3` it does not clear these clips either.
+With this four-clip error profile the clean projectile still fails (W = 167 +/- 26) and the clean
+collision passes. `precise` (the profile of the reported results) now scores R5a without the
+perceived depth. Its variant `image_gravity` fits the projective free-fall model to the image
+track of each flight piece, with the camera calibration and the gravity direction of the states.
+It lets each piece tilt that direction by its own angle toward the image x axis (the tilt toward
+the camera, which an image track does not fix, is shared by all pieces of the clip), and it
+reports the standardized contrast |dphi| / sigma between the two directions of a window pair
+(`tilt_z`, sigma 1 by construction). So a noisy candidate of a clean clip reads small rather than
+large, which is what the conformal tau over the clean clips' maxima needs. The provisional tau,
+2.576, is the two-sided 1 % quantile of a standard normal, fixed a priori. With k_sigma 2 the rule
+fails above 4.576, passes at or below 0.576 and abstains in between. Since the statistic is the
+maximum over an object's window pairs, this is not a 1 % false-alarm rate (only the calibrated tau
+sets one). The chord between the two directions, 2 sin(|dphi| / 2), is exactly `accel_rel_diff`
+for two accelerations of equal norm, and it goes to the details as the estimate of the injected
+perturbation. By construction, a change of |g| alone does not move it, so `r5b_gravity_scale` is
+outside its reach. `r5a_object_gravity` (which turns the direction of one ball's gravity for its
+whole first flight) and `r5a_gravity_switch` (which turns it for every ball in flight from one
+instant on) are within its reach. A turn of gravity toward or away from the camera is not a tilt
+that the model contrasts, because it reaches the image only through perspective (as an apparent
+tilt of about a quarter of the turn in the test scene, or as rows after the turn that no piece
+fits). Both synthetic perturbations tilt gravity in the image plane (`image_plane_tilt` in
 `src/physverify/synth/perturbations/_state_edit.py`), so the power measured on them is an upper
-bound for turns of arbitrary direction. Perceived inputs carry no contact records, so the
-variant finds the cuts of a track itself: a kink F test places them, a switch model (one trajectory
-whose gravity direction turns at a free instant, velocity continuous) tells a continuous turn from a
+bound for turns of arbitrary direction. Perceived inputs carry no contact records, so the variant
+finds the cuts of a track itself: a kink F test places them, a switch model (one trajectory whose
+gravity direction turns at a free instant, velocity continuous) tells a continuous turn from a
 contact, a contact sets one row aside on each side as the declared contacts do, rows at a flight's
 end that no piece fits are a stub, and a piece whose ballistic fit does not beat the gravity-free
-projective line is dropped. The check reports why each piece was dropped and how many rows were set
-aside.
+projective line is dropped. The check reports why each piece was dropped and how many rows were
+set aside.
 
 ### 3. Score a real video
 
 The demo runs one video through perception and the checks. Physics-IQ and PISA are the real
-datasets of the diagnosis (`[diagnosis.real]`), not sealed sets; `download fetch` gets the `local`
-subset of one:
+datasets of the diagnosis (`[diagnosis.real]`), and they are not sealed sets. `download fetch` gets
+the `local` subset of one of them:
 
 ```sh
 uv run --no-sync physverify download fetch pisa_real
@@ -485,10 +462,10 @@ adhoc-7f692459__k00 (video-fa91f3d406d1): S = 0.0703 +/- 0.00859, coverage 0.14,
   .../data/demo/adhoc-7f692459__video-fa91f3d406d1
 ```
 
-Clip 0265 is 250 frames stored at 30 fps, 1080x1080 (the demo reads the stored rate; PISA's capture
-rate is estimated at 120 fps, `real_fps` in `configs/datasets/pisa_real.toml`); the prompt is its
-caption in `clip_info.json` and `--query` names the object to detect. The demo copies the video
-under `data/raw/local_video/` and writes `report.md`, `report.json` and `overlay.mp4` to the
+Clip 0265 has 250 frames stored at 30 fps, 1080x1080 (the demo reads the stored rate, while PISA's
+capture rate is estimated at 120 fps, `real_fps` in `configs/datasets/pisa_real.toml`). The prompt
+is its caption in `clip_info.json`, and `--query` names the object to detect. The demo copies the
+video under `data/raw/local_video/` and writes `report.md`, `report.json` and `overlay.mp4` to the
 directory it prints:
 
 ```text
@@ -515,25 +492,25 @@ Each row reads as in step 2: the verdict, the decisive subject's magnitude and s
 reasons of every subject that abstained (so a FAIL can list one) and the frames of the decisive
 result. S summarizes the decided checks. Without a usable calibration it is the provisional rule,
 s_j = 1 / (1 + m/tau) per decided check and their geometric mean, which is not a calibrated
-probability, and the report and the overlay say so. The rule reads seven checks: its label leaves
-out R4_jump and R5b, time-dependent checks that `[finetune] exclude_time_dependent` drops
-(`configs/verifier/check_scope.toml` lists them), and only R5a is decided, hence coverage 0.14,
-so S rests on R5a alone. The video is real footage, so its FAILs are false alarms. R5a reads 1.98
-here, near its bound of 2, like the clean projectile of step 2 (2.00), so this S says nothing
-about the video; with the `whitened` R5a selected as in step 2, R5a abstains (W = 11.5 +/- 7.9
-against 11.34) and so does S (`no_decided_check`). The overlay draws S and the rule in a top bar
+probability, and the report and the overlay say so. The rule reads seven checks. Its label leaves
+out R4_jump and R5b, which are time-dependent checks that `[finetune] exclude_time_dependent` drops
+(`configs/verifier/check_scope.toml` lists them). Only R5a is decided, hence coverage 0.14, so S
+rests on R5a alone. The video is real footage, so its FAILs are false alarms. R5a reads 1.98 here,
+near its bound of 2 (like the clean projectile of step 2, at 2.00), so this S says nothing about
+the video. With the `whitened` R5a selected as in step 2, R5a abstains (W = 11.5 +/- 7.9 against
+11.34) and so does S (`no_decided_check`). The overlay draws S and the rule in a top bar
 and one badge per check: green for PASS, red for FAIL (bright inside the frames of the failing
 result, dim outside), grey for an abstention and dark grey for no event.
 
 The first run took 783 s, about 600 s of it in tracking, which peaked at about 8.3 GiB of memory
-(more than the laptop above has); with the perception cached, a run takes about 90 s. Run the demo
-after step 2: without the error profile most sigmas are unknown, no check the rule reads is decided,
-and it prints `S = abstained (no_decided_check)`. Its per-check scores are kept under
-`data/finetune/demo_adhoc/scores/video-<id>/` and reused for the same video and thresholds even when
-the error profile has changed since; move that directory aside to score again. A 4K Physics-IQ
-center-view clip from `download fetch physics_iq` (80 frames at 16 fps, 3840x2160) gets its report
-but no overlay: decoding it at full size for the overlay needs 1.99 GB, more than
-`runtime.max_frame_bytes` (1.50 GB), and the command exits 2.
+(more than the laptop above has). With the perception cached, a run takes about 90 s. Run the demo
+after step 2, because without the error profile most sigmas are unknown, no check the rule reads is
+decided, and it prints `S = abstained (no_decided_check)`. Its per-check scores are kept under
+`data/finetune/demo_adhoc/scores/video-<id>/` and reused for the same video and thresholds, even
+when the error profile has changed since then. To score again, move that directory aside. A 4K
+Physics-IQ center-view clip from `download fetch physics_iq` (80 frames at 16 fps, 3840x2160) gets
+its report but no overlay, because decoding it at full size for the overlay needs 1.99 GB (more
+than `runtime.max_frame_bytes`, 1.50 GB), and the command exits 2.
 
 ### 4. Calibration, sealed sets and the final test
 
@@ -560,11 +537,11 @@ error: calibration.json#oracle/fast@<run id>: the aggregate threshold s* is insu
 ```
 
 `calibrate fit` fits, per input level, each check's tau on the clean calibration scenes, its
-false-positive rate and weight, and for perceived states the bias and sigma correction;
-`calibrate show` prints the artifact and `calibrate publish` writes the thresholds `verify` reads.
+false-positive rate and weight, and for perceived states the bias and sigma correction.
+`calibrate show` prints the artifact, and `calibrate publish` writes the thresholds `verify` reads.
 Two clean scenes are too few, so every check here is `insufficient` (or `no_negatives`, without a
 clean event) and `publish` exits 2. Without `--clips`, `fit` reads every calibration clip of
-`calibration.subset` (`local` under `fast`, `full` otherwise); on the H200
+`calibration.subset` (`local` under `fast`, `full` otherwise). On the H200,
 `scripts/h200/run_perception_iteration.sh` runs the whole chain. A command computes on a set of
 `configs/verifier/sealed.toml` only when `PHYSVERIFY_UNSEAL` names it and `src/` and `configs/` are
 clean, and it logs the look in the ledger before computing anything. The final test is one command
@@ -572,7 +549,7 @@ on the H200, from a clean checkout at the frozen commit:
 `bash scripts/h200/final_run.sh [FROM [TO]]` runs stages 0 to 10, from the preflight to
 `final_table.{md,json}` and then to the comparison with a VLM judge (`comparison_table.{md,json}`),
 with the variables its header lists (`PV_DEVICE` defaults to `cuda`; `PHYSVERIFY_FINAL_DRYRUN=1`
-rehearses it on development data). It spends the sealed looks, so it is not run here; see [the H200
+rehearses it on development data). It spends the sealed looks, so it is not run here. See [the H200
 README](scripts/h200/README.md) (Sealed sets; Freeze and final looks).
 
 ## Development

@@ -2,7 +2,7 @@
 
 Order: ``gate-autoeval``, ``judge --split dev``, ``freeze``, ``generate``, ``score``,
 ``judge --split eval``, ``compare``. Every step resumes. The GPU subcommands exit 2 without
-``--device cuda`` and a CUDA device, before they write anything; ``score``, ``rescore``,
+``--device cuda`` and a CUDA device, before they write anything. ``score``, ``rescore``,
 ``judge --split eval`` and ``compare`` refuse when the pre-registered state changed.
 """
 

@@ -1,4 +1,4 @@
-"""The one focal-sigma <-> field-of-view-sigma conversion (d ln f / d fov)."""
+"""The shared focal-sigma <-> field-of-view-sigma conversion (d ln f / d fov)."""
 
 from __future__ import annotations
 

@@ -105,8 +105,8 @@ def raw_collisions(scene_id: str, events: Sequence[Mapping[str, Any]]) -> RawCol
 def state_table(
     spec: SceneSpec, tracks: Sequence[Mapping[str, Sequence[Sequence[float]]]]
 ) -> ObjectStateTable:
-    """Native frames of the simulated tracks as a WORLD table with exact (zero-sigma) values;
-    acceleration is left to the host (central differences at export)."""
+    """Native frames of the simulated tracks as a WORLD table with exact (zero-sigma) values.
+    Acceleration is left to the host (central differences at export)."""
     rows = native_entries(spec.settle_frames, spec.n_frames)
     n_t, n_obj = spec.n_frames, len(spec.objects)
     arrays: dict[str, Any] = {

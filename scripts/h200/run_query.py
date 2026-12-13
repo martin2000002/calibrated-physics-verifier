@@ -39,8 +39,8 @@ PRIMARY_HEADING = "## H1 primary"
 
 
 def evaluation_lines(path: Path, allowed: Sequence[Mapping[str, int]]) -> list[str]:
-    """The real sets and the primary-view section of ``path``; refused without the primary view or
-    with a real set rule 1.5 does not allow."""
+    """The real sets and the primary-view section of ``path``. A file without the primary view, or
+    with a real set that rule 1.5 does not allow, is refused."""
     data = read_json(path)
     sizes = {ref["name"]: ref["n_clips"] for ref in data.get("real_sets", [])}
     if sizes not in [dict(a) for a in allowed]:
@@ -64,7 +64,7 @@ def primary_section(markdown: Path) -> list[str]:
 
 
 def query_settings(overrides: Sequence[str], profile: str = PROFILE) -> Settings:
-    """The checkout's settings; the profile also fixes the synthetic dataset version."""
+    """The checkout's settings. The profile also fixes the synthetic dataset version."""
     return checkout_settings(REPO_ROOT / "configs", overrides, profile)
 
 

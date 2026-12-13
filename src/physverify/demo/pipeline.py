@@ -1,10 +1,10 @@
 """End-to-end demo: prompt -> video (generated or given) -> extraction -> checks -> S -> report.
 
-Every dependency (campaign store, generator, scoring stack, scorer) is injected; this module never
-builds them. The per-check summaries and raw results are rule-independent and kept on disk, so the
-clip score is always recomputed with the active scorer instead of trusting a stored stamp. Stored
-reports can also be redrawn as they are, without any scorer: the overlays, the side by sides of
-each prompt with a base and one fine-tuned report, and the scenes index.
+Every dependency (campaign store, generator, scoring stack, scorer) is injected, and this module
+never builds them. The per-check summaries and raw results are rule-independent and kept on disk,
+so the clip score is always recomputed with the active scorer instead of trusting a stored stamp.
+Stored reports can also be redrawn as they are, without any scorer: the overlays, the side by
+sides of each prompt with a base and one fine-tuned report, and the scenes index.
 """
 
 from __future__ import annotations
@@ -118,7 +118,7 @@ def import_video(
     store: CampaignStore, prompt: PromptRecord, video: Path, commit: str
 ) -> CandidateRecord:
     """Copies ``video`` into the campaign's ``local_video`` subset as candidate k = 0; a stored
-    copy with other content (a model-tag prefix collision) is refused, never overwritten."""
+    copy with other content (a model-tag prefix collision) is refused and never overwritten."""
     if not video.is_file():
         raise UsageError(f"video {video} does not exist")
     tag, digest = video_tag(video)

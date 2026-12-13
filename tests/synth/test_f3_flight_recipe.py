@@ -27,7 +27,7 @@ FLIGHT_RECIPE = {"collision_height_range": (0.80, 1.05)}
 OLD_HEIGHTS = (0.35, 0.6)
 INDICES = range(12)
 TRUTH = {Stage.CONTACTS.value: GROUND_TRUTH, Stage.LIFT.value: GROUND_TRUTH}
-# The recipe draws the same scene and only throws the balls harder: same start, higher meeting.
+# The recipe draws the same scene and only throws the balls harder (same start, higher meeting).
 SHARED_FIELDS = ("object_id", "extents", "mass", "friction", "restitution", "color")
 
 

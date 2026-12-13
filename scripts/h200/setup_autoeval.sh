@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# VideoPhy-2 AutoEval in its own environment; idempotent, needs no GPU.
-# Pins come from [h3.autoeval] in configs/studies/generator_comparison.toml; relative paths are
+# VideoPhy-2 AutoEval in its own environment. The setup is idempotent and needs no GPU.
+# Pins come from [h3.autoeval] in configs/studies/generator_comparison.toml. Relative paths are
 # under PHYSVERIFY__H3__AUTOEVAL__ROOT (default $PHYSVERIFY_H200_ROOT). Steps: a Python 3.10 venv,
 # the upstream clone checked out at code_commit, autoeval_requirements.txt, the model at
 # hf_revision, a sha256 manifest of the model files and `uv pip freeze` into freeze_file.
@@ -25,7 +25,7 @@ under_root() {
     [[ "$1" == /* ]] && printf '%s\n' "$1" || printf '%s\n' "$AUTOEVAL_ROOT/$1"
 }
 
-# Read before resolving: a failing substitution nested in another one does not stop the script.
+# Read before resolving, since a failing substitution nested in another does not stop the script.
 VENV="$(autoeval_value venv)"
 CLONE="$(autoeval_value repo_dir)"
 CKPT="$(autoeval_value checkpoint_dir)"

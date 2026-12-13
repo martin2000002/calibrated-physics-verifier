@@ -55,8 +55,8 @@ class CalibrationSettings(FrozenModel):
     sigma_pair_filter: PairFilter
     """Per-check sigma factor k_c over every usable pair ("all", the estimator of the fits made
     before October 20, 2026) or only over the pairs with a nonzero magnitude on some side
-    ("nonzero"); the bias b_c always uses every usable pair. Required: a config without it must not
-    fall back silently to either estimator."""
+    ("nonzero"). The bias b_c always uses every usable pair. It is required because a config
+    without it must not fall back silently to either estimator."""
     platt_l2: float = Field(default=0.01, ge=0)
     ld_max_extrapolation: float = Field(default=1.0, ge=0)
     real_datasets: tuple[str, ...] = ("physics_iq", "pisa_real")

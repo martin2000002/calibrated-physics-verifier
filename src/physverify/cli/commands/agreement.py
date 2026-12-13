@@ -1,6 +1,6 @@
 """``physverify agreement``: the verifier against the reference VLM on VideoPhy human labels.
 
-``fetch`` is heavy; ``subset``, ``freeze`` and ``compare`` read files only."""
+``fetch`` is heavy, while ``subset``, ``freeze`` and ``compare`` only read files."""
 
 from __future__ import annotations
 

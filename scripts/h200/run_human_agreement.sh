@@ -18,14 +18,14 @@
 #       compares nor lists anything in the ledger, and it does not spend the test
 #
 # The runs of every phase go to its bookkeeping directory ($OUT/runs, $OUT/prefetch/runs,
-# $OUT/prefetch-test/runs), never to the derived DATA/runs; all phases share CACHE_DIR, so dev and
+# $OUT/prefetch-test/runs) and not to the derived DATA/runs. All phases share CACHE_DIR, so dev and
 # test find what the prefetch phases extracted. A runs or cache directory under DATA stops at
 # startup, before anything is written.
 #
 # Every call is --profile precise --device $PHYSVERIFY_AGREEMENT_DEVICE through
-# $PHYSVERIFY_AGREEMENT_PYTHON: no uv, no setup_cuda.sh. cpu (the default, whose keys the VideoPhy
-# cache holds) hides the GPUs; cuda needs one GPU of 0-3 in CUDA_VISIBLE_DEVICES.
-# Extract and verify exit 1 when some clips fail; compare counts those clips, so that is not fatal.
+# $PHYSVERIFY_AGREEMENT_PYTHON, without uv or setup_cuda.sh. cpu (the default, whose keys the
+# VideoPhy cache holds) hides the GPUs; cuda needs one GPU of 0-3 in CUDA_VISIBLE_DEVICES.
+# Extract and verify exit 1 when some clips fail. That is not fatal, because compare counts them.
 # The `pre` steps verify one cached clip and stop when its checks carry an error (an uncached heavy
 # stage), so a wrong cache stops before hours of recomputation; it then prints the prefetch (dev)
 # or prefetch-test (test) command with this run's PHYSVERIFY_AGREEMENT_* variables.
@@ -54,7 +54,7 @@
 # test runs once: it refuses, with no physverify call, when state.env records TEST_COMPARED, the
 # comparison log has an entry, or so does any log listed in $H200_ROOT/h2-test-ledger.txt (each
 # test phase lists its log there before compare, so moving PHYSVERIFY_AGREEMENT_DIR and
-# PHYSVERIFY_AGREEMENT_DATA does not hide a spent test). No variable skips this; dev refuses on the
+# PHYSVERIFY_AGREEMENT_DATA does not hide a spent test). No variable skips this. dev refuses on the
 # same evidence. It requires the freeze step's last exit 0 and every value dev recorded unchanged.
 # A pre-registration with a calibration gate (the stratum was not usable) makes the human-agreement
 # study "not evaluable with the calibrated rule" whether or not test runs; test then needs
@@ -133,7 +133,7 @@ export PHYSVERIFY__PATHS__CALIBRATION_DIR="${PHYSVERIFY_AGREEMENT_CALIBRATION_DI
 export PHYSVERIFY__PATHS__WEIGHTS_DIR="$H200_ROOT/Repo/data/weights"
 export PHYSVERIFY__PATHS__VENDOR_DIR="$H200_ROOT/Repo/data/vendor"
 export PHYSVERIFY__PATHS__HF_HOME="$H200_ROOT/.cache/huggingface"
-# The calibration chain's lock: no heavy step here runs while a calibration chain step does.
+# The calibration chain's lock, so no heavy step here runs while a calibration chain step does.
 export PHYSVERIFY__RUNTIME__HEAVY_LOCK="$H200_ROOT/kubric.lock"
 # No step runs without the sealed exclusion record.
 export PHYSVERIFY__CHECK_SCOPE__REQUIRE_DECISION_RECORD=true
@@ -228,8 +228,8 @@ artifacts_unchanged() {
 # Neither the comparison log of the configured pre-registration nor any counted log in the
 # ledger holds an entry. A ledger line is a log path (a run frozen by its calibration chain) or
 # "freeze:<sha256>\t<log>" (a run frozen by run_freeze.sh). A chain-frozen run counts every line;
-# a freeze-frozen run counts only the freeze lines, so the test is spent once per mode: the
-# chain-frozen verifier and the freeze-frozen one are different verifiers.
+# a freeze-frozen run counts only the freeze lines. So the test is spent once per mode, because
+# the chain-frozen verifier and the freeze-frozen one are different verifiers.
 untested() {
     local n line log
     n="$(h200_py agreement_query.py tested)" || die "cannot read the test-comparison log"
@@ -321,7 +321,7 @@ preflight() {
     [[ "$2" == "$DEV_SUBSET" ]] || prefetch=prefetch-test
     local hint=$'\n'"Cache $2 first (fetch and extract only, runs under $OUT/$prefetch/runs):"
     hint+=$'\n'"  $(prefetch_command "$prefetch")"
-    # verify exits 0 on an uncached clip: its rows abstain with the error in checks.jsonl.
+    # verify exits 0 on an uncached clip (its rows abstain with the error in checks.jsonl).
     errors="$(query run-errors "$run" 2>&1)" \
         || stop "preflight: $3 failed or is not cached for --device $PV_DEVICE:"$'\n'"$errors$hint"
     note "preflight: $2 $3 cached, run $run"

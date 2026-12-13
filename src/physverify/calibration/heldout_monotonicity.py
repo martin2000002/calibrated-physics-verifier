@@ -3,10 +3,10 @@
 Per check, over the rows with ``split != calib``: the pooled monotonicity tau_b of the
 bias-corrected deltas, the informedness J of the verdicts of the frozen tau and sigma correction
 and, where the held-out scenes carry families, the stratified block of the dev score on the same
-flags and corrected magnitudes. Nothing is refitted and there are no folds; ``settings`` must be
+flags and corrected magnitudes. Nothing is refitted and there are no folds. ``settings`` must be
 the artifact's (``fit_settings``), so the bootstrap, seed and interval level are the fit's and no
 parameter comes from elsewhere. A check meets it under the dev score's clause
-(``calibration.clause``). Pure, no I/O."""
+(``calibration.clause``). Pure (no I/O)."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def heldout_h1(
     settings: CalibrationSettings,
     family_of: FamilyOf,
 ) -> tuple[HeldoutMonotonicityCheck, ...]:
-    """Checks without a held-out row are left out: only calib rows give ``()``. ``family_of``
+    """Checks without a held-out row are left out, so only calib rows give ``()``. ``family_of``
     names the family of a scene (None: none), as for the dev score."""
     held = [r for r in rows if r.split is not Split.CALIB]
     families = family_map((r.scene_id for r in held), family_of)

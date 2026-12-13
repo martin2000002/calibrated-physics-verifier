@@ -1,7 +1,7 @@
 """Records of the preference cycle: frozen pydantic models, one JSON line each.
 
-A score lies in [0, 1], higher is more consistent; an abstention is ``score = None``, never 0 or 1.
-NaN is never stored: an unknown sigma is ``None``.
+A score lies in [0, 1] and higher is more consistent. An abstention is ``score = None``, not 0
+or 1. NaN is never stored, so an unknown sigma is ``None``.
 """
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 """Calibrated verdicts, violation probabilities and the clip score.
 
-What abstention, the human-agreement study and preference fine-tuning import. The verdict rule is
+Abstention, the human-agreement study and preference fine-tuning import it. The verdict rule is
 ``ThresholdRule.judge`` (no copy of k sigma); p_c is an estimate conditional on the calib design
 and S inherits that label."""
 
@@ -22,7 +22,7 @@ from physverify.verification.thresholding import ThresholdParams, ThresholdRule
 NO_DECIDED = "no_decided_check"
 NO_INFORMATIVE = "no_informative_check"
 NO_WEIGHTED = "no_weighted_check"
-"""Every decided check has weight 0: no vote, so the clip abstains instead of scoring S = 1."""
+"""Every decided check has weight 0, so nothing votes and the clip abstains instead of S = 1."""
 P_MAX = 1.0 - 1e-12
 
 

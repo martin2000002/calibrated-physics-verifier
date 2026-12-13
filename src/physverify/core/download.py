@@ -61,13 +61,13 @@ class HttpClient(Protocol):
 
 
 def ascii_url(url: str) -> str:
-    """Percent-encodes the non-ASCII characters of ``url`` (dataset file names carry ``’``);
-    reserved characters and existing escapes are kept."""
+    """Percent-encodes the non-ASCII characters of ``url`` (dataset file names carry ``’``).
+    Reserved characters and existing escapes are kept."""
     return urllib.parse.quote(url, safe=":/?#[]@!$&'()*+,;=%~")
 
 
 class UrllibClient:
-    """Standard-library client with a timeout; retries are the caller's (``retrying``)."""
+    """Standard-library client with a timeout. Retries are left to the caller (``retrying``)."""
 
     def __init__(self, timeout_s: float = TIMEOUT_S) -> None:
         self._timeout_s = timeout_s

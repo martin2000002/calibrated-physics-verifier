@@ -535,7 +535,7 @@ def stamp_raw_run(folder: Path, config_dir: Path, environ: Mapping[str, str]) ->
 
 
 def _canonical_npz(data: bytes) -> str:
-    """An npz is a zip whose entry times change on every write; compare the entries only."""
+    """An npz is a zip whose entry times change on every write, so only the entries are compared."""
     lines = []
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         for info in sorted(archive.infolist(), key=lambda i: i.filename):

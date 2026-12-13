@@ -18,7 +18,7 @@ THREAD_LIMITS = (
     "NUMEXPR_NUM_THREADS",
 )
 APM_INJECTION = "DD_INSTRUMENT_SERVICE_WITH_APM"
-# A guard against a hung child, not a speed check: a loaded H200 stretches one call to minutes.
+# Only a guard against a hung child, because a loaded H200 stretches one call to minutes.
 CALL_TIMEOUT_S = 600
 
 

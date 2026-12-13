@@ -1,9 +1,9 @@
 """Margins from the published AutoEval scores, derived before the freeze.
 
 margin = trunc2((max - min) / 2) of the per-generator mean of one AutoEval column, over the
-generators with at least ``min_n`` videos: giving up less than half of the spread between the
-worst and the best modern generator, as AutoEval itself sees them. The table is untrusted data:
-read with the csv module, every non-numeric cell is skipped.
+generators with at least ``min_n`` videos. It gives up less than half of the spread between the
+worst and the best modern generator, as AutoEval itself sees them. The table is untrusted data,
+so it is read with the csv module and every non-numeric cell is skipped.
 """
 
 from __future__ import annotations

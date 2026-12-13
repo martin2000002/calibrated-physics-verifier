@@ -132,8 +132,8 @@ class BudgetRequest:
 
 
 def budget_report(settings: Settings, request: BudgetRequest) -> list[str]:
-    """The budget lines of a valid timing run with ``dpo_step``; the pair yield is the measured
-    one of ``report.json`` unless given."""
+    """The budget lines of a valid timing run with ``dpo_step``. The pair yield is the measured
+    one of ``report.json`` unless it is given."""
     cfg = load_finetune(settings)
     timing = load_timing(settings)
     directory = timing_directory(request.timing_run)

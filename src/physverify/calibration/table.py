@@ -94,7 +94,7 @@ def role_of(
 
 
 def _injected(record: PerturbationRecord) -> bool:
-    """R2 (``injected_parameter``) with an overhang <= 0 is still supported: not a violation."""
+    """R2 (``injected_parameter``) with an overhang <= 0 is still supported (not a violation)."""
     return record.magnitude_kind is not MagnitudeKind.INJECTED_PARAMETER or record.magnitude > 0.0
 
 
@@ -106,8 +106,8 @@ def build_rows(
     *,
     split: Split | None = None,
 ) -> tuple[CalibrationRow, ...]:
-    """Rows of ``report``; with ``split`` every clip must belong to it (calib and eval never mix:
-    error, not warning)."""
+    """Rows of ``report``. With ``split`` every clip must belong to it (calib and eval never mix,
+    and a mix is an error, not a warning)."""
     clips = {clip.clip_id: clip for clip in report.clips}
     if split is not None:
         _require_split(clips.values(), split)
@@ -167,7 +167,7 @@ def unique_row_step(rows: Sequence[CalibrationRow]) -> int:
 
 
 def require_one_unit(rows: Sequence[CalibrationRow], unit: str | None = None) -> None:
-    """Rows ranked or judged together are in one magnitude unit (``unit`` when given): rows of
+    """Rows ranked or judged together are in one magnitude unit (``unit`` when given), so rows of
     another implementation of the check (a variant, a host run spliced in) never mix."""
     if rows:
         require_units(f"{rows[0].check_id} rows", [row.unit for row in rows], unit)

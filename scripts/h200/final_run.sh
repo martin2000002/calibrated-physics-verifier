@@ -33,8 +33,8 @@
 # Kubric sets (dataset kubric_fresh, subset eval; a version other than the configured one goes as
 # --set, which the sealing guard keeps sealed): v3-test is counted; v3-test-r3b and v2-dev-b5 are
 # sealed too, read the same way and reported as supplementary, R3B_VERSION (v3-test-r3b) as the
-# table's R3b extension. No version of either list may be a declared development set (its look
-# would be exempt): the preflight stops on one. Real sets: physics_iq_views and objectron_static,
+# table's R3b extension. No version of either list may be a declared development set (its look would
+# be exempt), and the preflight stops on one. Real sets: physics_iq_views and objectron_static,
 # through --real-dataset on the calib clips.
 #
 # The second run (PHYSVERIFY_FINAL_RUN=v4): v4-test counted; v4-test-r3b-v2, rendered with the
@@ -259,7 +259,7 @@ mkdir -p "$LOGS"
 touch "$NOTES" "$STEPS"
 [[ ! -f "$STATE" ]] || source "$STATE"
 [[ "${RUN_COMMIT:-$HEAD_COMMIT}" == "$HEAD_COMMIT" ]] || die "$STATE is of commit $RUN_COMMIT"
-# Heavy-stage cache keys hold the device: a resume on another device finds no input, silently.
+# Heavy-stage cache keys hold the device, so a resume on another device silently finds no input.
 [[ "${RUN_DEVICE:-$PV_DEVICE}" == "$PV_DEVICE" ]] || die "$STATE is of device $RUN_DEVICE"
 declare -A STEP_SAVES=([5]="KUBRIC_EVAL REAL_EVAL" [6]="ATTRIBUTION" [7]="AGREEMENT_ITEMS")
 [[ "$AGREEMENT" == 1 ]] || unset 'STEP_SAVES[7]'
@@ -275,8 +275,8 @@ save_file() {
     save "$1" "$2"
 }
 
-# save_evaluation KEY PATH: save_file, then report (never stop: the look is spent) any active
-# check of PATH left without input; stage extract already refused a failed clip before the look.
+# save_evaluation KEY PATH: save_file, then report (but never stop, as the look is spent) any active
+# check of PATH left without input. Stage extract already refused a failed clip before the look.
 save_evaluation() {
     save_file "$1" "$2"
     call 1 -- final-table inputs --evaluation "$2" --preflight "$F/table/preflight.json"
@@ -376,8 +376,8 @@ PY
     note "preflight passed (plans, synth diff, ledger, development sets)"
 }
 
-# second_run_config: the v4 run's frozen configuration, every problem printed before it stops; the
-# counted version is the real run's, a rehearsal's commit being the same.
+# second_run_config: the v4 run's frozen configuration, every problem printed before it stops. The
+# counted version is the real run's, since a rehearsal's commit is the same.
 second_run_config() {
     local name pins=()
     for name in "${REAL[@]}"; do pins+=("$name=${CONTENT_PIN[$name]:-}"); done
@@ -416,8 +416,8 @@ iterate() {
         run_logged 0 -- bash scripts/h200/run_perception_iteration.sh "$1" "$2"
 }
 
-# Two ranges: the iteration refuses a cuda range that crosses from its GPU steps to its cache-only
-# ones (_common.sh use_step_device).
+# Two ranges, because the iteration refuses a cuda range that crosses from its GPU steps to its
+# cache-only ones (_common.sh use_step_device).
 stage_calibrate() {
     iterate 1 3
     iterate 4 5
@@ -533,7 +533,7 @@ stage_agreement() {
 }
 
 # curve: the held-out selective-risk curve on the counted set and the real sets, a second look
-# under this run's freeze (the first was stage look): the sets go as options, never as --set,
+# under this run's freeze (the first was stage look). The sets go as options and not as --set,
 # which would change the configuration and with it the frozen state.
 curve() {
     look "kubric_fresh,$REAL_UNSEAL" 0 kubric "$COUNTED" selective-risk curve \
@@ -559,7 +559,7 @@ stage_table() {
 }
 
 # vlm: AutoEval's score of every clip stage look read (the same clips, through the same options),
-# cached per clip under $VLM/scores; no score is printed and nothing reads one before stage 10.
+# cached per clip under $VLM/scores. No score is printed and nothing reads one before stage 10.
 stage_vlm() {
     local name score=(baselines score --judge autoeval)
     mkdir -p "$VLM/scores"

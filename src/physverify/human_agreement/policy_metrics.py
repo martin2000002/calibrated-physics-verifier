@@ -223,7 +223,7 @@ def h2_verdict(
     gate: str | None = None,
 ) -> PrimaryVerdict:
     """The human-agreement study's hypothesis holds when McNemar p < alpha with the verifier more
-    accurate AND the lower CI bound of kappa_verifier - kappa_vlm is above 0. Only the calibrated
+    accurate and the lower CI bound of kappa_verifier - kappa_vlm is above 0. Only the calibrated
     rule can support or reject it. ``post_hoc``: the pre-registration was replaced after a test
     comparison. ``gate``: the calibrated stratum was not usable and the provisional rule ran instead
     (not evaluable)."""

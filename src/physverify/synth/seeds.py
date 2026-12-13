@@ -45,6 +45,6 @@ def split_phase(seed: int, family: str) -> float:
 
 
 def is_calib(index: int, fraction: float, phase: float) -> bool:
-    """Scene ``index`` is calib when floor((i + 1) f + phase) - floor(i f + phase) == 1: any prefix
-    of scenes is split within one of ``fraction``, so smaller subsets nest in larger ones."""
+    """Scene ``index`` is calib when floor((i + 1) f + phase) - floor(i f + phase) == 1. Any prefix
+    of scenes is then split within one of ``fraction``, so smaller subsets nest in larger ones."""
     return math.floor((index + 1) * fraction + phase) - math.floor(index * fraction + phase) == 1

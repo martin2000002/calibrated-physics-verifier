@@ -32,8 +32,8 @@ def fetch_targets(
 
 
 def fetch_real(context: AppContext, dataset: str | None, subset: str | None, *, echo: Echo) -> None:
-    """Fetch ``dataset``, or every one of ``diagnosis.real.datasets``; those of
-    ``diagnosis.real.sealed_controls`` and ``diagnosis.real.by_name`` only when named."""
+    """Fetch ``dataset``, or every one of ``diagnosis.real.datasets``. The datasets of
+    ``diagnosis.real.sealed_controls`` and ``diagnosis.real.by_name`` are fetched only by name."""
     settings = context.settings
     real = diagnosis_settings(settings).real
     registry = registry_of(context, DATASETS)

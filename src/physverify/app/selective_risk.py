@@ -168,7 +168,7 @@ def _chain(context: AppContext, dataset: str) -> tuple[ChainRunner, DatasetSourc
 
 def _guard(context: AppContext, command: str, own: Population, *, real: bool, err: Echo) -> None:
     """The sealed-ledger guard over the clips of ``own`` that ``collect_synthetic`` (the eval
-    split with ``real``, else calib) and ``collect_real`` read; a dataset that does not resolve
+    split with ``real``, else calib) and ``collect_real`` read. A dataset that does not resolve
     is reported where it is read."""
     split = Split.EVAL if real else Split.CALIB
     wanted: list[tuple[str, str | None]] = [(own.dataset, own.subset)]

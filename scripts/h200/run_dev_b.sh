@@ -20,14 +20,14 @@
 #    6 hdri-evaluate   calibrate evaluate --artifact <iteration>/calibration.json --no-real
 #                      --score-all-clips: every clean clip scored with the iteration's fit
 #
-# The dev-score runs of A (the iteration) and of step 4 hold different clips, so they are set
-# side by side in the summary, not compared clip by clip (compare-devscore pairs clips).
+# The dev-score runs of A (the iteration) and of step 4 hold different clips, so the summary sets
+# them side by side instead of comparing them clip by clip (compare-devscore pairs clips).
 #
 # Steps 1, 2 and 5 may run a model (1 seeds a tracker with the truth; 2 and 5 compute the camera
 # and the stages a new cache lacks); 3, 4 and 6 only read the cache. As in the iteration
 # (_common.sh use_step_device), a cuda range of cache-only steps keeps the device and hides every
-# GPU, and a cuda range of both kinds is refused: run 1 2 and 5 under the GPU lock, 3 4 and 6
-# without it. A dry run runs no step and hides every GPU whatever the range.
+# GPU, and a cuda range of both kinds is refused. So run 1 2 and 5 under the GPU lock, and 3 4 and
+# 6 without it. A dry run runs no step and hides every GPU whatever the range.
 #
 # Startup (exit 2 before any step): the iteration directory completed steps 1-5 of
 # run_perception_iteration.sh and its calibration.json and error profile are the ones its state.env
@@ -234,7 +234,7 @@ check_set_doctor
 FRESH_PROFILE="$SET_PROFILE"
 
 if [[ "$DRY" == 1 ]]; then
-    # call: the arguments pv would pass, printed, never run.
+    # call: the arguments pv would pass, printed but not run.
     call() {
         shift 2
         local args=(--profile "$PV_PROFILE" --device "$PV_DEVICE" --set "runtime.threads=$THREADS")

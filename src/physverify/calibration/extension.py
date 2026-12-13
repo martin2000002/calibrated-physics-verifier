@@ -2,8 +2,8 @@
 for some checks.
 
 An extension scene keeps only the rows, results and sigma pairs of its checks, and its clips never
-enter the aggregate score; ``dev_score`` folds the base scenes exactly as without it. Every other
-check, the aggregate's population and the base partition are therefore those of the base calib.
+enter the aggregate score. ``dev_score`` folds the base scenes exactly as without it. So every
+other check, the aggregate's population and the base partition are those of the base calib.
 An exclusive store's checks are fitted on extension scenes alone (``LevelData.exclusive_checks``).
 """
 
@@ -61,7 +61,7 @@ class StorePart:
 class Extension:
     """The calib clips the extensions add to a base calib, and the scope they count in:
     ``subsets`` of the base dataset (``clips``, run on its source) and extension ``stores``;
-    ``superseded`` subsets are not read, an exclusive store fits their checks."""
+    ``superseded`` subsets are not read because an exclusive store fits their checks."""
 
     subsets: tuple[ScopedSubset, ...] = ()
     stores: tuple[StorePart, ...] = ()

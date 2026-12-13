@@ -1,6 +1,6 @@
 """The rule 1.1 reading and the B1 weight of every check under each stratum of a dev-score's
-full calib fit, for its log: what an extension changes there shows before any freeze. Rule 1.1
-is read on every stratum, though the decision record reads it on the consumed one only; a B1
+full calib fit, for its log, so what an extension changes there shows before any freeze. Rule 1.1
+is read on every stratum, although the decision record only reads it on the consumed one. A B1
 weight is the check's normalised weight before ``[check_scope]`` leaves any check out."""
 
 from __future__ import annotations

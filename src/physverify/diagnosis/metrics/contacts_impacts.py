@@ -4,7 +4,7 @@
 true rest cut into pieces counts once and impacts drown among rests. Here only IMPACT records
 take part: a predicted and a true impact of the same pair match when the gap between their
 frame intervals is at most MAX_GAP_FRAMES native frames (Hungarian assignment on the gap).
-Recall and precision come overall, for the environment and for object pairs.
+Recall and precision are reported overall, for the environment and for object pairs.
 """
 
 from __future__ import annotations

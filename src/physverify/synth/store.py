@@ -130,7 +130,7 @@ class DatasetStore:
 
 
 def run_container(runner: ContainerRunner, task: str, jobs: Path) -> None:
-    """Per-job errors land in ``failed.json``; a non-zero exit means the container itself failed."""
+    """Per-job errors land in ``failed.json``. A non-zero exit means the container itself failed."""
     result = runner.run(task, jobs)
     code = int(getattr(result, "returncode", 0))
     if code:

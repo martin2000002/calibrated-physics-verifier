@@ -1,7 +1,7 @@
 """Scale-free normalizers for Level 1 residuals.
 
 The characteristic length and g0 are defined once in ``physics.geometry`` and
-``schema.constants``; they are re-exported here, never redefined.
+``schema.constants``. They are only re-exported here, not redefined.
 """
 
 from __future__ import annotations

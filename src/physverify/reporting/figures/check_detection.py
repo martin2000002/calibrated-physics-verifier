@@ -1,7 +1,7 @@
 """Share of clips flagged per injected level, oracle and perceived inputs, one panel per check.
 
-The evaluation keeps no per-clip score, so the panels show verdict rates, not a score against its
-threshold."""
+The evaluation keeps no per-clip score, so the panels show verdict rates instead of a score
+against its threshold."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class Curve:
     stratum: str
     rates: tuple[Value, ...]
     """The FPR on clean clips, then the detection rate of each of the panel's levels (an
-    abstention counts as a miss; no value where this input level lacks the level)."""
+    abstention counts as a miss, and there is no value where this input level lacks the level)."""
 
 
 @dataclass(frozen=True)
@@ -80,7 +80,7 @@ def _magnitudes(checks: Iterable[HeldoutCheck]) -> dict[int, float | None]:
 
 
 def _rates(check: HeldoutCheck, levels: Sequence[int]) -> tuple[Value, ...]:
-    """Aligned on ``levels`` by id: a level this input level lacks has no value."""
+    """Aligned on ``levels`` by id, so a level this input level lacks has no value."""
     by_id = {level.level: Value.of_rate(level.total) for level in check.tpr_by_level}
     return (Value.of_rate(check.fpr_clean), *(by_id.get(level, Value(None)) for level in levels))
 

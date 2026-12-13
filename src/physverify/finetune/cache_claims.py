@@ -1,14 +1,14 @@
 """Which candidate configuration owns each ``local_video`` clip id of one stage cache.
 
-A clip id must name one video for as long as its cache entries live (why: ``layout``).
+A clip id must name one video for as long as its cache entries live (``layout`` explains why).
 ``finetune_claims.json`` at the cache root records the generation hash of every campaign that
 scored into the cache and, per clip id, the candidate ``config_hash`` it was extracted for.
-Scoring is refused while another configuration claims the cache: a campaign with another
+Scoring is refused while another configuration claims the cache, that is, a campaign with another
 generation hash (its own included, when the settings changed) or a clip id last extracted for
-another ``config_hash``; ``purge`` drops those clips' cache entries instead. A change of
+another ``config_hash``. ``purge`` drops those clips' cache entries instead. A change of
 ``store_latents`` alone also counts, although the video is the same. The file is replaced without
-a lock, so two concurrent shards can lose each other's new claims: that weakens the guard and
-never refuses a valid run. A cache filled before the claims existed is trusted as it is."""
+a lock, so two concurrent shards can lose each other's new claims. This makes the guard weaker,
+but it never refuses a valid run. A cache filled before the claims existed is trusted as it is."""
 
 from __future__ import annotations
 

@@ -192,8 +192,8 @@ def _layout(frame: Frames, report: VideoReport, style: OverlayStyle) -> _Layout:
 
 
 def _put_text(frame: Frames, text: str, origin: tuple[int, int], scale: float) -> None:
-    """White text on a dark halo, legible on any background. The halo is the same text shifted,
-    not a thicker stroke: OpenCV 5 draws a thicker stroke wider."""
+    """White text on a dark halo, so it can be read on any background. The halo is the same text
+    shifted instead of a thicker stroke, because OpenCV 5 draws a thicker stroke wider."""
     thickness = _thickness(scale)
     x, y = origin
     for dx, dy in HALO_OFFSETS:

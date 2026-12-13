@@ -1,8 +1,8 @@
 """Where the outputs of a finished run are, and their typed readers.
 
-The run records each output's path in ``run/state.env``; the selective-risk curve is the last
-``runs/<run>/abstention_report.json`` (run directories are named by start time), the one the final
-run reads. A figure that needs another output adds an ``Output`` member and a reader here.
+The run records each output's path in ``run/state.env``. The selective-risk curve is the last
+``runs/<run>/abstention_report.json`` (run directories are named by start time), which is the one
+the final run reads. A figure that needs another output adds an ``Output`` member and a reader here.
 """
 
 from __future__ import annotations

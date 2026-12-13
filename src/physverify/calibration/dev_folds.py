@@ -1,5 +1,5 @@
-"""The scene folds of the dev score: one partition for every check, both levels and the clip
-score; each fold's model is fitted without its scenes. Pure, no I/O."""
+"""The scene folds of the dev score. One partition serves every check, both levels and the clip
+score, and each fold's model is fitted without its scenes. Pure (no I/O)."""
 
 from __future__ import annotations
 
@@ -35,8 +35,8 @@ def scene_folds(
 
 
 def split_data(data: LevelData, fold: frozenset[str]) -> tuple[LevelData, LevelData]:
-    """(train, held out): rows, results and sigma pairs follow the scene of their row; a result
-    of a clip without a row is dropped, as ``clip_scores`` drops it."""
+    """(train, held out). Rows, results and sigma pairs follow the scene of their row, and a
+    result of a clip without a row is dropped (as ``clip_scores`` drops it)."""
     scene = {row.clip_id: row.scene_id for row in data.rows}
 
     def part(held: bool) -> LevelData:

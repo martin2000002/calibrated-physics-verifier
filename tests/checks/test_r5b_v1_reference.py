@@ -1,7 +1,7 @@
 """The registered R5b (``GravityValueCheck``) reproduces, field by field, what the code of commit
 4671f02 wrote into ``golden/r5b_v1.json`` (``r5b_v1_golden_case.py``), including the scenes a
 variant treats differently (an unmarked roll and a gliding ball beside a resting box). Floats
-match within ``golden.same``'s tolerance: the fits differ in the last bits across CPUs."""
+match within ``golden.same``'s tolerance, because the fits differ in the last bits across CPUs."""
 
 from __future__ import annotations
 

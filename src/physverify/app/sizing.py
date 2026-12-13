@@ -60,7 +60,7 @@ def fetch_heads(settings: Settings, *, echo: Echo) -> None:
 
 
 def fit_and_write(context: AppContext) -> tuple[SizeModelTable, Path, Path]:
-    """Fit the model on train and write it to the config directory; returns the model, its file
+    """Fit the model on train and write it to the config directory. Returns the model, its file
     and the run directory holding ``fit.json``."""
     settings = context.settings
     sizing = sizing_settings(settings)
@@ -81,7 +81,7 @@ def fit_and_write(context: AppContext) -> tuple[SizeModelTable, Path, Path]:
 
 
 def evaluate_test_split(context: AppContext) -> tuple[dict[str, Any], Path]:
-    """Error on the official test split against B0 and B1; writes the run's ``eval.json``."""
+    """Error on the official test split against B0 and B1, written to the run's ``eval.json``."""
     settings = context.settings
     sizing = sizing_settings(settings)
     model = settings.section(MODEL_SECTION, SizeModelTable)
@@ -117,7 +117,7 @@ def prepare_end_to_end(settings: Settings, videos: int | None) -> tuple[EndToEnd
 
 
 def evaluate_end_to_end(context: AppContext) -> tuple[dict[str, Any], Path]:
-    """Perceived scale of each method against ARKit depth; writes the run's ``e2e.json``."""
+    """Perceived scale of each method against ARKit depth, written to the run's ``e2e.json``."""
     settings = context.settings
     sizing = sizing_settings(settings)
     source = dataset_for(context, LOCAL_VIDEO)
@@ -137,7 +137,7 @@ def e2e_chain(context: AppContext, source: DatasetSource) -> ChainRunner:
 def scale_outputs(
     chain: ChainRunner, clip: ClipManifest
 ) -> tuple[MaskTrack, ObjectStateTable, dict[str, ScaleEstimate]] | None:
-    """Track and lift (shared upstream) and the scale of each method; None if any failed."""
+    """Track and lift (shared upstream) and the scale of each method (None if any failed)."""
     track, lift, estimates = None, None, {}
     for method in SCALE_METHODS:
         variant = Variant(method, frozenset(), MappingProxyType({Stage.SCALE: method}))

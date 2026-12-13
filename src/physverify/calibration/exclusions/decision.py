@@ -1,6 +1,6 @@
 """The exclusion decision of rules 1.1, 1.2 and 1.5 from the consumed stratum and the R2 runs.
 
-Pure: the CLI loads the artifact, the evaluation and the two R2 runs, this module decides."""
+Pure: the CLI loads the artifact, the evaluation and the two R2 runs, and this module decides."""
 
 from __future__ import annotations
 
@@ -107,8 +107,8 @@ def _evaluated_stratum(inputs: DecisionInputs, rules: ExclusionRules) -> Evaluat
 
 
 def _require_real_scored(stratum: EvaluationStratum, cfg: RealRule) -> EvaluationStratum:
-    """1.5 takes the worst of every preregistered real dataset: one left unscored is refused, not
-    silently dropped from the worst case."""
+    """1.5 takes the worst of every preregistered real dataset, so a dataset left unscored is
+    refused instead of being silently dropped from the worst case."""
     scored = {entry.dataset for entry in stratum.real}
     missing = sorted(set(cfg.datasets) - scored)
     if missing:
@@ -212,7 +212,7 @@ def decide(
 
 
 def record_markdown(record: ExclusionRecord) -> str:
-    """The human view of a record; the JSON is the authority."""
+    """The human-readable view of a record (the JSON is the authority)."""
     lines = [
         "# Exclusion decision (rules 1.1, 1.2, 1.5)",
         "",

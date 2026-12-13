@@ -1,6 +1,6 @@
 """``idph_collision``: third-party real footage of steel balls colliding on a rail (a set of
-``datasets._idph_dataset``), a sealed real control of the second run: chosen from the archive's
-videos before any of them passed through the verifier, and looked at once."""
+``datasets._idph_dataset``), a sealed real control of the second run. It was chosen from the
+archive's videos before any of them passed through the verifier, and it is looked at once."""
 
 from __future__ import annotations
 

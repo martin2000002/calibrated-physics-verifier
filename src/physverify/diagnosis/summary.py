@@ -23,7 +23,7 @@ _number = SIG3_NAN
 
 
 def _gravity_text(row: FallRow) -> str:
-    """The estimated g with its measured relative sigma, never as a bare number."""
+    """The estimated g with its measured relative sigma (it is never shown as a bare number)."""
     sigma = "sigma unknown" if row.g_rel_sigma is None else f"rel sigma {_number(row.g_rel_sigma)}"
     return f"g [estimated] {_number(row.g_est)} m/s2 {sigma}"
 

@@ -1,9 +1,9 @@
 """``physverify demo``: one video through the whole verifier, with its report and overlay.
 
-Ad-hoc prompts and given videos live in their own campaign (``demo.adhoc_campaign``), never in
+Ad-hoc prompts and given videos live in their own campaign (``demo.adhoc_campaign``) and not in
 the generator-comparison campaign. ``scenes`` reuses that campaign's k = 0 videos of the fixed
 demo prompts and scores them only once its preregistration exists, with the rule it froze.
-``report`` rescores stored results under the active rule; ``redraw`` only draws stored reports.
+``report`` rescores stored results under the active rule, and ``redraw`` only draws them again.
 """
 
 from __future__ import annotations

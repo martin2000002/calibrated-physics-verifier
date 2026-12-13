@@ -58,7 +58,7 @@ def schedule(cfg: TrainSettings, n_pairs: int, max_steps: int | None = None) -> 
 
 
 def require_checkpoints(plan: Schedule, keep_last: int | None, needed: int) -> None:
-    """``select`` compares ``needed`` checkpoints; fewer kept ones would make it a no-op."""
+    """``select`` compares ``needed`` checkpoints, so keeping fewer would make it a no-op."""
     have = len(kept(plan.checkpoint_steps(), keep_last))
     if have < needed:
         raise ScheduleError(

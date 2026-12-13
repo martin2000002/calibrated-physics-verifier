@@ -38,7 +38,7 @@ class UsabilitySettings(FrozenModel):
 
 class AutoevalSettings(FrozenModel):
     """Pinned VideoPhy-2 AutoEval. Relative paths are under ``root`` (the H200 work directory,
-    ``PHYSVERIFY__H3__AUTOEVAL__ROOT``); machine-local, so the section hash leaves it out."""
+    ``PHYSVERIFY__H3__AUTOEVAL__ROOT``). It is machine-local, so the section hash leaves it out."""
 
     root: str = ""
     venv: str = "venvs/videophy2"

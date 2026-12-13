@@ -12,7 +12,7 @@ from physverify.synth.store import FRAMES_DIR, VIDEO
 
 
 def judge_video(source: DatasetSource, clip: ClipManifest, data_dir: Path, encoded: Path) -> Path:
-    """The clip's own video file; else the store's ``video.mp4`` beside its frames directory;
+    """The clip's own video file, else the store's ``video.mp4`` beside its frames directory,
     else its frames encoded once under ``encoded``."""
     path = resolve_data_path(clip.video_path, data_dir)
     if path.is_file():

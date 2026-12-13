@@ -1,12 +1,12 @@
 """``baselines score`` and ``baselines compare``: an external judge's scores of the final
 run's sets, then, under the look's freeze, every clip's label beside its B1 and its judge score.
 
-``compare`` orders its reads: B1 of the null's clean clips (development data only: the
-calibration set's clean clips, and on a real null every clip of ``[vlm_comparison]
-null_datasets`` too) and the cut u_B1, so a null that cannot set a cut stops before the look;
-then the ledger line, the cut written to ``cuts.json``, and only then B1 and the scores of the
-looked-at clips. The first run's configuration (``[vlm_comparison.v3]``) is read from the same
-check results, in the same call.
+``compare`` reads in a fixed order. First B1 of the null's clean clips (development data
+only: the calibration set's clean clips, and on a real null every clip of ``[vlm_comparison]
+null_datasets`` too) and the cut u_B1, so a null that cannot set a cut stops before the look.
+Then the ledger line and the cut written to ``cuts.json``, and only after that B1 and the scores
+of the looked-at clips. The first run's configuration (``[vlm_comparison.v3]``) is read from the
+same check results, in the same call.
 """
 
 from __future__ import annotations
@@ -83,7 +83,7 @@ class CompareRequest:
 
 
 def score_clips(context: AppContext, request: ScoreRequest, *, echo: Echo) -> None:
-    """Fill the judge's score cache of a dataset; prints the cache path, never a score."""
+    """Fill the judge's score cache of a dataset. It prints the cache path but no score."""
     settings = context.settings
     config = load_vlm_comparison(settings)
     spec = config.judge(request.judge)
@@ -107,7 +107,7 @@ def score_clips(context: AppContext, request: ScoreRequest, *, echo: Echo) -> No
 def compare_part(
     context: AppContext, command: str, request: CompareRequest, *, echo: Echo, err: Echo
 ) -> None:
-    """Write ``cuts.json`` and the part's per-clip rows; prints their paths, never a number."""
+    """Write ``cuts.json`` and the part's per-clip rows. It prints their paths but no number."""
     settings = context.settings
     config = load_vlm_comparison(settings)
     spec = config.judge(request.judge)

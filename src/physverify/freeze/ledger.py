@@ -29,7 +29,7 @@ from physverify.freeze.errors import QueryError
 
 
 def look_state(entries: Sequence[LedgerEntry], specs: Sequence[str], *, retry: bool) -> str:
-    """A set is looked at once; one retry only when that look wrote no evaluation."""
+    """A set is looked at once, with one retry only when that look wrote no evaluation."""
     found = earlier(entries, specs)
     if not retry:
         if found:
@@ -51,8 +51,8 @@ def look_state(entries: Sequence[LedgerEntry], specs: Sequence[str], *, retry: b
 def recorded_look(
     entries: Sequence[LedgerEntry], run_dir: Path, commit: str, specs: Sequence[str]
 ) -> str:
-    """The look of ``run_dir`` left its ledger line, at ``commit`` and over exactly ``specs``: a
-    look the guard exempted would otherwise pass as never made."""
+    """The look of ``run_dir`` left its ledger line, at ``commit`` and over exactly ``specs``.
+    Without this check, a look the guard exempted would pass as never made."""
     for entry in entries:
         if (
             entry.run_dir is not None

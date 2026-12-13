@@ -1,8 +1,8 @@
 """Offline Flow-DPO trainer over stored latent pairs.
 
 The model is injected (``AdapterModel``): the Wan transformer with a LoRA on the H200, a tiny
-torch module in the tests. Determinism comes from identifiers, not from global RNG state: the data
-order of an epoch is a seeded permutation and the noise of micro-step m is keyed by m, so a run
+torch module in the tests. Determinism comes from identifiers and not from global RNG state. The
+data order of an epoch is a seeded permutation and the noise of micro-step m is keyed by m, so a run
 resumed from a checkpoint reproduces the uninterrupted one exactly.
 """
 
@@ -122,7 +122,7 @@ class TrainReport:
 
 
 class CsvSink:
-    """Appends dataclass rows to a CSV; on resume, rows after the resumed step are dropped."""
+    """Appends dataclass rows to a CSV. On resume, rows after the resumed step are dropped."""
 
     def __init__(self, path: Path, row_type: type[Any]) -> None:
         self._path = path
@@ -207,7 +207,7 @@ class DpoTrainer:
         return TrainReport(plan.total, start, last, val)
 
     def validate(self, step: int) -> ValMetrics | None:
-        """Validation pairs on fixed ``(sigma, eps)`` per pair, never trained on."""
+        """Validation pairs on fixed ``(sigma, eps)`` per pair. They are never trained on."""
         if self._val is None or len(self._val) == 0:
             return None
         torch = import_torch()

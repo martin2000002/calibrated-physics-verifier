@@ -145,7 +145,7 @@ def load_wan_adapter_model(
             snapshot, subfolder=TRANSFORMER, torch_dtype=dtype
         )
     transformer.requires_grad_(False)
-    torch.manual_seed(seed)  # the LoRA A init is random; the same seed for every beta of the grid
+    torch.manual_seed(seed)  # the LoRA A init is random, so every beta of the grid gets this seed
     transformer.add_adapter(lora_config(lora), adapter_name=ADAPTER_NAME)
     for parameter in transformer.parameters():
         if parameter.requires_grad:

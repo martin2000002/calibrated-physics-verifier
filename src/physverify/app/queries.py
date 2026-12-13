@@ -1,7 +1,7 @@
 """Read-only queries the H200 scripts ask of the checkout, one function per query.
 
-Every failure is a ``QueryError`` (exit 2). The domain modules are imported inside each query: a
-script starts in a fraction of the time the whole package takes to import."""
+Every failure is a ``QueryError`` (exit 2). The domain modules are imported inside each query, so
+a script starts in a fraction of the time it takes to import the whole package."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ SHOWN_ERRORS = 10
 
 
 def query_settings(configs: Path, overrides: Sequence[str], profile: str = PROFILE) -> Settings:
-    """The checkout's settings; the profile also fixes the synthetic dataset version (no query
+    """The checkout's settings. The profile also fixes the synthetic dataset version (no query
     depends on the device)."""
     from physverify.config.loader import load_settings
 
@@ -108,8 +108,8 @@ def allowed_real_sets(settings: Settings) -> list[Mapping[str, int]]:
 
 
 def run_errors(run_dir: Path) -> list[str]:
-    """Refused when a check row of the run carries an input or check error: verify exits 0 on an
-    uncached clip and only marks its rows abstained, with the error in ``details``."""
+    """Refused when a check row of the run carries an input or check error, because verify exits 0
+    on an uncached clip and only marks its rows abstained (with the error in ``details``)."""
     from physverify.schema.checks import CheckResult
     from physverify.schema.io import read_jsonl
     from physverify.verification.runner import CHECKS_FILE

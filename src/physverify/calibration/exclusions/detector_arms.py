@@ -147,8 +147,8 @@ def _counts(rows: Mapping[str, Sequence[CalibrationRow]]) -> dict[str, EvidenceV
 
 
 def require_scored(rows: Mapping[str, Sequence[CalibrationRow]]) -> None:
-    """1.2 counts FAIL over scored clips, as the evaluation does: an unscored row in either arm
-    is refused rather than counted as no FAIL (an arm failing to extract would lower its FPR)."""
+    """1.2 counts FAIL over scored clips, as the evaluation does. So an unscored row in either
+    arm is refused, not counted as no FAIL (an arm that fails to extract would lower its FPR)."""
     for label, arm in rows.items():
         unscored = sorted(r.clip_id for r in arm if not r.scored)
         if unscored:

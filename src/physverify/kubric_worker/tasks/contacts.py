@@ -2,7 +2,7 @@
 trajectory, with PyBullet's ``getClosestPoints``.
 
 Job keys: clip_id, spec_path, states_path, out_path, failed_path, tol, floor. Each body keeps
-the collision shape of its ``SceneSpec`` size (PyBullet shapes cannot be rescaled); objects that
+the collision shape of its ``SceneSpec`` size (PyBullet shapes cannot be rescaled). Objects that
 are not visible in a frame are skipped. ``closest.npz`` is the job's marker.
 """
 
@@ -88,7 +88,7 @@ def _point(point: Sequence[Any]) -> tuple[Any, ...]:
 
 
 def closest_arrays(rows: Sequence[Sequence[Any]]) -> dict[str, np.ndarray]:
-    """Columns read by ``synth.gt.contacts.ClosestSamples``; the normal on b points from b to a."""
+    """Columns read by ``synth.gt.contacts.ClosestSamples``. The normal on b points from b to a."""
 
     def vectors(column: int) -> np.ndarray:
         return np.asarray([r[column] for r in rows], dtype=np.float64).reshape(len(rows), 3)

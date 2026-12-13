@@ -112,7 +112,7 @@ def test_static_clip_without_motion_scores_zero_false_motion(real: RealSettings)
 
 def test_jitter_on_a_static_clip_is_false_motion(real: RealSettings) -> None:
     gt = np.zeros((3, HEIGHT, WIDTH), dtype=bool)
-    # A 1 px shift of a 10 px square has IoU 9/11 < 0.9: it counts as moving.
+    # A 1 px shift of a 10 px square has IoU 9/11 < 0.9, so it counts as moving.
     scores = motion_scores(track([square(3), square(4), square(3)]), gt, real)
     assert scores.false_motion_rate == pytest.approx(1.0)
     assert scores.precision == 0.0

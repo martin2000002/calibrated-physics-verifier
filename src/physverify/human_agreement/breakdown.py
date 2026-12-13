@@ -12,8 +12,8 @@ from physverify.human_agreement.stats import accuracy, balanced_accuracy
 from physverify.human_agreement.undecided_policy import labels_of, policy_view
 from physverify.verification.runner import RowStatus
 
-# The pooled group the human-agreement study is decided on; each version alone is descriptive (too
-# few pairs).
+# The pooled group the human-agreement study is decided on. Each version alone is only descriptive
+# (too few pairs).
 AGGREGATE = "all"
 
 Redecide = Callable[[frozenset[str]], Sequence[ComparisonItem]]
@@ -49,7 +49,7 @@ def per_check(
     policy: str,
 ) -> list[dict[str, object]]:
     """Per check: n scored, and the compared rule decided on that check alone (every other check
-    excluded, so a calibrated rule uses its own tau and the frozen cut, never the verify run's
+    excluded, so a calibrated rule uses its own tau and the frozen cut and not the verify run's
     provisional verdicts): its implausible rate by human label and its accuracy under
     ``policy``; then the accuracy of the rule without the check. ``check_ids`` is every check the
     rule sees (table rows and results)."""

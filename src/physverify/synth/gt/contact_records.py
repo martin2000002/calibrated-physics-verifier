@@ -109,9 +109,9 @@ def _primitive_reason(source: str, n_points: int) -> str | None:
     """Why a resting record takes the primitive footprint, or None to keep Bullet's points.
 
     ``getClosestPoints`` gives about one point per pair and frame, so the union over a run
-    depends on how many frames it lasted, not on the geometry: face-to-face pairs from closest
-    points always take the primitive. Event rows (two to four points per step) only when they
-    left fewer than 3 points."""
+    depends on how many frames it lasted and not on the geometry. So face-to-face pairs from
+    closest points always take the primitive, and event rows (two to four points per step) take
+    it only when they left fewer than 3 points."""
     if source == CLOSEST_SOURCE:
         return source
     return f"sparse_{source}" if n_points < 3 else None
