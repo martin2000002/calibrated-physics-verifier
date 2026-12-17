@@ -1,0 +1,6 @@
+tree 5c4dd5e06fdd8be397ddabbfe32fe9c0dbe103db
+parent 99bf85251e35b2f80dba6306416f366767a2204e
+author martin2000002 <martin200002@hotmail.com> 1792609266 -0500
+committer martin2000002 <martin200002@hotmail.com> 1792609266 -0500
+
+Wrap two long lines in the objectron_static config and require_checkout

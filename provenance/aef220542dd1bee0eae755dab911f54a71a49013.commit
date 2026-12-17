@@ -1,0 +1,6 @@
+tree 894fa0e06602c2e427c68a97b9bb085955d0fff4
+parent 88ea82a77a55dcc54bc1330765e57092ed38ae8c
+author martin2000002 <martin200002@hotmail.com> 1795009369 -0500
+committer martin2000002 <martin200002@hotmail.com> 1795009369 -0500
+
+Skip the figure drawing tests without matplotlib and keep round ticks on capped axes

@@ -1,0 +1,26 @@
+tree fbe149d702b48df569889a686236be2ff8963e44
+parent 8934b7ae1b978d866892a13f5ff828f7e18990c3
+author martin2000002 <martin200002@hotmail.com> 1794955834 -0500
+committer martin2000002 <martin200002@hotmail.com> 1794955834 -0500
+
+Append extra train prompts and count fit pairs in the stop rule
+
+A prompt set may declare extra_train: a library selection with its own
+seed, n and tag. Per family, its seen-template expansion is permuted with
+the seed and the first n become train prompts (never val) carrying the
+tag; they follow the unchanged, sorted set. The build refuses an extra
+prompt from a holdout template or inside the set's universe, and runs the
+domain and vocabulary checks on the extras. Once candidates exist,
+'finetune prompts build' accepts only such an append.
+
+rigid_tabletop appends 120 tt_collide_blocks floor prompts in seven colors
+no other color list uses; they join the library slot and the
+rigid_multibody lexicon.
+
+finetune.stop_rule.min_pairs, when set, replaces the pairs-per-prompt rate
+with a count of fit pairs (54); abstention and the hand review still
+apply. The verdict records the applied yield_criterion next to the
+measured rate.
+
+The section, run and look config hashes are re-pinned; stage keys, check
+and dataset hashes are unchanged.

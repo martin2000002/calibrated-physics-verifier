@@ -20,6 +20,33 @@ and u_B1 set on real development video. In this run the calibration hypothesis h
 ground truth, 5/9 perceived, AUROC 0.743), and the first two parts of the claim are met. The code
 of the first run is at the `final-test-results` tag.
 
+## Versions and traceability
+
+The public history keeps one commit per milestone, and each one holds exactly the tree of the
+development commit it stands for. A version is checked by its tree hash, not by its commit hash.
+
+| Tag | Version |
+|---|---|
+| `final-freeze` | Frozen code of the second deliverable (21 Oct 2026), after the four perception campaign tags |
+| `v3-freeze`, `final-test-results` | Frozen code of the first run of the final test (16 Nov 2026) |
+| `preference-study` | Code of the preference study, with the stop rule that ran (17 Nov 2026) |
+| `demo-run` | Code that ran the demo (18 Nov 2026) |
+| `v4-freeze`, `second-run-results` | Frozen code of the second run of the final test (30 Nov 2026) |
+| `main` | Final version: the code of the second run with comments, docstrings and this README edited |
+
+The `freeze.json` of each run records the development commit and the tree of `configs/`. That
+commit hash is not in this repository, but its tree is the tree of the tag:
+
+```bash
+git rev-parse 'v3-freeze^{tree}'    # tree of development commit 3a17075e, first run
+git rev-parse v3-freeze:configs     # configs_tree in the freeze.json of the first run
+git rev-parse 'v4-freeze^{tree}'    # tree of development commit 70c6f3a7, second run
+git rev-parse v4-freeze:configs     # configs_tree in the freeze.json of the second run
+```
+
+[provenance/README.md](provenance/README.md) lists every tag with its development commit and tree,
+and holds the raw commit objects that link the hash in each `freeze.json` to the tree of its tag.
+
 ## Overview
 
 The checks are calibrated only on the calibration split of the synthetic dataset. `calibrate
